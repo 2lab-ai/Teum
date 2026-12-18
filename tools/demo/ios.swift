@@ -144,20 +144,24 @@ enum CaptureDemo {
             try await frames(5)
             center.post(name: compose, object: nil)
             try await frames(16)
+            NotePasteProbe.stage = "verify first note and text"
             let persisted = notes.loadAllNotes()
             guard persisted.count == samples.count + 1,
                   persisted.filter({ $0.text == sentence }).count == 1 else { throw CocoaError(.fileReadCorruptFile) }
             guard let saved = persisted.first(where: { $0.text == sentence }) else { throw CocoaError(.fileReadCorruptFile) }
             try NotePasteProbe.verify(saved)
-            try await NotePasteProbe.paste(rideCard())
+            try await frames(4)
+            try await NotePasteProbe.paste()
             try await frames(10)
             center.post(name: compose, object: nil)
             try await frames(13)
+            NotePasteProbe.stage = "verify photo-only note"
             let updated = notes.loadAllNotes()
             guard updated.count == samples.count + 2,
                   let photo = updated.first(where: { !$0.hasText && $0.mediaAttachmentIds?.count == 1 })
             else { throw CocoaError(.fileReadCorruptFile) }
             try NotePasteProbe.verify(photo)
+            NotePasteProbe.stage = "open calendar and GitHub"
             center.post(name: calendar, object: nil)
             try await frames(18)
             withAnimation { tab.wrappedValue = 0 }
@@ -169,7 +173,7 @@ enum CaptureDemo {
             guard openedGitHub else { throw CocoaError(.fileNoSuchFile) }
             try Data("saved".utf8).write(to: folder.appendingPathComponent("done"), options: .atomic)
         } catch {
-            try? Data("failed".utf8).write(to: folder.appendingPathComponent("done"), options: .atomic)
+            try? Data(("failed at " + NotePasteProbe.stage).utf8).write(to: folder.appendingPathComponent("done"), options: .atomic)
             print("Capture interrupted: \(error.localizedDescription)")
         }
     }

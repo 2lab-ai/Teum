@@ -508,8 +508,11 @@ enum NoteImagePages {
     static func copy(_ text: String) -> Int {
         let pages = render(text)
         guard !pages.isEmpty else { return 0 }
-        PasteboardService().pasteImages(pages)
-        return pages.count
+        let encoded = pages.compactMap { $0.pngData() }
+        guard encoded.count == pages.count else { return 0 }
+        let board = UIPasteboard.general
+        board.setItems(encoded.map { ["public.png": $0] })
+        return board.numberOfItems == encoded.count ? encoded.count : 0
     }
 
     static func render(_ text: String) -> [UIImage] {
@@ -528,7 +531,7 @@ enum NoteImagePages {
         storage.addLayoutManager(layout)
         var pages: [(NSRange, CGFloat)] = []
         var end = 0
-        while end < layout.numberOfGlyphs {
+        repeat {
             guard pages.count < 12 else { return [] }
             let container = NSTextContainer(size: area)
             container.lineFragmentPadding = 0
@@ -537,7 +540,7 @@ enum NoteImagePages {
             guard range.location == end, range.length > 0 else { return [] }
             pages.append((range, layout.usedRect(for: container).height))
             end = NSMaxRange(range)
-        }
+        } while end < layout.numberOfGlyphs
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true

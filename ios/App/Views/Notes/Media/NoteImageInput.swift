@@ -25,6 +25,31 @@ private enum NotePaste {
         action == #selector(UIResponderStandardEditActions.paste(_:)) && UIPasteboard.general.hasImages
     }
 
+    /// The generic UIImage representation may change encoding or strip metadata.
+    /// For an explicit single-image paste offer its original data first.
+    static func pasteboardImages(into handler: (([NSItemProvider]) -> Void)?) -> Bool {
+        guard let handler else { return false }
+        let board = UIPasteboard.general
+        guard board.hasImages else { return false }
+        if board.numberOfItems == 1 {
+            let concrete = board.types.filter { id in
+                guard let type = UTType(id) else { return false }
+                return type.conforms(to: .image) && type.preferredFilenameExtension != nil
+            }
+            for identifier in concrete.sorted(by: { $0 == UTType.png.identifier && $1 != UTType.png.identifier }) {
+                guard let bytes = board.data(forPasteboardType: identifier), !bytes.isEmpty else { continue }
+                let provider = NSItemProvider()
+                provider.registerDataRepresentation(forTypeIdentifier: identifier, visibility: .all) { completion in
+                    completion(bytes, nil)
+                    return nil
+                }
+                handler([provider])
+                return true
+            }
+        }
+        return receive(board.itemProviders, into: handler)
+    }
+
     static func receive(_ providers: [NSItemProvider], into handler: (([NSItemProvider]) -> Void)?) -> Bool {
         guard let handler else { return false }
         let images = providers.filter {
@@ -44,7 +69,7 @@ final class NoteTextField: UITextField {
     }
 
     override func paste(_ sender: Any?) {
-        if !UIPasteboard.general.hasImages || !NotePaste.receive(UIPasteboard.general.itemProviders, into: onImages) {
+        if !NotePaste.pasteboardImages(into: onImages) {
             super.paste(sender)
         }
     }
@@ -64,7 +89,7 @@ final class NoteTextView: UITextView {
     }
 
     override func paste(_ sender: Any?) {
-        if !UIPasteboard.general.hasImages || !NotePaste.receive(UIPasteboard.general.itemProviders, into: onImages) {
+        if !NotePaste.pasteboardImages(into: onImages) {
             super.paste(sender)
         }
     }

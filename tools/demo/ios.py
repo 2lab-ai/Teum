@@ -55,10 +55,11 @@ def capture(device, app, bundle, stage):
     wait_for(documents / "ready", 90)
     print("Capturing the Teum window", flush=True)
     (documents / "recording").touch()
-    wait_for(documents / "done", 240)
+    wait_for(documents / "done", 420)
     frames = sorted(documents.glob("frame-*.png"))
-    if (documents / "done").read_text() != "saved":
-        raise RuntimeError(f"Capture interrupted after {len(frames)} frames")
+    outcome = (documents / "done").read_text()
+    if outcome != "saved":
+        raise RuntimeError(f"Capture interrupted after {len(frames)} frames ({outcome})")
     if len(frames) < 165:
         raise RuntimeError(f"Incomplete iOS demo ({len(frames)} frames)")
     destination = stage / "frames"
