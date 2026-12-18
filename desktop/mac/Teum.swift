@@ -153,6 +153,9 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
         panel.orderFrontRegardless()
+        #if TEUM_DEMO
+        DesktopCapture.start(view)
+        #endif
     }
 
     func webView(_ view: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,

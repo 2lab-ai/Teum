@@ -107,6 +107,11 @@ import SwiftUI
             .onChange(of: deepLinkNoteID, initial: true) { _, id in
                 if id != nil { selection = 0 }
             }
+            #if TEUM_CAPTURE && targetEnvironment(simulator)
+            .onReceive(NotificationCenter.default.publisher(for: CaptureDemo.calendar)) { _ in
+                withAnimation { selection = 1 }
+            }
+            #endif
             .onDisappear { isOnScreen = false }
             // From another tab, `onAppear` takes the request once the tab is on screen; a field
             // that is not on screen yet cannot take the cursor.

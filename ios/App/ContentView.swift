@@ -119,6 +119,9 @@ struct ContentView: View {
                 startRecording()
             }
         }
+        #if TEUM_CAPTURE && targetEnvironment(simulator)
+        .task { await CaptureDemo.play(tab: $selectedTab, notes: dayNoteManager, dates: ddayManager) }
+        #endif
         .onAppear { RecordingIsland.shared.dismissOrphans() }
         .onChange(of: recordingRequest.pending, initial: true) { _, _ in consumeRecordingRequest() }
         .onChange(of: scenePhase) { _, _ in consumeRecordingRequest() }

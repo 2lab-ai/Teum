@@ -16,7 +16,9 @@ def run(*args):
     subprocess.run(args, check=True)
 
 
-stage, native = map(Path, sys.argv[1:])
+demo = sys.argv[1:2] == ["--simulator-demo"]
+stage, native = map(Path, sys.argv[2:] if demo else sys.argv[1:])
+platform = "iphonesimulator" if demo else "iphoneos"
 project = json.loads(output("plutil", "-convert", "json", "-o", "-", "ios/Teum.xcodeproj/project.pbxproj"))
 objects = project["objects"]
 
@@ -28,13 +30,13 @@ def release(target):
 
 settings = {t["name"]: release(t) for t in objects.values() if t["isa"] == "PBXNativeTarget"}
 minimum = release(objects[project["rootObject"]])["IPHONEOS_DEPLOYMENT_TARGET"]
-triple = f"arm64-apple-ios{minimum}"
-sdk = output("xcrun", "--sdk", "iphoneos", "--show-sdk-path")
+triple = f"arm64-apple-ios{minimum}" + ("-simulator" if demo else "")
+sdk = output("xcrun", "--sdk", platform, "--show-sdk-path")
 os.environ["SDKROOT"] = sdk
-swiftc = Path(output("xcrun", "--sdk", "iphoneos", "--find", "swiftc"))
+swiftc = Path(output("xcrun", "--sdk", platform, "--find", "swiftc"))
 app = stage / "Mono.app"
 widget = app / "PlugIns/WidgetExtension.appex"
-widget.mkdir(parents=True)
+(app if demo else widget).mkdir(parents=True)
 flags = [swiftc, "-sdk", sdk, "-target", triple, "-parse-as-library",
          "-I", native / "Headers", "-I", stage, "-whole-module-optimization",
          "-module-cache-path", os.environ["CLANG_MODULE_CACHE_PATH"],
@@ -54,6 +56,8 @@ static_list = stage / "static-metadata.files"
 
 
 def gather(name):
+    if demo:
+        return []
     return ["-Xfrontend", "-const-gather-protocols-file", "-Xfrontend", protocols,
             "-emit-const-values-path", stage / f"{name}.swiftconstvalues"]
 
@@ -92,16 +96,21 @@ for name in ("TeumCore", "TeumApple", "BrainGames", "FluidIsland"):
 
 common = [*flags, "-swift-version", "5", "-Xlinker", "-dead_strip",
           stage / "TeumCore.o", stage / "TeumApple.o", native / "libteum.a"]
-files = sources("ios/Widget")
-run(*common, "-module-name", "WidgetExtension", "-D", "EXTENSION", "-application-extension",
-    "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain", *gather("WidgetExtension"),
-    *files, "-o", widget / "WidgetExtension")
-metadata("WidgetExtension", files, widget)
+if not demo:
+    files = sources("ios/Widget")
+    run(*common, "-module-name", "WidgetExtension", "-D", "EXTENSION", "-application-extension",
+        "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain", *gather("WidgetExtension"),
+        *files, "-o", widget / "WidgetExtension")
+    metadata("WidgetExtension", files, widget)
 
 files = sources("ios/App")
+if demo:
+    files.append(Path("tools/demo/ios.swift").resolve())
+    common.extend(["-D", "TEUM_CAPTURE"])
 run(*common, "-module-name", "Mono", stage / "BrainGames.o", stage / "FluidIsland.o",
     *gather("Mono"), *files, "-o", app / "Mono")
-metadata("Mono", files, app)
+if not demo:
+    metadata("Mono", files, app)
 
 
 def bundle(name, destination, resource_flag, setting):
@@ -110,14 +119,14 @@ def bundle(name, destination, resource_flag, setting):
     info = plistlib.loads(plist.read_bytes())
     assets = stage / f"{name}.plist"
     run("xcrun", "actool", plist.parent / "Assets.xcassets", "--compile", destination,
-        "--output-partial-info-plist", assets, "--platform", "iphoneos",
+        "--output-partial-info-plist", assets, "--platform", platform,
         "--minimum-deployment-target", minimum, "--target-device", "iphone",
         "--target-device", "ipad", "--accent-color", config["ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME"],
         resource_flag, config[setting])
     info.update(plistlib.loads(assets.read_bytes()))
     info.update(CFBundleExecutable=name, CFBundleIdentifier=config["PRODUCT_BUNDLE_IDENTIFIER"],
                 CFBundleShortVersionString=config["MARKETING_VERSION"], CFBundleVersion=config["CURRENT_PROJECT_VERSION"],
-                CFBundleSupportedPlatforms=["iPhoneOS"], MinimumOSVersion=minimum, CFBundleInfoDictionaryVersion="6.0",
+                CFBundleSupportedPlatforms=["iPhoneSimulator" if demo else "iPhoneOS"], MinimumOSVersion=minimum, CFBundleInfoDictionaryVersion="6.0",
                 CFBundleDevelopmentRegion="en", UIDeviceFamily=[int(x) for x in config["TARGETED_DEVICE_FAMILY"].split(",")])
     if destination == app:
         info.update(UILaunchScreen={}, UIApplicationSupportsIndirectInputEvents=True, LSRequiresIPhoneOS=True,
@@ -133,4 +142,5 @@ def bundle(name, destination, resource_flag, setting):
 
 
 bundle("Mono", app, "--app-icon", "ASSETCATALOG_COMPILER_APPICON_NAME")
-bundle("WidgetExtension", widget, "--widget-background-color", "ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME")
+if not demo:
+    bundle("WidgetExtension", widget, "--widget-background-color", "ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME")

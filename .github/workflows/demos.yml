@@ -1,0 +1,117 @@
+name: Record app demos
+on:
+  public:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/demos.yml'
+      - 'tools/demo/**'
+      - 'tools/ci/**'
+      - 'tools/ios-direct.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: teum-recordings
+  cancel-in-progress: false
+jobs:
+  record:
+    if: github.repository == '2lab-ai/Teum' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, android, macos, linux]
+    runs-on: ${{ (matrix.platform == 'ios' || matrix.platform == 'macos') && 'macos-26' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Linux recording dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg xvfb xauth dbus-x11 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 gir1.2-gstreamer-1.0 fonts-noto-cjk
+      - name: Install Apple recording dependencies
+        if: runner.os == 'macOS'
+        run: |
+          command -v ffmpeg || brew install ffmpeg
+          ffmpeg -version
+      - run: bash tools/ci/build.sh ${{ matrix.platform }}
+      - if: matrix.platform == 'ios'
+        run: bash tools/demo/ios.sh
+      - if: matrix.platform == 'macos' || matrix.platform == 'linux'
+        run: bash tools/demo/desktop.sh ${{ matrix.platform }}
+      - name: Enable KVM on the temporary Android runner
+        if: matrix.platform == 'android'
+        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - if: matrix.platform == 'android'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none
+          script: python3 tools/demo/android.py
+      - name: Verify video and make inline preview
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          cd build/demos
+          ffmpeg -v error -xerror -i "$PLATFORM.mp4" -f null -
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,duration -of default=nw=1 "$PLATFORM.mp4"
+          ffmpeg -v error -i "$PLATFORM.mp4" -filter_complex 'fps=6,scale=420:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle' -loop 0 "$PLATFORM.gif"
+          test -s "$PLATFORM.gif"
+          test "$(wc -c < "$PLATFORM.gif")" -lt 10000000
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: demo-${{ matrix.platform }}
+          path: |
+            build/demos/${{ matrix.platform }}.mp4
+            build/demos/${{ matrix.platform }}.gif
+          if-no-files-found: error
+          retention-days: 7
+
+  media:
+    needs: record
+    if: always() && !cancelled() && needs.record.result != 'skipped' && github.repository == '2lab-ai/Teum' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: demo-*
+          path: recordings
+          merge-multiple: true
+      - name: Save verified recordings to the README media branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git init -q -b demo-media media
+          cd media
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          if git ls-remote --exit-code origin refs/heads/demo-media; then
+            git fetch --depth=1 origin demo-media
+            git reset --hard FETCH_HEAD
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          count=0
+          for platform in ios android macos linux; do
+            if [[ -s ../recordings/$platform.mp4 && -s ../recordings/$platform.gif ]]; then
+              cp "../recordings/$platform.mp4" "../recordings/$platform.gif" .
+              echo "$GITHUB_SHA" > "$platform.commit"
+              git add "$platform.mp4" "$platform.gif" "$platform.commit"
+              count=$((count + 1))
+            fi
+          done
+          test "$count" -gt 0
+          if ! git diff --cached --quiet; then
+            git commit -m "Record Teum on $count platforms at $GITHUB_SHA"
+            git push origin HEAD:refs/heads/demo-media
+          fi

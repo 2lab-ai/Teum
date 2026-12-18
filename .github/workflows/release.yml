@@ -1,0 +1,90 @@
+name: Build and release
+on:
+  public:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == '2lab-ai/Teum' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, android, macos, linux]
+    runs-on: ${{ (matrix.platform == 'ios' || matrix.platform == 'macos') && 'macos-26' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: make verify-sources
+      - run: bash tools/ci/build.sh ${{ matrix.platform }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: package-${{ matrix.platform }}
+          path: |
+            build/releases/Teum-*
+            build/android/Teum-debug.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: package-*
+          path: packages
+          merge-multiple: true
+      - name: Verify all packages and publish the exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: build-${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          for asset in Teum-ios-unsigned.zip Teum-android-debug.zip Teum-debug.apk Teum-macos-arm64.zip Teum-linux-x86_64.tar.gz; do
+            mapfile -t paths < <(find packages -type f -name "$asset")
+            test "${#paths[@]}" -eq 1
+            test -s "${paths[0]}"
+            cp "${paths[0]}" dist/
+          done
+          cd dist
+          for archive in *.zip; do unzip -tq "$archive"; done
+          tar -tzf Teum-linux-x86_64.tar.gz >/dev/null
+          unzip -p Teum-android-debug.zip Teum-debug.apk | cmp - Teum-debug.apk
+          sha256sum Teum-* > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat > ../notes.md <<'NOTES'
+          | Platform | Build |
+          | --- | --- |
+          | Android | Debug APK. The ZIP includes licenses. A fresh signing key is used per run. Use a separate test device if the installed app has another signature. |
+          | iOS | Unsigned device app and widget. Build and sign with your own team in Xcode to install. |
+          | macOS | Apple Silicon app with ad hoc signature, without notarization. |
+          | Linux | x86-64 desktop bundle. Keep the engine and UI alongside the launcher. |
+          NOTES
+          printf '\n[Source](https://github.com/%s/tree/%s) · [Build instructions](https://github.com/%s/blob/%s/README.md)\n' "$GH_REPO" "$GITHUB_SHA" "$GH_REPO" "$GITHUB_SHA" >> ../notes.md
+          if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false ]; then
+              echo "Already published, keeping existing assets"
+              exit 0
+            fi
+          else
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Teum · $TAG" --notes-file ../notes.md
+          fi
+          gh release upload "$TAG" Teum-* SHA256SUMS.txt --clobber
+          test "$(gh release view "$TAG" --json assets --jq '.assets | length')" = 6
+          latest=false
+          if [ "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA" ]; then latest=true; fi
+          gh release edit "$TAG" --draft=false --latest="$latest"
+          gh release view "$TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"

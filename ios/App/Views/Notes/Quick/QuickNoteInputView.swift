@@ -84,6 +84,12 @@ struct QuickNoteInputView: View {
                 shouldStartRecording: $shouldStartRecording,
                 audioModule: audioModule
             ))
+            #if TEUM_CAPTURE && targetEnvironment(simulator)
+            .onReceive(NotificationCenter.default.publisher(for: CaptureDemo.compose)) { event in
+                if let draft = event.object as? String { state.text = draft }
+                else { submitWithMedia() }
+            }
+            #endif
             .onAppear { updateCanPasteMedia() }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 mediaModule.checkPasteboardForMedia()
