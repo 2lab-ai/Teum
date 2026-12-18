@@ -1,6 +1,7 @@
 """Record the scripted interaction only after the real app has loaded its sample notes."""
 
 import json
+import os
 from pathlib import Path
 import plistlib
 import hashlib
@@ -25,6 +26,17 @@ def create_device(minimum):
         raise RuntimeError(f"Install an iOS simulator runtime >= {minimum} in Xcode.")
     runtime = max(candidates, key=lambda r: version(r["version"]))
     models = {d["name"]: d["identifier"] for d in runtime.get("supportedDeviceTypes", [])}
+    target = os.getenv("TEUM_SHOTS")
+    if target:
+        types = json.loads(sim("list", "devicetypes", "--json"))["devicetypes"]
+        eligible = [d for d in types if not models or d["identifier"] in models.values()]
+        patterns = ("iPad Pro 13-inch", "iPad Pro (13-inch)", "iPad Pro (12.9-inch)", "iPad Air 13-inch") if target == "ipad" else (
+            "iPhone 17 Pro Max", "iPhone 16 Pro Max", "iPhone 15 Pro Max", "iPhone 14 Pro Max", "iPhone 16 Plus")
+        chosen = next((d for pattern in patterns for d in reversed(eligible) if d["name"].startswith(pattern)), None)
+        if not chosen:
+            raise RuntimeError("Missing store simulator " + str([d["name"] for d in eligible]))
+        print(f"Creating {chosen['name']} on {runtime['name']}", flush=True)
+        return sim("create", "Teum store", chosen["identifier"], runtime["identifier"])
     for name in ("iPhone 16 Pro", "iPhone 17 Pro", "iPhone 16", "iPhone 15 Pro"):
         if name in models:
             break
@@ -50,7 +62,7 @@ def capture(device, app, bundle, stage):
     sim("bootstatus", device, "-b", timeout=600)
     print("Installing Teum", flush=True)
     sim("install", device, str(app), timeout=240)
-    sim("launch", device, bundle, "--teum-capture", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR")
+    sim("launch", device, bundle, "--teum-capture", *(["--store-shots"] if os.getenv("TEUM_SHOTS") else []), "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR")
     documents = Path(sim("get_app_container", device, bundle, "data")) / "Documents"
     wait_for(documents / "ready", 90)
     print("Capturing the Teum window", flush=True)
@@ -60,6 +72,22 @@ def capture(device, app, bundle, stage):
     outcome = (documents / "done").read_text()
     if outcome != "saved":
         raise RuntimeError(f"Capture interrupted after {len(frames)} frames ({outcome})")
+    if target := os.getenv("TEUM_SHOTS"):
+        output = Path("build/store-shots") / target
+        output.mkdir(parents=True, exist_ok=True)
+        labels = {148: "01-year", 89: "02-photo", 133: "03-calendar", 26: "04-dday", 72: "05-composer"}
+        for index, title in labels.items():
+            file = documents / f"frame-{index:04d}.png"
+            data = file.read_bytes()
+            width, height = (int.from_bytes(data[i:i+4], "big") for i in (16,20))
+            print(title, width, height, len(data))
+            sizes = [(2064,2752), (2048,2732)] if target == "ipad" else [(1320,2868),(1290,2796),(1284,2778),(1260,2736)]
+            if (width, height) not in sizes or len(data) < 10_000:
+                raise ValueError("Invalid display size")
+            (output / (title + ".png")).write_bytes(data)
+        if len(set(hashlib.sha256(p.read_bytes()).digest() for p in output.glob("*.png"))) != len(labels):
+            raise ValueError("Repeated screenshot")
+        return
     if len(frames) < 165:
         raise RuntimeError(f"Incomplete iOS demo ({len(frames)} frames)")
     destination = stage / "frames"

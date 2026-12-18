@@ -48,6 +48,7 @@ enum CaptureDemo {
     // Read only this simulator app's own window. Waiting for each frame before
     // advancing keeps the same storyboard on CPU-limited headless runners.
     private static var frameIndex = 0
+    private static let storeShots = ProcessInfo.processInfo.arguments.contains("--store-shots")
 
     private static func snapshot() -> Data? {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -56,7 +57,7 @@ enum CaptureDemo {
                 ?? windows.first(where: { !$0.isHidden && $0.windowLevel == .normal }),
               !window.bounds.isEmpty else { return nil }
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 2
+        format.scale = storeShots ? window.traitCollection.displayScale : 2
         format.opaque = true
         format.preferredRange = .standard
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
@@ -89,6 +90,10 @@ enum CaptureDemo {
     private static func frames(_ count: Int) async throws {
         for _ in 0..<count {
             try await Task.sleep(for: .milliseconds(125))
+            if storeShots && ![26, 72, 89, 133, 148].contains(frameIndex) {
+                frameIndex += 1
+                continue
+            }
             var png: Data?
             for _ in 0..<6 {
                 png = autoreleasepool { snapshot() }
@@ -144,6 +149,7 @@ enum CaptureDemo {
             try await frames(5)
             center.post(name: compose, object: nil)
             try await frames(16)
+            if storeShots { try await Task.sleep(for: .seconds(1)) }
             NotePasteProbe.stage = "verify first note and text"
             let persisted = notes.loadAllNotes()
             guard persisted.count == samples.count + 1,
@@ -155,6 +161,7 @@ enum CaptureDemo {
             try await frames(10)
             center.post(name: compose, object: nil)
             try await frames(13)
+            if storeShots { try await Task.sleep(for: .seconds(1)) }
             NotePasteProbe.stage = "verify photo-only note"
             let updated = notes.loadAllNotes()
             guard updated.count == samples.count + 2,
