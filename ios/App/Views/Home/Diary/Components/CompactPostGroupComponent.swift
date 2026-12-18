@@ -163,6 +163,7 @@ private struct CompactNoteRowView: View {
     @State private var showingCalendar = false
     @StateObject private var viewModel = DiaryCardViewModel()
     @State private var showMenu = false
+    @AppStorage("teum.allowLinkPreviews") private var allowLinkPreviews = false
     @EnvironmentObject var linkPreviewService: TeumApple.LinkPreviewService
     #if !EXTENSION
         @EnvironmentObject var languageManager: LanguageManager
@@ -304,8 +305,13 @@ private struct CompactNoteRowView: View {
                 .animation(.easeInOut(duration: 0.3), value: viewModel.linkPreviews.count)
             }
         }
-        .onAppear {
-            viewModel.loadPreviews(for: note.text, using: linkPreviewService)
+        .task(id: allowLinkPreviews) {
+            if allowLinkPreviews {
+                viewModel.loadPreviews(for: note.text, using: linkPreviewService)
+            } else {
+                viewModel.cancelAllTasks()
+                viewModel.linkPreviews.removeAll()
+            }
         }
         .onDisappear {
             viewModel.cancelAllTasks()

@@ -90,9 +90,12 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
     func applicationDidFinishLaunching(_ notification: Notification) {
         let fm = FileManager.default
         let binary = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("teum-engine")
-        let data = ProcessInfo.processInfo.environment["TEUM_HOME"]
-        let home = data.flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
-            ?? fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Teum")
+        var home = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Teum")
+        #if !TEUM_MAC_STORE
+        if let data = ProcessInfo.processInfo.environment["TEUM_HOME"], data.hasPrefix("/") {
+            home = URL(fileURLWithPath: data)
+        }
+        #endif
         do {
             guard fm.isReadableFile(atPath: page.path), fm.isExecutableFile(atPath: binary.path) else {
                 throw CocoaError(.fileReadNoSuchFile)
@@ -135,7 +138,6 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
         config.userContentController.add(self, name: "teum")
         web = IslandWebView(frame: NSRect(origin: .zero, size: rect.size), configuration: config)
         web.underPageBackgroundColor = .clear
-        web.setValue(false, forKey: "drawsBackground")
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = false
@@ -276,8 +278,20 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
             item.target = self
         }
         menu.addItem(.separator())
+        for (title, page) in [("개인정보 처리방침", "PRIVACY"), ("도움말 및 지원", "SUPPORT")] {
+            let item = menu.addItem(withTitle: title, action: #selector(openHelp(_:)), keyEquivalent: "")
+            item.representedObject = page
+            item.target = self
+        }
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Teum 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         status.menu = menu
+    }
+
+    @objc private func openHelp(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String, ["PRIVACY", "SUPPORT"].contains(name),
+              let url = URL(string: "https://github.com/2lab-ai/Teum/blob/main/store/site/\(name).md") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     @objc private func command(_ sender: NSMenuItem) {

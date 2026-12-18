@@ -61,6 +61,10 @@ case "$platform" in
         file=Teum-ios-unsigned.zip
         ;;
     android)
+        if [[ ${TEUM_PLAY_BUNDLE:-0} == 1 ]]; then
+            bash tools/android-play.sh --unsigned
+            exit 0
+        fi
         make android
         apk=build/android/Teum-debug.apk
         for abi in arm64-v8a x86_64; do

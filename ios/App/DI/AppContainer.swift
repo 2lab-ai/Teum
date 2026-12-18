@@ -49,7 +49,7 @@ final class AppContainer: ObservableObject {
 
         // GitHub backup
         let keychain = KeychainService.shared
-        let syncState = GitHubSyncStateManager(keychainService: keychain, subscriptionManager: SubscriptionManagerAdapter())
+        let syncState = GitHubSyncStateManager(keychainService: keychain)
         gitHubSyncStateManager = syncState
         gitHubSyncService = GitHubSyncService(
             stateManager: syncState,

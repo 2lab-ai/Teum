@@ -1,11 +1,11 @@
 /*
   Localizable.strings
-  Mono
+  Teum
 
 */
-"title" = "Mono Widget";
-"description" = "Simple Mono Widget";
-"extra_description" = "Upcoming widgets: Mono Calendar, Mono Todo, Mono Weather";
+"title" = "Teum Widget";
+"description" = "Simple Teum Widget";
+"extra_description" = "See your recording days and year at a glance.";
 
 "tab_home" = "Home";
 "tab_dday" = "D-Day";
@@ -399,61 +399,6 @@
 "notes_trash" = "Trash";
 "notes_recording" = "Recording...";
 
-/* VIP/Premium Features */
-"vip_title" = "Mono Plus";
-"vip_subscription" = "Plus Subscription";
-"vip_activation" = "Plus Activation";
-"vip_active" = "Active";
-"vip_reset_purchases" = "Reset Mock Purchases";
-"vip_status" = "Plus Status";
-
-/* VIP Header */
-"settings.vip.title" = "Mono Plus";
-"settings.vip.unlock_potential" = "GitHub Backup";
-"settings.vip.header_description" = "Back up your notes to your own private GitHub repository. Writing, viewing and exporting stay free.";
-"settings.vip.current_plan" = "Current Plan";
-
-/* VIP Pricing */
-"settings.vip.choose_plan" = "Choose Your Plan";
-"settings.vip.best_value" = "BEST VALUE";
-"settings.vip.plan.monthly" = "Monthly";
-"settings.vip.plan.annual" = "Annual";
-"settings.vip.plan.lifetime" = "Lifetime";
-"settings.vip.billed_monthly" = "Billed monthly";
-"settings.vip.billed_yearly" = "Billed yearly";
-"settings.vip.onetime_purchase" = "One-time purchase";
-"settings.vip.per_month" = "%@/month";
-"settings.vip.select_plan" = "Select a Plan";
-"settings.vip.get_lifetime" = "Get Lifetime Access";
-"settings.vip.start_trial" = "Start Free Trial";
-"settings.vip.subscribe" = "Subscribe";
-"settings.vip.get_lifetime_mock" = "Get Lifetime Access (Mock)";
-"settings.vip.start_trial_mock" = "Start Free Trial (Mock)";
-"settings.vip.default_price" = "$4.99";
-
-/* VIP Purchase Flow */
-"settings.vip.processing" = "Processing...";
-"settings.vip.get_access" = "Get VIP Access";
-"settings.vip.restore_purchase" = "Restore Purchase";
-"settings.vip.restore" = "Restore";
-"settings.vip.agreement_text" = "By purchasing, you agree to our";
-"settings.vip.terms_of_service" = "Terms of Service";
-"settings.vip.privacy_policy" = "Privacy Policy";
-"settings.vip.error" = "Error";
-"settings.vip.purchase_error" = "Purchase Error";
-"settings.vip.loading_pricing" = "Loading pricing...";
-"settings.vip.unable_load_plans" = "Unable to load subscription plans";
-"settings.vip.check_connection" = "Please check your internet connection and try again";
-"settings.vip.retry" = "Retry";
-"settings.vip.subscription_terms" = "Auto-renewable subscriptions. Cancel anytime in Settings.";
-
-/* VIP Features */
-"settings.vip.features_title" = "Plus Features";
-"settings.vip.save_percent" = "Save %d%%";
-"settings.vip.free_trial_format" = "%@ free trial";
-"settings.vip.feature.github_sync" = "GitHub Backup";
-"settings.vip.feature.github_sync_desc" = "Backup notes to private repository";
-
 /* Activity & Visualization */
 "activity_patterns" = "Activity Patterns";
 "time_slot_details" = "Time Slot Details";
@@ -496,7 +441,6 @@
 "widget_setup_later" = "Set Up Later in Settings";
 
 /* Test/Debug Menu */
-"test_menu_title" = "Test Menu";
 "test_debug" = "Debug";
 "test_release" = "Release";
 "test_phone_diary" = "Talk Alarm Test";
@@ -625,7 +569,6 @@
 "tab_calendar" = "Calendar";
 "tab_home" = "Home";
 "navigation_notes_calendar" = "Notes - Calendar";
-"navigation_test_menu" = "Test Menu";
 "navigation_backup_management" = "Backup Management";
 "navigation_github_ids" = "GitHub IDs";
 "navigation_resolve_conflicts" = "Resolve Conflicts";
@@ -636,23 +579,16 @@
 "navigation_time_slot_details" = "Time Slot Details";
 
 /* Test Menu */
-"vip_activation" = "Plus Activation";
-"vip_active" = "Active";
-"vip_status" = "Plus Status";
 "build_configuration" = "Build Configuration";
 "build_debug" = "Debug";
 "build_release" = "Release";
-"vip_activation_description" = "This will activate VIP features for testing purposes.";
-"vip_activation_success" = "VIP features have been activated successfully.";
 "button_activate" = "Activate";
 "button_refresh" = "Refresh";
 "button_apply" = "Apply";
 
 /* Phone Diary */
-"app_name_mono_diary" = "Mono Diary";
-"vip" = "Plus";
+"app_name_mono_diary" = "Teum";
 "basic" = "Basic";
-"vip_upgrade" = "Plus Upgrade";
 "smart_wake" = "Smart Wake";
 "settings_talk_alarm" = "Talk Alarm";
 "settings_talk_alarm_desc" = "A voice-note request at set times";
@@ -660,7 +596,6 @@
 "receive_simulator_call" = "Receive Simulator Call";
 "works_locally_without_voip" = "Works locally without VoIP server";
 "receive_real_call_callkit" = "Receive Real Call (CallKit)";
-"works_only_physical_device_vip" = "Works only on physical device • Plus Feature";
 "receive_call_in_1_minute" = "Receive call in 1 minute";
 "instant_notification_test" = "Instant notification test";
 "check_permission_status" = "Check permission status";
@@ -676,7 +611,6 @@
 "mode" = "Mode";
 "diary_reminders_description" = "Diary reminders notify you to write your diary at the set time every day";
 "morning_alarms_description" = "Morning alarms require solving a simple brain game to turn off";
-"vip_rings_description" = "Plus: Rings like a real phone call with full screen display";
 "brain_game" = "Brain Game";
 
 /* Filter Options */
@@ -847,3 +781,7 @@
 "Link another device" = "Link another device";
 "Replace token" = "Replace token";
 "The recovery words do not unlock this backup." = "The recovery words do not unlock this backup.";
+
+"settings_section_privacy" = "Privacy";
+"settings.link_previews" = "Show link previews";
+"settings.link_previews.notice" = "When you view a note, Teum requests previews directly from linked websites. They can see the URL and your IP address.";

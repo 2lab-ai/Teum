@@ -68,8 +68,8 @@ internal class GitHubDialog(private val a: Activity, private val refresh: () -> 
 
     private fun chooseConnection() {
         dialog().setTitle(t("GitHub 동기화", "GitHub sync"))
-            .setMessage(t("같은 비공개 저장소에 연결한 기기끼리 노트와 첨부를 자동으로 주고받습니다. 동시에 수정한 노트는 두 버전을 모두 남깁니다.",
-                "Devices linked to the same private repository sync notes and attachments automatically. Simultaneous edits keep both versions."))
+            .setMessage(t("연결하면 Teum이 노트, 사진, 녹음을 암호화해 GitHub 비공개 저장소로 전송합니다. 파일명, 크기, 날짜 등은 저장소에서 볼 수 있습니다.\n\n같은 저장소에 연결한 기기끼리 백그라운드에서도 자동으로 동기화합니다. 동시에 수정한 노트는 두 버전을 모두 남깁니다. 설정 → GitHub 백업 → 연결 해제에서 중지할 수 있습니다.",
+                "When connected, Teum sends encrypted notes, photos and recordings to a private GitHub repository. File names, sizes and dates remain visible in the repository.\n\nLinked devices sync automatically, including in the background. Simultaneous edits keep both versions. To stop, open Settings → GitHub backup → Disconnect."))
             .setPositiveButton(t("GitHub로 연결", "Use GitHub")) { _, _ -> login() }
             .setNeutralButton(t("기존 기기에서 연결", "Link from another device")) { _, _ -> pairing.receive() }
             .show()

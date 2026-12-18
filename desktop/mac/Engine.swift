@@ -28,7 +28,13 @@ final class Engine {
         let input = Pipe()
         let output = Pipe()
         child.executableURL = executable
+        #if TEUM_MAC_STORE
+        // Pass only the container chosen by the host. Tokens travel over the
+        // request pipe and are stored by the bundled engine in Keychain.
+        child.environment = ["TEUM_HOME": home.path]
+        #else
         child.environment = ProcessInfo.processInfo.environment.merging(["TEUM_HOME": home.path]) { _, new in new }
+        #endif
         child.standardInput = input
         child.standardOutput = output
         child.standardError = FileHandle.nullDevice

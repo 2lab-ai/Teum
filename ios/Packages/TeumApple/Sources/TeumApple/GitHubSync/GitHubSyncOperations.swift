@@ -24,7 +24,6 @@ extension GitHubSyncService {
     private func establish(owner: String, repo: String, token: String, seed: String,
                            create: Bool, renewing: Bool = false) async throws {
         guard !stateManager.isSyncing, stateManager.isGitHubSyncEnabled == renewing,
-              renewing || stateManager.hasGithubSyncFeature,
               let connection = GitHubConnection(owner: owner, repo: repo, token: token, seed: seed)
         else { throw GitHubRevision.Failure.invalidBackup }
         let session = generation

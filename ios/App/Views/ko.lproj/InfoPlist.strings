@@ -1,0 +1,4 @@
+"NSCalendarsFullAccessUsageDescription" = "연간 보기와 위젯에 공휴일을 표시하기 위해 공휴일 캘린더에서 하루 종일 일정을 읽습니다.";
+"NSMicrophoneUsageDescription" = "녹음 버튼을 누르면 마이크를 사용해 음성 노트를 녹음합니다.";
+"NSPhotoLibraryUsageDescription" = "노트에 사진과 동영상을 첨부할 때 사진 보관함에 접근합니다.";
+"NSSpeechRecognitionUsageDescription" = "녹음한 음성 노트를 기기에서 텍스트로 변환하기 위해 음성 인식을 사용합니다.";

@@ -6,14 +6,7 @@ if [[ ${1:-} != --package-only ]]; then bash tools/android-native.sh; fi
 out="$PWD/build/android"
 work=$(mktemp -d "$out/package.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work"/{gen,r,kt,dex}
-"$BT/aapt2" compile --dir android/res -o "$work/res.zip"
-"$BT/aapt2" link -o "$work/base.apk" --manifest android/AndroidManifest.xml \
-  -I "$ANDROID_JAR" --java "$work/gen" --min-sdk-version 26 --target-sdk-version 36 "$work/res.zip"
-javac --release 8 -Xlint:-options -classpath "$ANDROID_JAR" -d "$work/r" "$work/gen/ai/twolab/teum/R.java"
-"$KOTLIN_HOME/bin/kotlinc" android/src -jvm-target 1.8 -language-version 2.2 -api-version 2.2 -no-stdlib -classpath "$ANDROID_JAR:$work/r:$KOTLIN_STDLIB" -d "$work/kt"
-jar cf "$work/app.jar" -C "$work/kt" . -C "$work/r" .
-"$BT/d8" --min-api 26 --lib "$ANDROID_JAR" --output "$work/dex" "$work/app.jar" "$KOTLIN_STDLIB"
+bash tools/android-compile.sh "$work"
 (cd "$work/dex" && zip -q -0 "$work/base.apk" classes*.dex)
 (cd "$out" && zip -q -0 "$work/base.apk" lib/arm64-v8a/libteum.so lib/x86_64/libteum.so)
 "$BT/zipalign" -P 16 -f 4 "$work/base.apk" "$work/aligned.apk"

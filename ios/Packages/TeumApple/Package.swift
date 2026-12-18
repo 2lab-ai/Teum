@@ -14,12 +14,14 @@ let package = Package(
     ],
     products: [
         .library(name: "TeumApple", targets: ["TeumApple"]),
+        .library(name: "TeumWidgetSupport", targets: ["TeumWidgetSupport"]),
     ],
     dependencies: [
         .package(name: "TeumCore", path: "../TeumCore"),
     ],
     targets: [
-        .target(name: "TeumApple", dependencies: [.product(name: "TeumCore", package: "TeumCore")]),
+        .target(name: "TeumWidgetSupport", dependencies: [.product(name: "TeumCore", package: "TeumCore")]),
+        .target(name: "TeumApple", dependencies: ["TeumWidgetSupport", .product(name: "TeumCore", package: "TeumCore")]),
         .testTarget(name: "TeumAppleTests", dependencies: ["TeumApple"]),
     ]
 )

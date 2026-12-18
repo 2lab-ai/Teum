@@ -21,6 +21,7 @@ struct DiaryCardView: View {
         @EnvironmentObject var languageManager: LanguageManager
         @EnvironmentObject var mediaManager: MediaManager
     #endif
+    @AppStorage("teum.allowLinkPreviews") private var allowLinkPreviews = false
     @EnvironmentObject var linkPreviewService: TeumApple.LinkPreviewService
 
     // Optional audio recording provider - injected via init or environment
@@ -278,8 +279,13 @@ struct DiaryCardView: View {
             )
         }
         .padding(.horizontal)
-        .onAppear {
-            viewModel.loadPreviews(for: note.text, using: linkPreviewService)
+        .task(id: allowLinkPreviews) {
+            if allowLinkPreviews {
+                viewModel.loadPreviews(for: note.text, using: linkPreviewService)
+            } else {
+                viewModel.cancelAllTasks()
+                viewModel.linkPreviews.removeAll()
+            }
         }
         .onDisappear {
             viewModel.cancelAllTasks()

@@ -1,6 +1,9 @@
 package ai.twolab.teum
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.res.ColorStateList
+import android.net.Uri
 import android.widget.Switch
 import java.util.Locale
 
@@ -103,6 +106,16 @@ internal fun MainActivity.settingsPage() {
                 "Notes and attachments are stored on this device. Exports go to a destination you choose. Transcription and dictation run on device. If enabled, GitHub sync sends notes and recordings to your repository."))
             .setPositiveButton(t("확인", "OK"), null).show()
     }
+    fun website(page: String) {
+        val uri = Uri.parse("https://github.com/2lab-ai/Teum/blob/main/store/site/$page.md")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: ActivityNotFoundException) {
+            alert().setMessage(uri.toString()).setPositiveButton(android.R.string.ok, null).show()
+        }
+    }
+    item(body, t("개인정보 처리방침", "Privacy policy")) { website("PRIVACY") }
+    item(body, t("도움말 및 문의", "Help and support")) { website("SUPPORT") }
     @Suppress("DEPRECATION")
     val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
     body.add(label("Teum  ·  $version", 13, muted), top = 18)

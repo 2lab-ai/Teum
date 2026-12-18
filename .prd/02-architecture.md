@@ -28,13 +28,14 @@ Status: in-progress
 | 앱 | SwiftUI 루트가 컨테이너 한 개를 보유한다. 알림 대리자를 시작 시 연결하고 화면에 의존 객체를 전달한다. | [TeumApp](../ios/App/TeumApp.swift) [AppContainer](../ios/App/DI/AppContainer.swift) |
 | 위젯 확장 | 타임라인을 만들 때 메모·D-Day·공휴일을 읽는다. 입력은 딥링크로 앱에 넘긴다. | [WidgetBundle](../ios/Widget/WidgetBundle.swift) [WidgetData](../ios/Widget/WidgetData.swift) [ContentView](../ios/App/ContentView.swift) |
 | TeumCore | 시간·메모·알람·링크·백업 형식의 값과 규칙을 정의한다. 날짜 계산에 시간대와 주 시작일을 받는다. 모바일 빌드에서는 TeumNative 모듈을 통해 공통 Rust 코어를 호출한다. | [TeumCore 패키지](../ios/Packages/TeumCore/Package.swift) [TimeGrid](../ios/Packages/TeumCore/Sources/TeumCore/Time/TimeGrid.swift) |
-| TeumApple | 코어를 불러와 Apple 저장소·미디어·알림·결제·외부 API와 연결한다. 동기화 조정과 저장소 읽기를 담당한다. | [TeumApple 패키지](../ios/Packages/TeumApple/Package.swift) [GitHubSyncCoordinator](../ios/Packages/TeumApple/Sources/TeumApple/GitHubSync/GitHubSyncCoordinator.swift) |
+| TeumWidgetSupport | 앱과 위젯에서 함께 쓰는 저장소, 표시 설정, 녹음 상태와 정지 동작을 제공한다. 위젯은 본 앱의 녹음기와 네트워크 서비스를 링크하지 않는다. | [공유 모듈](../ios/Packages/TeumApple/Sources/TeumWidgetSupport) [대상 구성](../ios/Packages/TeumApple/Package.swift) |
+| TeumApple | 코어를 불러와 Apple 저장소·미디어·알림·외부 API와 연결한다. 동기화 조정과 저장소 읽기를 담당한다. | [TeumApple 패키지](../ios/Packages/TeumApple/Package.swift) [GitHubSyncCoordinator](../ios/Packages/TeumApple/Sources/TeumApple/GitHubSync/GitHubSyncCoordinator.swift) |
 | BrainGames · FluidIsland | 앱은 두 패키지를 연결한다. Talk Alarm이 BrainGames에서 곱셈·컬러 퀸·사활을 선택한다. 다이내믹 아일랜드의 녹음 표시와 동작에는 [Live Activity](09-islands.md)를 사용한다. | [project.pbxproj](../ios/Teum.xcodeproj/project.pbxproj) [BrainGames 패키지](../ios/Packages/BrainGames/Package.swift) [FluidIsland 패키지](../ios/Packages/FluidIsland/Package.swift) [TalkAlarmChallengeView](../ios/App/Views/TalkAlarm/TalkAlarmChallengeView.swift) |
 
 ## 2. 메모 한 건을 쓴 뒤
 
 1. **준비.** `AppContainer`가 만든 한 개의 `SyncQueueManager`를 메모 변경 관찰자와 GitHub 서비스에 넘긴다. 화면의 메모 관리자와 미디어 서비스는 같은 UserDefaults를 사용하는 저장소를 각각 만든다. [AppContainer](../ios/App/DI/AppContainer.swift) [DayNoteManager](../ios/App/Services/DayNoteManager.swift)
-2. **변경.** 일반 저장은 `NoteStore.load`로 휴지통을 포함한 배열을 읽고 `NoteBook.save`로 같은 UUID를 교체하거나 새 항목을 추가한다. 사진·녹음 ID가 누락된 객체를 넘겨도 이전 객체의 ID를 자동으로 채우지 않는다. [NoteStore](../ios/Packages/TeumApple/Sources/TeumApple/NoteStore.swift) [NoteBook](../ios/Packages/TeumCore/Sources/TeumCore/Domain/NoteBook.swift)
+2. **변경.** 일반 저장은 `NoteStore.load`로 휴지통을 포함한 배열을 읽고 `NoteBook.save`로 같은 UUID를 교체하거나 새 항목을 추가한다. 사진·녹음 ID가 누락된 객체를 넘겨도 이전 객체의 ID를 자동으로 채우지 않는다. [NoteStore](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/NoteStore.swift) [NoteBook](../ios/Packages/TeumCore/Sources/TeumCore/Domain/NoteBook.swift)
 3. **화면과 위젯.** 저장에 성공하면 앱이 보이는 메모를 갱신하고 `reloadAllTimelines` 및 `dayNoteDataChanged`를 보낸다. 연속 기록은 이 알림을 받아 다시 계산한다. 위젯은 자체 타임라인에서 저장소를 다시 읽는다. [DayNoteManager](../ios/App/Services/DayNoteManager.swift) [StreakManager](../ios/Packages/TeumApple/Sources/TeumApple/Screens/StreakManager.swift) [WidgetData](../ios/Widget/WidgetData.swift)
 4. **원격 반영.** 메모 관리자가 추가·수정·삭제·복원 이벤트를 보낸다. 관찰자가 합친 변경을 큐에 넣는다. 인증·시드·저장소 등 조건이 맞을 때 전송기를 구성한다. [병합과 삭제 기준](03-backup-contract.md) [DayNoteManager](../ios/App/Services/DayNoteManager.swift) [NoteSyncObserver](../ios/Packages/TeumApple/Sources/TeumApple/GitHubSync/Queue/NoteSyncObserver.swift) [GitHubSyncService](../ios/Packages/TeumApple/Sources/TeumApple/GitHubSync/GitHubSyncService.swift)
 
@@ -42,10 +43,10 @@ Status: in-progress
 
 | 데이터 | 위치 · 읽는 쪽 | 실패 시 관찰할 값 |
 |---|---|---|
-| 메모·D-Day | 앱과 위젯이 App Group의 `dayNotes`·`ddays`에서 JSON을 읽는다. 공유 기본값을 열지 못하면 저장소는 프로세스별 표준값을 쓴다. | 저장값이 없으면 빈 목록. 손상된 값이면 앱의 일반 편집을 중단하고 오류를 표시한다. 위젯은 두 경우 모두 빈 목록을 반환한다. [AppConfig](../ios/Packages/TeumApple/Sources/TeumApple/AppConfig.swift) [SharedSettings](../ios/Packages/TeumApple/Sources/TeumApple/SharedSettings.swift) [DDayStore](../ios/Packages/TeumApple/Sources/TeumApple/DDayStore.swift) [ContentView](../ios/App/ContentView.swift) |
-| 녹음·사진 | 녹음은 공유 컨테이너의 `AudioRecordings`, 사진은 Documents의 `Media` 아래에 저장한다. | 메모의 첨부 ID와 로컬 파일을 대조하고 실제로 재생·열기까지 검사한다. 파일과 메모는 별도로 저장된다. [AppConfig](../ios/Packages/TeumApple/Sources/TeumApple/AppConfig.swift) [MediaManager](../ios/Packages/TeumApple/Sources/TeumApple/Media/MediaManager.swift) [DayNote](../ios/Packages/TeumCore/Sources/TeumCore/Domain/DayNote.swift) |
+| 메모·D-Day | 앱과 위젯이 App Group의 `dayNotes`·`ddays`에서 JSON을 읽는다. 공유 기본값을 열지 못하면 저장소는 프로세스별 표준값을 쓴다. | 저장값이 없으면 빈 목록. 손상된 값이면 앱의 일반 편집을 중단하고 오류를 표시한다. 위젯은 두 경우 모두 빈 목록을 반환한다. [AppConfig](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/AppConfig.swift) [SharedSettings](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/SharedSettings.swift) [DDayStore](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/DDayStore.swift) [ContentView](../ios/App/ContentView.swift) |
+| 녹음·사진 | 녹음은 공유 컨테이너의 `AudioRecordings`, 사진은 Documents의 `Media` 아래에 저장한다. | 메모의 첨부 ID와 로컬 파일을 대조하고 실제로 재생·열기까지 검사한다. 파일과 메모는 별도로 저장된다. [AppConfig](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/AppConfig.swift) [MediaManager](../ios/Packages/TeumApple/Sources/TeumApple/Media/MediaManager.swift) [DayNote](../ios/Packages/TeumCore/Sources/TeumCore/Domain/DayNote.swift) |
 | 알람 | 저장된 `talkAlarms`와 시스템의 대기 중인 알림 요청은 별개다. | 권한 거절 시 목록과 실제 예약 건수가 다를 수 있다. 다시 예약할 때 활성 요일 수와 대기 요청 수를 비교한다. [TalkAlarmStore](../ios/Packages/TeumApple/Sources/TeumApple/TalkAlarmStore.swift) |
-| 설정 | 앱이 공유 설정에 색·표시 옵션 등을 저장한다. 기기 시간대와 주 시작일 설정을 함께 코어에 전달한다. | 위젯이 해당 키를 실제로 읽는지 확인한다. 예컨대 D-Day 링 표시에는 [연결되지 않은 설정](06-widgets.md)이 있다. [SettingsView](../ios/App/Views/Settings/SettingsView.swift) [TimeGrid+Device](../ios/Packages/TeumApple/Sources/TeumApple/TimeGrid+Device.swift) |
+| 설정 | 앱이 공유 설정에 색·표시 옵션 등을 저장한다. 기기 시간대와 주 시작일 설정을 함께 코어에 전달한다. | 위젯이 해당 키를 실제로 읽는지 확인한다. 예컨대 D-Day 링 표시에는 [연결되지 않은 설정](06-widgets.md)이 있다. [SettingsView](../ios/App/Views/Settings/SettingsView.swift) [TimeGrid+Device](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/TimeGrid+Device.swift) |
 
 **같은 저장소를 다르게 쓰는 세 경로**가 있다.
 
@@ -61,7 +62,7 @@ Status: in-progress
 | 편집기 전사 | 앱에서 주입하는 `OnDeviceTranscriptionService`도 같은 기기 내 인식기를 쓴다. [AppContainer](../ios/App/DI/AppContainer.swift) |
 | 다른 기기의 음성 | Android는 지원 기기에서 저장한 음성을 약 20초씩 나눠 로컬 인식기에 제공한다. macOS는 Apple Speech, Linux는 설치된 Vosk 모델을 쓴다. [Android](../android/src/ai/twolab/teum/OfflineSpeech.kt) · [macOS](../desktop/mac/LocalTranscriber.swift) · [Linux](../desktop/linux/audio.py) |
 | 클립보드와 캘린더 | 사용자가 선택한 이미지와 일정은 앱 밖으로 나간다. 캘린더 계정이나 클립보드 공유가 켜져 있으면 다른 기기에서도 볼 수 있다. [내보내는 내용](05-notes.md) |
-| 링크를 담은 기록 표시 | 본문에서 URL을 추출해 미리보기를 요청한다. 캐시 등으로 해결하지 못하면 대상 URL로 요청이 나갈 수 있다. [DiaryCardView](../ios/App/Views/Home/Diary/DiaryCardView.swift) [DiaryCardViewModel](../ios/App/Views/Home/Diary/DiaryCardViewModel.swift) [LinkPreviewService](../ios/Packages/TeumApple/Sources/TeumApple/ExternalAPIs/LinkPreviewService.swift) |
+| 링크를 담은 기록 표시 | [개인정보 보호 설정](../ios/App/Views/Settings/Sections/PrivacySection.swift)에서 미리보기를 켠 경우에만 본문의 URL을 추출한다. 캐시에 자료가 없으면 대상 웹사이트에 요청한다. 기본값은 꺼짐이다. [DiaryCardView](../ios/App/Views/Home/Diary/DiaryCardView.swift) [DiaryCardViewModel](../ios/App/Views/Home/Diary/DiaryCardViewModel.swift) [LinkPreviewService](../ios/Packages/TeumApple/Sources/TeumApple/ExternalAPIs/LinkPreviewService.swift) |
 | GitHub 전송 | 본문과 첨부 본체는 암호화한다. 새 자동 전송 시 전사문과 사진 글귀는 암호화한 메모에 넣는다. [파일별 형식과 예외](03-backup-contract.md) |
 
 [검증 방법](04-verification.md)에서 로직 검사와 실제 기기에서 확인할 동작을 구분한다.

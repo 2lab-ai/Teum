@@ -83,10 +83,6 @@
 
         // MARK: - Computed Properties
 
-        public var hasGithubSyncFeature: Bool {
-            stateManager.hasGithubSyncFeature
-        }
-
         public var syncStatusInfo: SyncStatusInfo {
             stateManager.syncStatusInfo
         }

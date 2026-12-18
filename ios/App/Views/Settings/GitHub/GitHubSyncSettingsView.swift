@@ -60,7 +60,6 @@ private struct BackupPanel: View {
     @State private var reveal = false
     @State private var message = ""
     @State private var operation: Task<Void, Never>?
-    @StateObject private var membership = SubscriptionManager.shared
 
     private var busy: Bool { operation != nil || state.isSyncing }
     private var credential: String { token.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -70,7 +69,7 @@ private struct BackupPanel: View {
             Form {
                 if state.isGitHubSyncEnabled {
                     status
-                } else if state.hasGithubSyncFeature {
+                } else {
                     switch step {
                     case .account:
                         accountForm
@@ -81,8 +80,6 @@ private struct BackupPanel: View {
                     case .existing: recovery
                     case .new: creation
                     }
-                } else {
-                    NavigationLink { PlusSubscriptionView() } label: { Label("Teum Plus", systemImage: "lock") }
                 }
             }
             .disabled(operation != nil)

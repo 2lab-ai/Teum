@@ -6,7 +6,7 @@
 //
 
 import TeumCore
-import TeumApple
+import TeumWidgetSupport
 import Foundation
 
 /// Helper class to provide consistent localization across all widgets
