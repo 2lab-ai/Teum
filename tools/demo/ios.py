@@ -3,7 +3,8 @@
 import json
 from pathlib import Path
 import plistlib
-import signal
+import hashlib
+import shutil
 import subprocess
 import sys
 import time
@@ -34,11 +35,9 @@ def create_device(minimum):
     return sim("create", "Teum capture", model, runtime["identifier"])
 
 
-def wait_for(path, seconds, process=None):
+def wait_for(path, seconds):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        if process and process.poll() is not None:
-            raise RuntimeError("Simulator recording exited early")
         if path.is_file():
             return
         time.sleep(0.2)
@@ -46,31 +45,33 @@ def wait_for(path, seconds, process=None):
 
 
 def capture(device, app, bundle, stage):
+    print("Booting the simulator", flush=True)
     sim("boot", device)
-    sim("bootstatus", device, "-b", timeout=300)
-    sim("install", device, str(app))
+    sim("bootstatus", device, "-b", timeout=600)
+    print("Installing Teum", flush=True)
+    sim("install", device, str(app), timeout=240)
     sim("launch", device, bundle, "--teum-capture", "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR")
     documents = Path(sim("get_app_container", device, bundle, "data")) / "Documents"
     wait_for(documents / "ready", 90)
-    movie = stage / "recording.mov"
-    recorder = subprocess.Popen(["xcrun", "simctl", "io", device, "recordVideo", "--codec=h264", str(movie)])
-    try:
-        time.sleep(1.5)
-        (documents / "recording").touch()
-        wait_for(documents / "done", 60, recorder)
-        if (documents / "done").read_text() != "saved":
-            raise RuntimeError("Quick-note save verification failed")
-    finally:
-        if recorder.poll() is None:
-            recorder.send_signal(signal.SIGINT)
-        try:
-            recorder.wait(30)
-        except subprocess.TimeoutExpired:
-            recorder.kill()
-            recorder.wait()
-            raise
-    if not movie.is_file() or movie.stat().st_size < 25000:
-        raise RuntimeError("No usable recording")
+    print("Capturing the Teum window", flush=True)
+    (documents / "recording").touch()
+    wait_for(documents / "done", 240)
+    frames = sorted(documents.glob("frame-*.png"))
+    if (documents / "done").read_text() != "saved":
+        raise RuntimeError(f"Capture interrupted after {len(frames)} frames")
+    if len(frames) < 90:
+        raise RuntimeError(f"Incomplete iOS demo ({len(frames)} frames)")
+    destination = stage / "frames"
+    destination.mkdir()
+    unique = set()
+    for index, frame in enumerate(frames):
+        if frame.name != f"frame-{index:04d}.png":
+            raise RuntimeError(f"Missing frame at index {index}")
+        unique.add(hashlib.sha256(frame.read_bytes()).digest())
+        shutil.copyfile(frame, destination / frame.name)
+    if len(unique) < 8:
+        raise RuntimeError(f"Frozen iOS capture ({len(unique)} distinct frames)")
+    print(f"Verified {len(frames)} app frames, {len(unique)} distinct")
     print("Recorded the home screen, D-Day, new note, calendar and updated year grid")
 
 

@@ -12,7 +12,7 @@ echo 'Android APK signature, alignment, native ABIs and widget providers passed'
 app=build/ios/Mono.app
 widget="$app/PlugIns/WidgetExtension.appex"
 for file in "$app/Mono" "$widget/WidgetExtension"; do
-  xcrun lipo -verify_arch arm64 "$file"
+  xcrun lipo "$file" -verify_arch arm64
   grep -a -q StopRecordingIntent "$(dirname "$file")/Metadata.appintents/extract.actionsdata"
 done
 test "$(plutil -extract NSSupportsLiveActivities raw "$app/Info.plist")" = true

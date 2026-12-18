@@ -25,7 +25,7 @@ python3 tools/ios-direct.py --simulator-demo "$stage" "$native" >"$log" 2>&1 || 
 app="$stage/Mono.app"
 codesign --force --sign - --timestamp=none "$app"
 python3 tools/demo/ios.py "$app" "$stage"
-ffmpeg -hide_banner -loglevel error -y -i "$stage/recording.mov" -an \
+ffmpeg -hide_banner -loglevel error -y -framerate 8 -start_number 0 -i "$stage/frames/frame-%04d.png" -an \
     -vf 'fps=30,scale=720:-2:flags=lanczos,setsar=1' -c:v libx264 -pix_fmt yuv420p \
     -crf 18 -movflags +faststart "$stage/ios.mp4"
 ffmpeg -hide_banner -loglevel error -xerror -i "$stage/ios.mp4" -f null -

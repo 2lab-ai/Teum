@@ -45,7 +45,7 @@ fi
 plutil -lint "$app/Info.plist" "$widget/Info.plist"
 for binary in "$app/Mono" "$widget/WidgetExtension"; do
     test -x "$binary"
-    xcrun lipo -verify_arch arm64 "$binary"
+    xcrun lipo "$binary" -verify_arch arm64
 done
 test -s "$app/Assets.car"
 test -s "$widget/Metadata.appintents/extract.actionsdata"

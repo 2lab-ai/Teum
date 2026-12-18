@@ -8,6 +8,27 @@ permissions:
   contents: read
 
 jobs:
+  # Pin the push before the Apple runners queue. A later workflow edit on main
+  # can prevent GITHUB_TOKEN from creating a new ref at an older commit.
+  tag:
+    if: github.repository == '2lab-ai/Teum' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 5
+    steps:
+      - name: Pin the build tag without replacing an existing ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: build-${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          refs="repos/$GITHUB_REPOSITORY/git"
+          if ! gh api --silent --method POST "$refs/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"; then
+            echo "Checking whether this is a rerun of the same commit"
+          fi
+          test "$(gh api "$refs/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+
   build:
     if: github.repository == '2lab-ai/Teum' && github.ref == 'refs/heads/main' && github.event.repository.private == false
     strategy:
@@ -33,7 +54,7 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: build
+    needs: [tag, build]
     concurrency:
       group: teum-publish
       queue: max
@@ -76,18 +97,14 @@ jobs:
           | Linux | x86-64 desktop bundle. Keep the engine and UI alongside the launcher. |
           NOTES
           printf '\n[Source](https://github.com/%s/tree/%s) · [Build instructions](https://github.com/%s/blob/%s/README.md)\n' "$GH_REPO" "$GITHUB_SHA" "$GH_REPO" "$GITHUB_SHA" >> ../notes.md
-          # A pre-existing tag must already name the exact commit being packaged.
-          tag_sha=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[] | select(.ref == "refs/tags/'"$TAG"'") | .object.sha')
-          test -z "$tag_sha" || test "$tag_sha" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
           if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
             if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false ]; then
-              test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
               echo "Already published, keeping existing assets"
               exit 0
             fi
-            test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
           else
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Teum · $TAG" --notes-file ../notes.md
+            gh release create "$TAG" --draft --verify-tag --title "Teum · $TAG" --notes-file ../notes.md
           fi
           gh release upload "$TAG" Teum-* SHA256SUMS.txt --clobber
           test "$(gh release view "$TAG" --json assets --jq '.assets | length')" = 6

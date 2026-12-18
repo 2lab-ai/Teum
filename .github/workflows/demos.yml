@@ -39,9 +39,14 @@ jobs:
         run: |
           command -v ffmpeg || brew install ffmpeg
           ffmpeg -version
-      - run: bash tools/ci/build.sh ${{ matrix.platform }}
+      - if: matrix.platform != 'ios'
+        run: bash tools/ci/build.sh ${{ matrix.platform }}
       - if: matrix.platform == 'ios'
-        run: bash tools/demo/ios.sh
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH" RUSTUP_TOOLCHAIN=stable
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup target add aarch64-apple-ios-sim
+          bash tools/demo/ios.sh
       - if: matrix.platform == 'macos' || matrix.platform == 'linux'
         run: bash tools/demo/desktop.sh ${{ matrix.platform }}
       - name: Enable KVM on the temporary Android runner
