@@ -30,6 +30,19 @@
 
 **연결 파일과 코드를 따로 다룬다.** 둘을 함께 가지면 토큰과 복구 문구를 얻을 수 있다. 본인 기기에만 전달하고 사용 뒤 폐기한다. 앱의 시간 제한이나 연결 해제로 유출된 토큰을 폐기할 수 없다. 비공개 저장소에서도 파일 경로와 일부 메타데이터가 보인다. 알람·D-Day·기기 설정은 로컬에 둔다.
 
+## 테스트 앱 다운로드
+
+[최신 빌드 다운로드](https://github.com/2lab-ai/Teum/releases/latest) · [전체 릴리스](https://github.com/2lab-ai/Teum/releases) · [빌드 상태](https://github.com/2lab-ai/Teum/actions/workflows/release.yml)
+
+공개 저장소의 `main`에 푸시할 때마다 네 플랫폼을 빌드합니다. 모든 패키지가 검사를 통과하면 같은 커밋의 파일을 `build-번호` 태그로 묶어 배포합니다. 다운로드한 파일은 릴리스의 `SHA256SUMS.txt`와 대조할 수 있습니다.
+
+| 기기 | 다운로드 | 설치 전 확인 |
+|---|---|---|
+| Android | [Teum-debug.apk](https://github.com/2lab-ai/Teum/releases/latest/download/Teum-debug.apk) | 개발 서명은 빌드마다 달라질 수 있습니다. 기존 앱과 서명이 다르면 기록을 보존하기 위해 별도 시험 기기를 사용하세요. 라이선스는 같은 릴리스의 Android ZIP에 포함됩니다. |
+| iPhone · iPad | [Teum-ios-unsigned.zip](https://github.com/2lab-ai/Teum/releases/latest/download/Teum-ios-unsigned.zip) | 서명 전 앱과 위젯입니다. 실기기에 설치하려면 소스를 받아 Xcode에서 서명 팀과 App Group을 지정하세요. |
+| macOS | [Teum-macos-arm64.zip](https://github.com/2lab-ai/Teum/releases/latest/download/Teum-macos-arm64.zip) | Apple Silicon용입니다. 로컬 서명만 적용했으며 공증되지 않았습니다. |
+| Linux | [Teum-linux-x86_64.tar.gz](https://github.com/2lab-ai/Teum/releases/latest/download/Teum-linux-x86_64.tar.gz) | x86-64용입니다. 압축을 푼 폴더에서 [실행 환경](desktop/linux/README.md)을 확인하세요. |
+
 ## 빌드
 
 Apple Silicon Mac의 저장소 루트에서 실행한다. 소스에 서명 키나 개인 계정 정보를 포함하지 않는다.

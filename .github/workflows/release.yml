@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: [ios, android, macos, linux]
-    runs-on: ${{ (matrix.platform == 'ios' || matrix.platform == 'macos') && 'macos-26' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.platform == 'ios' && 'xcode-27' || matrix.platform == 'macos' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -74,11 +74,12 @@ jobs:
           NOTES
           printf '\n[Source](https://github.com/%s/tree/%s) · [Build instructions](https://github.com/%s/blob/%s/README.md)\n' "$GH_REPO" "$GITHUB_SHA" "$GH_REPO" "$GITHUB_SHA" >> ../notes.md
           if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
-            test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
             if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false ]; then
+              test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
               echo "Already published, keeping existing assets"
               exit 0
             fi
+            test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
           else
             gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Teum · $TAG" --notes-file ../notes.md
           fi

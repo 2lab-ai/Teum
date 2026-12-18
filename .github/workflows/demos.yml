@@ -11,9 +11,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: teum-recordings
-  cancel-in-progress: false
 jobs:
   record:
     if: github.repository == '2lab-ai/Teum' && github.ref == 'refs/heads/main' && github.event.repository.private == false
@@ -21,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: [ios, android, macos, linux]
-    runs-on: ${{ (matrix.platform == 'ios' || matrix.platform == 'macos') && 'macos-26' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.platform == 'ios' && 'xcode-27' || matrix.platform == 'macos' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -44,7 +41,9 @@ jobs:
         run: bash tools/demo/desktop.sh ${{ matrix.platform }}
       - name: Enable KVM on the temporary Android runner
         if: matrix.platform == 'android'
-        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+        run: |
+          sudo apt-get install -y --no-install-recommends acl
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - if: matrix.platform == 'android'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
@@ -75,6 +74,7 @@ jobs:
           retention-days: 7
 
   media:
+    concurrency: teum-media-writer
     needs: record
     if: always() && !cancelled() && needs.record.result != 'skipped' && github.repository == '2lab-ai/Teum' && github.ref == 'refs/heads/main' && github.event.repository.private == false
     runs-on: ubuntu-24.04
@@ -99,6 +99,10 @@ jobs:
             git fetch --depth=1 origin demo-media
             git reset --hard FETCH_HEAD
           fi
+          if [[ -f .recording-run && $(cat .recording-run) -gt $GITHUB_RUN_NUMBER ]]; then
+            echo "A newer workflow already published its recordings"
+            exit 0
+          fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           count=0
@@ -112,6 +116,8 @@ jobs:
           done
           test "$count" -gt 0
           if ! git diff --cached --quiet; then
+            echo "$GITHUB_RUN_NUMBER" > .recording-run
+            git add .recording-run
             git commit -m "Record Teum on $count platforms at $GITHUB_SHA"
             git push origin HEAD:refs/heads/demo-media
           fi

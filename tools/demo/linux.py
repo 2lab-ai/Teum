@@ -8,18 +8,23 @@ import traceback
 import cairo
 import gi
 
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 gi.require_version("WebKit2", "4.1")
 gi.require_foreign("cairo")
 from gi.repository import GLib, WebKit2
 
 app = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(app.parent))
-host = runpy.run_path(str(app))
+# PyGObject builds GType names from the module. runpy's default "<run_path>"
+# contains invalid GType characters. Never run as __main__ (launches a second app).
+host = runpy.run_path(str(app), run_name="TeumDesktopHost")
 driver = Path(os.environ["TEUM_DRIVER"]).read_text()
 folder = Path(os.environ["TEUM_FRAMES"])
 
 
 class Capture(host["Teum"]):
+    __gtype_name__ = "TeumDemoCapture"
     frame = 0
     waits = 0
     complete = False
@@ -52,6 +57,7 @@ class Capture(host["Teum"]):
             else:
                 raise RuntimeError(f"Unexpected action {action} at frame {self.frame}")
         except Exception:
+            print(f"WebKit capture failed at frame {self.frame}", file=sys.stderr)
             traceback.print_exc()
             self.quit()
 
@@ -74,6 +80,7 @@ class Capture(host["Teum"]):
             self.frame += 1
             GLib.timeout_add(70, self.step)
         except Exception:
+            print(f"WebKit capture failed at frame {self.frame}", file=sys.stderr)
             traceback.print_exc()
             self.quit()
 
