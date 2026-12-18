@@ -2,7 +2,28 @@
 
 **오늘 하루를 점 하나와 목소리로 남깁니다.** 연간 화면에서 올해의 365개 또는 366개 점, 남은 날, 기록한 날과 다음 D-Day를 확인하세요. 글을 쓴 날과 녹음을 이어 간 날을 따로 셉니다. 계정 없이 기기에 먼저 저장하며, 원하면 본인의 비공개 GitHub 저장소로 다른 기기와 동기화합니다.
 
-[제품 사양](.prd/01-spec.md) · [기기 연결과 동기화](.prd/03-backup-contract.md) · [검증 방법](.prd/04-verification.md) · [모바일](.prd/08-mobile.md) · [아일랜드](.prd/09-islands.md)
+[최신 빌드](https://github.com/2lab-ai/Teum/releases/latest) · [설치 안내](#테스트-앱-다운로드) · [제품 사양](.prd/01-spec.md) · [기기 연결과 동기화](.prd/03-backup-contract.md) · [검증 방법](.prd/04-verification.md) · [모바일](.prd/08-mobile.md) · [아일랜드](.prd/09-islands.md)
+
+## 앱 실행 영상
+
+모바일에서는 메모를 쓰고 달력과 연간 기록을 확인합니다. 데스크톱에서는 상단 패널을 펼쳐 메모를 검색하고 D-Day를 추가합니다. 미리보기를 누르면 MP4 원본이 열립니다.
+
+<table>
+  <tr><th width="50%">iOS · iPhone 시뮬레이터</th><th width="50%">Android · 에뮬레이터</th></tr>
+  <tr>
+    <td align="center"><a href="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/ios.mp4"><img src="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/ios.gif" width="360" alt="iPhone에서 D-Day를 확인하고 메모를 쓴 뒤 달력과 홈으로 돌아가는 과정"><br>iOS MP4</a></td>
+    <td align="center"><a href="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/android.mp4"><img src="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/android.gif" width="236" alt="Android에서 빠른 메모를 저장하고 이미지로 복사한 뒤 달력과 연간 기록을 여는 과정"><br>Android MP4</a></td>
+  </tr>
+  <tr><th>macOS · Apple Silicon</th><th>Linux · x86-64</th></tr>
+  <tr>
+    <td align="center"><a href="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/macos.mp4"><img src="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/macos.gif" width="415" alt="macOS 아일랜드 패널에서 메모를 저장하고 검색한 뒤 D-Day를 추가하는 과정"><br>macOS MP4</a></td>
+    <td align="center"><a href="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/linux.mp4"><img src="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/linux.gif" width="415" alt="Linux 아일랜드 패널에서 메모를 저장하고 검색한 뒤 D-Day를 추가하는 과정"><br>Linux MP4</a></td>
+  </tr>
+</table>
+
+각 영상은 테스트 데이터로 앱을 실행해 자동으로 촬영했습니다. 메모가 저장됐는지 확인한 후 게시합니다.
+
+[녹화 실행 기록](https://github.com/2lab-ai/Teum/actions/workflows/demos.yml) · [플랫폼별 원본과 소스 커밋](https://github.com/2lab-ai/Teum/tree/demo-media) · [실기기에서 녹음·전사·동기화 확인하기](.prd/04-verification.md#실제-기기에서-확인할-시나리오)
 
 ## 한 번 눌러 녹음하기
 
@@ -34,7 +55,7 @@
 
 [최신 빌드 다운로드](https://github.com/2lab-ai/Teum/releases/latest) · [전체 릴리스](https://github.com/2lab-ai/Teum/releases) · [빌드 상태](https://github.com/2lab-ai/Teum/actions/workflows/release.yml)
 
-공개 저장소의 `main`에 푸시할 때마다 네 플랫폼을 빌드합니다. 모든 패키지가 검사를 통과하면 같은 커밋의 파일을 `build-번호` 태그로 묶어 배포합니다. 다운로드한 파일은 릴리스의 `SHA256SUMS.txt`와 대조할 수 있습니다.
+공개 저장소의 `main`에 푸시할 때마다 해당 커밋에 `build-번호` 태그를 붙이고 네 플랫폼을 빌드합니다. 네 빌드가 모두 통과하고 업로드한 파일의 SHA-256 값까지 일치하면 릴리스를 공개합니다. [검증 방법](.prd/04-verification.md#github-빌드와-화면-녹화)에 따라 내려받은 파일도 확인할 수 있습니다.
 
 | 기기 | 다운로드 | 설치 전 확인 |
 |---|---|---|
