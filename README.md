@@ -11,13 +11,13 @@
 <table>
   <tr><th width="50%">iOS · iPhone 시뮬레이터</th><th width="50%">Android · 에뮬레이터</th></tr>
   <tr>
-    <td align="center"><a href="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/ios.mp4"><img src="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/ios.gif" width="360" alt="iPhone에서 D-Day를 확인하고 메모를 쓴 뒤 달력과 홈으로 돌아가는 과정"><br>iOS MP4</a></td>
-    <td align="center"><a href="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/android.mp4"><img src="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/android.gif" width="236" alt="Android에서 빠른 메모를 저장하고 이미지로 복사한 뒤 달력과 연간 기록을 여는 과정"><br>Android MP4</a></td>
+    <td align="center"><a href="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/ios.mp4"><img src="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/ios.png" width="360" alt="iPhone에서 D-Day를 확인하고 메모를 쓴 뒤 달력과 홈으로 돌아가는 과정"><br>iOS MP4</a></td>
+    <td align="center"><a href="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/android.mp4"><img src="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/android.png" width="236" alt="Android에서 빠른 메모를 저장하고 이미지로 복사한 뒤 달력과 연간 기록을 여는 과정"><br>Android MP4</a></td>
   </tr>
   <tr><th>macOS · Apple Silicon</th><th>Linux · x86-64</th></tr>
   <tr>
-    <td align="center"><a href="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/macos.mp4"><img src="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/macos.gif" width="415" alt="macOS 아일랜드 패널에서 메모를 저장하고 검색한 뒤 D-Day를 추가하는 과정"><br>macOS MP4</a></td>
-    <td align="center"><a href="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/linux.mp4"><img src="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/linux.gif" width="415" alt="Linux 아일랜드 패널에서 메모를 저장하고 검색한 뒤 D-Day를 추가하는 과정"><br>Linux MP4</a></td>
+    <td align="center"><a href="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/macos.mp4"><img src="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/macos.png" width="415" alt="macOS 아일랜드 패널에서 메모를 저장하고 검색한 뒤 D-Day를 추가하는 과정"><br>macOS MP4</a></td>
+    <td align="center"><a href="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/linux.mp4"><img src="https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/linux.png" width="415" alt="Linux 아일랜드 패널에서 메모를 저장하고 검색한 뒤 D-Day를 추가하는 과정"><br>Linux MP4</a></td>
   </tr>
 </table>
 

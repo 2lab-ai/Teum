@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/demos.yml'
       - 'tools/demo/**'
       - 'tools/ci/**'
       - 'tools/ios-direct.py'
@@ -71,15 +70,17 @@ jobs:
           cd build/demos
           ffmpeg -v error -xerror -i "$PLATFORM.mp4" -f null -
           ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,duration -of default=nw=1 "$PLATFORM.mp4"
-          ffmpeg -v error -i "$PLATFORM.mp4" -filter_complex 'fps=6,scale=420:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle' -loop 0 "$PLATFORM.gif"
-          test -s "$PLATFORM.gif"
-          test "$(wc -c < "$PLATFORM.gif")" -lt 10000000
+          ffmpeg -v error -i "$PLATFORM.mp4" -filter_complex 'sidedata=mode=delete:type=ICC_PROFILE,fps=6,scale=420:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle' -plays 0 -f apng "$PLATFORM.png"
+          test -s "$PLATFORM.png"
+          frames=$(ffprobe -v error -f apng -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 "$PLATFORM.png")
+          test "$frames" -gt 30
+          test "$(wc -c < "$PLATFORM.png")" -lt 10000000
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: demo-${{ matrix.platform }}
           path: |
             build/demos/${{ matrix.platform }}.mp4
-            build/demos/${{ matrix.platform }}.gif
+            build/demos/${{ matrix.platform }}.png
           if-no-files-found: error
           retention-days: 7
 
@@ -117,10 +118,10 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           count=0
           for platform in ios android macos linux; do
-            if [[ -s ../recordings/$platform.mp4 && -s ../recordings/$platform.gif ]]; then
-              cp "../recordings/$platform.mp4" "../recordings/$platform.gif" .
+            if [[ -s ../recordings/$platform.mp4 && -s ../recordings/$platform.png ]]; then
+              cp "../recordings/$platform.mp4" "../recordings/$platform.png" .
               echo "$GITHUB_SHA" > "$platform.commit"
-              git add "$platform.mp4" "$platform.gif" "$platform.commit"
+              git add "$platform.mp4" "$platform.png" "$platform.commit"
               count=$((count + 1))
             fi
           done
