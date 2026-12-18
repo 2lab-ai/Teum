@@ -37,20 +37,62 @@ def find(nodes, label):
     return None
 
 
-def wait_for(label):
+def wait_for(label, timeout=20):
     xml = "/data/local/tmp/teum-demo.xml"
-    for _ in range(4):
+    deadline = time.monotonic() + timeout
+    reason = "no hierarchy"
+    while time.monotonic() < deadline:
         time.sleep(0.35)
         # Never reuse coordinates from a previous window if the UI is still changing.
-        shell("rm", "-f", xml)
         try:
-            shell("uiautomator", "dump", xml)
+            shell("rm", "-f", xml)
+            report = shell("uiautomator", "dump", xml)
+            if "ERROR:" in report:
+                reason = report[:180]
+                continue
             tree = ET.fromstring(adb("exec-out", "cat", xml))
-        except (subprocess.CalledProcessError, ET.ParseError):
+        except (subprocess.SubprocessError, ET.ParseError) as exc:
+            reason = str(exc)
             continue
         if point := find(tree, label):
             return tree, point
-    raise RuntimeError(f"Teum did not show {label!r} on the emulator")
+        packages = sorted({node.get("package", "") for node in tree.iter("node")})
+        reason = f"visible packages {packages}"
+    raise RuntimeError(f"Teum did not show {label!r} within {timeout}s ({reason})")
+
+
+def launch():
+    # sys.boot_completed can precede user unlock and the first launcher frame.
+    # Only retry before recording, never replay a partially completed note.
+    for attempt in range(1, 4):
+        try:
+            shell("input", "keyevent", "KEYCODE_WAKEUP")
+            shell("wm", "dismiss-keyguard")
+            if shell("getprop", "sys.boot_completed") != "1":
+                raise RuntimeError("Android is still starting")
+            if attempt > 1:
+                # Collapse a transient system overlay without accepting any dialog.
+                shell("input", "keyevent", "KEYCODE_BACK")
+                shell("input", "keyevent", "KEYCODE_HOME")
+                time.sleep(1)
+            result = shell("am", "start", "-W", "-S", "-n", PACKAGE + "/.MainActivity",
+                           "--es", "route", "home")
+            print(f"Teum launch {attempt}: {result}", flush=True)
+            wait_for("빠른 메모", timeout=30)
+            return
+        except (subprocess.SubprocessError, RuntimeError) as exc:
+            print(f"Teum startup attempt {attempt} failed: {exc}", flush=True)
+            try:
+                # No screenshots, UI text, account information or full system logs.
+                for line in shell("dumpsys", "window").splitlines():
+                    if any(key in line for key in ("mCurrentFocus=", "mFocusedApp=",
+                                                  "mShowingLockscreen=", "mKeyguardShowing=")):
+                        print(line.strip()[:200], flush=True)
+            except subprocess.SubprocessError as error:
+                print(f"Window diagnostics unavailable: {error}", flush=True)
+            if attempt == 3:
+                raise
+            time.sleep(2 * attempt)
 
 
 def tap(label):
@@ -123,10 +165,7 @@ def main():
     if shell("pm", "list", "packages", PACKAGE):
         raise RuntimeError("Start a fresh AVD without existing Teum data")
     adb("install", "-g", str(apk), timeout=120)
-    shell("input", "keyevent", "KEYCODE_WAKEUP")
-    shell("wm", "dismiss-keyguard")
-    shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity", "--es", "route", "home")
-    wait_for("빠른 메모")
+    launch()
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     previous = shell("settings", "get", "system", "show_touches")
     try:

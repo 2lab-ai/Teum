@@ -34,6 +34,9 @@ jobs:
 
   publish:
     needs: build
+    concurrency:
+      group: teum-publish
+      queue: max
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -73,6 +76,9 @@ jobs:
           | Linux | x86-64 desktop bundle. Keep the engine and UI alongside the launcher. |
           NOTES
           printf '\n[Source](https://github.com/%s/tree/%s) · [Build instructions](https://github.com/%s/blob/%s/README.md)\n' "$GH_REPO" "$GITHUB_SHA" "$GH_REPO" "$GITHUB_SHA" >> ../notes.md
+          # A pre-existing tag must already name the exact commit being packaged.
+          tag_sha=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[] | select(.ref == "refs/tags/'"$TAG"'") | .object.sha')
+          test -z "$tag_sha" || test "$tag_sha" = "$GITHUB_SHA"
           if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
             if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false ]; then
               test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
@@ -85,7 +91,15 @@ jobs:
           fi
           gh release upload "$TAG" Teum-* SHA256SUMS.txt --clobber
           test "$(gh release view "$TAG" --json assets --jq '.assets | length')" = 6
+          # Compare the six uploaded files with the bytes that passed verification.
+          gh api "repos/$GH_REPO/releases/$(gh release view "$TAG" --json databaseId --jq .databaseId)/assets" \
+            --jq '.[] | [.name, .digest] | @tsv' | sort > ../uploaded
+          sha256sum Teum-* SHA256SUMS.txt | awk '{print $2 "\tsha256:" $1}' | sort > ../expected
+          diff -u ../expected ../uploaded
+          # A slow job must never replace a more recent successful build as Latest.
+          newest=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft == false) | .tagName | select(test("^build-[0-9]+$")) | split("-")[1] | tonumber] | max // 0')
           latest=false
-          if [ "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA" ]; then latest=true; fi
+          if (( GITHUB_RUN_NUMBER > newest )); then latest=true; fi
           gh release edit "$TAG" --draft=false --latest="$latest"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
           gh release view "$TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
