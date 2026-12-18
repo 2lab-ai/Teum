@@ -1,0 +1,16 @@
+/target/
+/build/
+**/.build/
+**/.swiftpm/
+**/xcuserdata/
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+.DS_Store
+**/TeumNative.xcframework/
+/desktop/engine/target/
+**/__pycache__/
+*.pyc
+*.o
+*.teum-link
