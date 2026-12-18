@@ -35,7 +35,7 @@ jobs:
           path: build/store-shots/*/*.png
           if-no-files-found: error
   save:
-    if: always() && !cancelled() && github.repository == '2lab-ai/Teum' && (github.ref == 'refs/heads/store-capture' || github.ref == 'refs/heads/main')
+    if: success() && github.repository == '2lab-ai/Teum' && (github.ref == 'refs/heads/store-capture' || github.ref == 'refs/heads/main')
     needs: shots
     runs-on: ubuntu-24.04
     permissions:
@@ -44,8 +44,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          pattern: store-*
-          path: captures
+          name: store-iphone
+          path: captures/store-iphone
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: store-ipad
+          path: captures/store-ipad
       - name: Keep only checked fixtures
         env:
           GH_TOKEN: ${{ github.token }}

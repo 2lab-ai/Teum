@@ -24,6 +24,13 @@ def create_device(minimum):
                   and version(r["version"]) >= version(minimum)]
     if not candidates:
         raise RuntimeError(f"Install an iOS simulator runtime >= {minimum} in Xcode.")
+    target = os.getenv("TEUM_SHOTS")
+    if target:
+        prefix = "iPad" if target == "ipad" else "iPhone"
+        candidates = [r for r in candidates if not r.get("supportedDeviceTypes") or any(
+            d["name"].startswith(prefix) and "Duo" not in d["name"] for d in r["supportedDeviceTypes"])]
+        if not candidates:
+            raise RuntimeError("Missing compatible runtime for " + prefix)
     runtime = max(candidates, key=lambda r: version(r["version"]))
     models = {d["name"]: d["identifier"] for d in runtime.get("supportedDeviceTypes", [])}
     target = os.getenv("TEUM_SHOTS")

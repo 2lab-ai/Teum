@@ -79,8 +79,8 @@ def tap_notification_stop():
 
 
 def verify_saved_audio():
-    # Reopen the note from disk. Media.play dismisses the playback sheet on a
-    # missing or undecodable file. Require it to stay open through real playback.
+    # While the playback counter animates, UIAutomator can never reach idle.
+    # Verify the persisted card after a cold start and decode the AVD's own attachment.
     shell("am", "start", "-W", "-S", "-n", PACKAGE + "/.MainActivity", "--es", "route", "notes")
     demo.wait_for("이미지 복사 및 공유")
     for node in snapshot():
@@ -88,10 +88,19 @@ def verify_saved_audio():
             continue
         match = re.fullmatch(r"▶\s*녹음\s+(\d+):(\d{2})", node.get("text", ""))
         if match and int(match[1]) * 60 + int(match[2]) >= 3:
-            shell("input", "tap", *center(node))
-            time.sleep(1.5)
-            demo.wait_for("녹음 재생", timeout=10)
-            print("Verified saved audio after a cold launch", flush=True)
+            files = shell("run-as", PACKAGE, "ls", "files/attachments").splitlines()
+            name, = [n for n in files if re.fullmatch(r"recording_[a-zA-Z0-9_-]+\.m4a", n)]
+            data = adb("exec-out", "run-as", PACKAGE, "cat", "files/attachments/" + name)
+            duration = float(subprocess.check_output(
+                ["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0","-i","pipe:0"],
+                input=data))
+            if not duration >= 3:
+                raise RuntimeError("Short microphone output")
+            with TemporaryDirectory() as work:
+                audio = Path(work) / name
+                audio.write_bytes(data)
+                subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(audio),"-map","0:a:0","-f","null","-"],check=True)
+            print(f"Verified {duration:.1f} seconds of saved audio after a cold launch", flush=True)
             return
     raise RuntimeError("No saved recording with a nonzero duration")
 
