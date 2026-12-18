@@ -10,6 +10,39 @@ import TeumApple
 enum CaptureDemo {
     static let compose = Notification.Name("TeumDemoCompose")
     static let calendar = Notification.Name("TeumDemoCalendar")
+    static let showGitHub = Notification.Name("TeumDemoShowGitHub")
+    static var openedGitHub = false
+
+    // The only image provided to the app is a disposable clipboard fixture.
+    private static func rideCard() -> UIImage {
+        let size = CGSize(width: 760, height: 480)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            let ctx = renderer.cgContext
+            ctx.setFillColor(UIColor(white: 0.10, alpha: 1).cgColor)
+            ctx.fill(CGRect(origin: .zero, size: size))
+            let heading: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedSystemFont(ofSize: 23, weight: .medium),
+                .foregroundColor: UIColor(white: 0.85, alpha: 1)]
+            ("HANGANG   /   SUNSET RIDE" as NSString).draw(at: CGPoint(x: 48, y: 44), withAttributes: heading)
+            ("18.6 km" as NSString).draw(at: CGPoint(x: 46, y: 94), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 92, weight: .bold), .foregroundColor: UIColor.white])
+            ctx.setFillColor(UIColor.white.cgColor)
+            ctx.fillEllipse(in: CGRect(x: 530, y: 116, width: 142, height: 142))
+            for row in 0..<14 {
+                ctx.beginPath()
+                for x in stride(from: 0, through: 760, by: 4) {
+                    let y = 268.0 + Double(row) * 18 + sin(Double(x) * 0.012 + Double(row) * 0.25) * 24.0
+                    let point = CGPoint(x: CGFloat(x), y: CGFloat(y))
+                    if x == 0 { ctx.move(to: point) } else { ctx.addLine(to: point) }
+                }
+                ctx.setLineWidth(3)
+                ctx.setStrokeColor(UIColor(white: 0.94 - CGFloat(row) * 0.045, alpha: 1).cgColor)
+                ctx.strokePath()
+            }
+        }
+    }
     private static var running = false
 
     // Read only this simulator app's own window. Waiting for each frame before
@@ -100,6 +133,8 @@ enum CaptureDemo {
             try await frames(15)
             withAnimation { tab.wrappedValue = 2 }
             try await frames(10)
+            try await NotePasteProbe.paste(rideCard())
+            try await frames(13)
             let sentence = "강을 따라 달리다 노을을 만났다."
             let center = NotificationCenter.default
             for index in sentence.indices {
@@ -112,10 +147,26 @@ enum CaptureDemo {
             let persisted = notes.loadAllNotes()
             guard persisted.count == samples.count + 1,
                   persisted.filter({ $0.text == sentence }).count == 1 else { throw CocoaError(.fileReadCorruptFile) }
+            guard let saved = persisted.first(where: { $0.text == sentence }) else { throw CocoaError(.fileReadCorruptFile) }
+            try NotePasteProbe.verify(saved)
+            try await NotePasteProbe.paste(rideCard())
+            try await frames(10)
+            center.post(name: compose, object: nil)
+            try await frames(13)
+            let updated = notes.loadAllNotes()
+            guard updated.count == samples.count + 2,
+                  let photo = updated.first(where: { !$0.hasText && $0.mediaAttachmentIds?.count == 1 })
+            else { throw CocoaError(.fileReadCorruptFile) }
+            try NotePasteProbe.verify(photo)
             center.post(name: calendar, object: nil)
             try await frames(18)
             withAnimation { tab.wrappedValue = 0 }
             try await frames(15)
+            withAnimation { tab.wrappedValue = 3 }
+            try await frames(12)
+            center.post(name: showGitHub, object: nil)
+            try await frames(24)
+            guard openedGitHub else { throw CocoaError(.fileNoSuchFile) }
             try Data("saved".utf8).write(to: folder.appendingPathComponent("done"), options: .atomic)
         } catch {
             try? Data("failed".utf8).write(to: folder.appendingPathComponent("done"), options: .atomic)

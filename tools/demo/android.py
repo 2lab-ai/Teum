@@ -101,6 +101,9 @@ def tap(label):
     shell("input", "tap", *point)
 
 
+SCENES = {}
+
+
 def exercise():
     tap("빠른 메모")
     time.sleep(0.8)
@@ -112,14 +115,44 @@ def exercise():
     tree, point = wait_for("이미지 복사 및 공유")
     if not find(tree, NOTE):
         raise RuntimeError("The saved note did not match the typed text")
+    SCENES["photo"] = time.monotonic()
     shell("input", "tap", *point)
     tap("취소")  # Image copied locally. Do not open any social app.
+    tap("사진 붙여넣기")
+    tree, send = wait_for("전송")
+    if not find(tree, "빼기") or not find(tree, "첨부 보기"):
+        raise RuntimeError("The composer did not attach the clipboard image")
+    shell("input", "tap", *send)  # Save a second note containing only the copied PNG.
+    tree, photo = wait_for("첨부 보기")
+    if find(tree, "빼기") or not find(tree, NOTE):
+        raise RuntimeError("Saving an image-only note did not retain both notes")
+    shell("input", "tap", *photo)
+    time.sleep(1.6)
+    shell("input", "keyevent", "KEYCODE_BACK")
+    SCENES["days"] = time.monotonic()
     tap("달력")
     tap("연간")
-    wait_for("연간 기록, 날짜 선택")
+    tree, _ = wait_for("연간 기록, 날짜 선택")
+    settings = find(tree, "설정")
+    if not settings:
+        raise RuntimeError("Settings tab is unavailable in the year view")
+    SCENES["github"] = time.monotonic()
+    shell("input", "tap", *settings)
+    tap("GitHub 백업")
+    wait_for("GitHub 동기화")  # No accounts, tokens, or external services in the demo.
+    shell("input", "keyevent", "KEYCODE_BACK")
     tap("홈")
-    wait_for("오늘 노트 1개")
+    wait_for("연간 기록, 날짜 선택")
     time.sleep(0.8)
+
+
+def verify_persistence():
+    # Cold launch from disk without showing the launcher or test setup in the demo.
+    shell("am", "start", "-W", "-S", "-n", PACKAGE + "/.MainActivity", "--es", "route", "notes")
+    tree, _ = wait_for("첨부 보기")
+    if not find(tree, NOTE) or find(tree, "빼기"):
+        raise RuntimeError("The text and image notes did not survive a cold launch")
+    print("Verified saved text and image after Android restart", flush=True)
 
 
 def record(folder, stop):
@@ -145,9 +178,15 @@ def encode(folder, frames, output):
         for (name, before), (_, after) in zip(frames, frames[1:]):
             print(f"file {name}\nduration {after - before:.6f}", file=stream)
         print(f"file {frames[-1][0]}", file=stream)
+    # Keep the real screen transitions. Speed up slow runner captures uniformly.
+    speed = max(1.0, (frames[-1][1] - frames[0][1]) / 25.0)
+    import json
+    offsets = {name: (stamp - frames[0][1]) / speed for name, stamp in SCENES.items()}
+    (output.parent / "android-scenes.json").write_text(json.dumps(offsets))
+    print(f"Android demo playback speed: {speed:.2f}x", flush=True)
     subprocess.run([
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat",
-        "-i", str(timeline), "-an", "-vf", "fps=24,scale=720:-2:flags=lanczos",
+        "-i", str(timeline), "-an", "-vf", f"setpts=PTS/{speed:.6f},fps=24,scale=720:-2:flags=lanczos",
         "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
         "-movflags", "+faststart", str(output),
     ], check=True)
@@ -177,7 +216,9 @@ def main():
                 exercise()
             finally:
                 stop.set()
-            encode(Path(temp), task.result(), OUTPUT)
+            frames = task.result()
+            verify_persistence()
+            encode(Path(temp), frames, OUTPUT)
     finally:
         if previous == "null":
             shell("settings", "delete", "system", "show_touches")

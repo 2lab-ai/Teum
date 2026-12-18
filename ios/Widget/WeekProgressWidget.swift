@@ -40,7 +40,7 @@ struct WeekProgressIntent: AppIntent, WidgetConfigurationIntent {
     @Parameter(title: "Show Notes Count", default: true)
     var showNotesCount: Bool
 
-    @Parameter(title: "Color Theme", default: .blue)
+    @Parameter(title: "Color Theme", default: .mono)
     var colorTheme: WeekColorTheme
 
     init() {}
@@ -56,6 +56,7 @@ struct WeekProgressIntent: AppIntent, WidgetConfigurationIntent {
 }
 
 enum WeekColorTheme: String, AppEnum {
+    case mono
     case blue
     case purple
     case green
@@ -63,7 +64,8 @@ enum WeekColorTheme: String, AppEnum {
 
     static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Color Theme")
     static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .blue: DisplayRepresentation(title: "Blue (Default)"),
+        .mono: DisplayRepresentation(title: "Mono (Default)"),
+        .blue: DisplayRepresentation(title: "Blue"),
         .purple: DisplayRepresentation(title: "Purple"),
         .green: DisplayRepresentation(title: "Green"),
         .orange: DisplayRepresentation(title: "Orange"),
@@ -71,6 +73,7 @@ enum WeekColorTheme: String, AppEnum {
 
     var gradient: LinearGradient {
         switch self {
+        case .mono: LinearGradient(colors: [Color.primary.opacity(0.77), Color.primary], startPoint: .leading, endPoint: .trailing)
         case .blue: LinearGradient(colors: [.blue, Color(hex: "5856D6")], startPoint: .leading, endPoint: .trailing)
         case .purple: LinearGradient(
                 colors: [Color(hex: "5856D6"), Color(hex: "BF5AF2")],
@@ -365,10 +368,8 @@ struct LargeWeekProgressView: View {
 
                             Text("\(day.dayNumber)")
                                 .font(.system(size: 14, weight: .medium, design: .rounded))
-                                // Ensure contrast in dark/light modes:
-                                // - Completed days: circle uses label color (black/light, white/dark), so use systemBackground text (white/light, black/dark)
-                                // - Today: keep white over the colored fill for accessibility
-                                .foregroundColor(day.isComplete ? Color(UIColor.systemBackground) : (day.isToday ? .white : .primary))
+                                .foregroundColor(day.isComplete || (day.isToday && entry.configuration.colorTheme == .mono)
+                                    ? Color(UIColor.systemBackground) : (day.isToday ? .white : .primary))
                         }
                     }
                 }
@@ -429,8 +430,8 @@ struct LargeWeekProgressView: View {
             Color(UIColor.label)
         } else if day.isToday {
             switch entry.configuration.colorTheme {
-            case .blue:
-                .blue
+            case .mono: Color.primary
+            case .blue: .blue
             case .purple: Color(hex: "5856D6")
             case .green: Color(hex: "34C759")
             case .orange: Color(hex: "FF9500")
@@ -530,7 +531,7 @@ struct WeekProgressWidget: Widget {
             DayProgress(dayName: "S", dayNumber: 31, isComplete: false, isToday: false, progress: 0),
         ],
         notesThisWeek: 23,
-        configuration: WeekProgressIntent(showNotesCount: true, colorTheme: .blue)
+        configuration: WeekProgressIntent(showNotesCount: true, colorTheme: .mono)
     )
 }
 
@@ -552,6 +553,6 @@ struct WeekProgressWidget: Widget {
             DayProgress(dayName: "S", dayNumber: 31, isComplete: false, isToday: false, progress: 0),
         ],
         notesThisWeek: 23,
-        configuration: WeekProgressIntent(showNotesCount: true, colorTheme: .blue)
+        configuration: WeekProgressIntent(showNotesCount: true, colorTheme: .mono)
     )
 }

@@ -111,7 +111,10 @@ public enum SchemaValidation {
             width: width,
             height: height,
             duration: duration,
-            createdAt: media.createdAt
+            createdAt: media.createdAt,
+            textOverlay: media.textOverlay,
+            displayOrder: media.displayOrder,
+            processingStatus: media.processingStatus
         )
         return ValidationResult(value: fixed, errors: errors)
     }

@@ -4,7 +4,6 @@ import TeumApple
 import PhotosUI
 import SwiftUI
 
-/// Refactored QuickNoteInputView - Main orchestrator
 struct QuickNoteInputView: View {
     // MARK: - Bindings
 
@@ -27,7 +26,6 @@ struct QuickNoteInputView: View {
 
         @StateObject private var state = QuickNoteState()
         @StateObject private var audioService = AudioRecordingService.shared
-        @State private var canPasteMedia: Bool = false
 
         // MARK: - Modules
 
@@ -43,8 +41,7 @@ struct QuickNoteInputView: View {
         private var mediaModule: QuickNoteMediaModule {
             QuickNoteMediaModule(
                 state: state,
-                mediaManager: mediaManager,
-                mediaCacheService: MediaCacheService.shared
+                mediaManager: mediaManager
             )
         }
     #endif
@@ -75,7 +72,7 @@ struct QuickNoteInputView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(Color(.systemBackground))
+        .background(Color("backgroundPrimary"))
         #if !EXTENSION
             .animation(.easeInOut(duration: 0.3), value: state.isRecording)
             .modifier(QuickNoteAudioModifier(
@@ -90,13 +87,14 @@ struct QuickNoteInputView: View {
                 else { submitWithMedia() }
             }
             #endif
-            .onAppear { updateCanPasteMedia() }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-                mediaModule.checkPasteboardForMedia()
-                updateCanPasteMedia()
+            .alert(Text(LocalizedStringKey(state.mediaError ?? "note.writeFailed")), isPresented: Binding(
+                get: { state.mediaError != nil },
+                set: { if !$0 { state.mediaError = nil } }
+            )) {
+                Button("button_ok", role: .cancel) { state.mediaError = nil }
             }
-            .onChange(of: text) { _, newValue in
-                state.text = newValue
+            .onChange(of: text, initial: true) { _, newValue in
+                if !newValue.isEmpty || state.text.isEmpty { state.text = newValue }
             }
             .onChange(of: undoDiscardRequested) { _, newValue in
                 guard newValue else { return }
@@ -134,7 +132,7 @@ struct QuickNoteInputView: View {
                         Task { await RecordingIsland.shared.stopCurrent() }
                     }
                 } else {
-                    plusIcon
+                    mediaControls
 
                     QuickNoteInputField(
                         text: $state.text,
@@ -144,69 +142,48 @@ struct QuickNoteInputView: View {
                         onMicTap: {
                             Task { await audioModule.startRecording() }
                         },
-                        onSubmit: submitWithMedia
+                        onSubmit: submitWithMedia,
+                        onImages: { mediaModule.append(.clipboard($0)) }
                     )
                 }
             #else
                 widgetTextInput
             #endif
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
         .background(inputBackground)
         #if !EXTENSION
-            .contextMenu {
-                if canPasteMedia {
-                    Button {
-                        mediaModule.pasteFromClipboard()
-                        // Refresh the availability state after paste
-                        updateCanPasteMedia()
-                    } label: {
-                        Label("Paste Media", systemImage: "doc.on.clipboard")
-                    }
-                }
-            }
-        #endif
-    }
-
-    private var plusIcon: some View {
-        /*
-         // Media picker button
-         PhotosPicker(
-             selection: $selectedPhotos,
-             maxSelectionCount: 10,
-             matching: .images,
-             photoLibrary: .shared()
-         ) {
-             Image(systemName: "photo")
-                 .font(.system(size: 20))
-                 .foregroundColor(.blue)
-         }
-         */
-        #if !EXTENSION
-            PhotosPicker(
-                selection: $state.selectedPhotos,
-                maxSelectionCount: 10,
-                matching: .images,
-                photoLibrary: .shared()
-            ) {
-                Image(systemName: "plus.circle.fill")
-                    .foregroundColor(.blue)
-                    .font(.system(size: 20))
-            }
-            .onChange(of: state.selectedPhotos) { _, newItems in
-                Task {
-                    await mediaModule.processSelectedPhotos(newItems)
-                }
-            }
-        #else
-            Image(systemName: "plus.circle.fill")
-                .foregroundColor(.gray)
-                .font(.system(size: 20))
+            .disabled(state.isSaving || state.isProcessingMedia)
         #endif
     }
 
     #if !EXTENSION
+        private var mediaControls: some View {
+            HStack(spacing: 0) {
+                PhotosPicker(
+                    selection: $state.selectedPhotos,
+                    maxSelectionCount: 10,
+                    matching: .images,
+                    photoLibrary: .shared()
+                ) {
+                    Image(systemName: "photo")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color.primary)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(Text("note.addPhoto"))
+                .onChange(of: state.selectedPhotos) { _, items in
+                    if !items.isEmpty { mediaModule.append(.library(items)) }
+                }
+                if state.isProcessingMedia || state.isSaving {
+                    ProgressView().frame(width: 44, height: 44)
+                } else {
+                    NoteImagePasteButton { mediaModule.append(.clipboard($0)) }
+                }
+            }
+        }
+
         private func submitWithMedia() {
             Task {
                 await mediaModule.submitWithMedia(
@@ -229,7 +206,7 @@ struct QuickNoteInputView: View {
                 if !text.isEmpty {
                     Button(action: onSubmit) {
                         Image(systemName: "arrow.up.circle.fill")
-                            .foregroundColor(.blue)
+                            .foregroundColor(.primary)
                             .font(.system(size: 20))
                     }
                 }
@@ -238,34 +215,14 @@ struct QuickNoteInputView: View {
     #endif
 
     private var inputBackground: some View {
-        RoundedRectangle(cornerRadius: 12)
-            .fill(Color(.systemGray6))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(backgroundStrokeColor, lineWidth: 1)
-            )
-    }
-
-    private var backgroundStrokeColor: Color {
-        #if !EXTENSION
-            return isFocused || state.isRecording ? Color.blue : Color.clear
-        #else
-            return isFocused ? Color.blue : Color.clear
-        #endif
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(Color("backgroundSecondary"))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(isFocused ? Color.primary : Color("borderColor"), lineWidth: 1)
+            }
     }
 }
-
-#if !EXTENSION
-    private extension QuickNoteInputView {
-        func updateCanPasteMedia() {
-            let service = PasteboardService()
-            guard service.hasImages() else { canPasteMedia = false; return }
-            // Ensure at least one image is decodable to UIImage
-            let items = service.extractImages()
-            canPasteMedia = items.contains { UIImage(data: $0.data) != nil }
-        }
-    }
-#endif
 
 // MARK: - Preview
 

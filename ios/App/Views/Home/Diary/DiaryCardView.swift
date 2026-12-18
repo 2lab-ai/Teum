@@ -67,11 +67,12 @@ struct DiaryCardView: View {
         if showDateHeader {
             VStack(spacing: 0) {
                 Text(weekday)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(isSunday ? .red : Color(hex: "#5C5C5C"))
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(.secondary)
                 Text(dayNumber)
-                    .font(.system(size: 34, weight: .bold))
-                    .foregroundColor(isFutureNote ? .blue : .primary)
+                    .font(.system(.title, design: .rounded, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundColor(isFutureNote ? .secondary : .primary)
 
                 // Holiday indicator
                 #if !EXTENSION
@@ -171,7 +172,7 @@ struct DiaryCardView: View {
 
             Spacer()
 
-            Text("\(note.charCount) characters")
+            Label(note.charCount.formatted(), systemImage: "textformat")
                 .font(.caption)
                 .foregroundColor(.secondary)
         }
@@ -233,15 +234,10 @@ struct DiaryCardView: View {
                 // Header with time and menu
                 headerSection
 
-                // Note text with link detection
-                LinkDetectingText(
-                    text: note.text,
-                    font: .system(size: 16),
-                    color: .primary
-                )
-
-                // Character count and transcription status
-                statusSection
+                if note.hasText {
+                    LinkDetectingText(text: note.text, font: .body, color: .primary)
+                }
+                if note.hasText || note.transcriptionStatus != nil { statusSection }
 
                 // Audio recordings
                 audioRecordingsSection
@@ -276,8 +272,9 @@ struct DiaryCardView: View {
             }
             .padding()
             .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(UIColor.secondarySystemGroupedBackground))
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color("backgroundSecondary"))
+                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color("borderColor"), lineWidth: 0.5) }
             )
         }
         .padding(.horizontal)
@@ -364,82 +361,34 @@ struct DiaryCardView: View {
         if let audioData = try? Data(contentsOf: fileURL) {
             let pasteboard = UIPasteboard.general
 
-            // Set audio data with appropriate UTI
-            pasteboard.setData(audioData, forPasteboardType: UTType.audio.identifier)
-
-            // Also set the file URL for apps that prefer file URLs
-            pasteboard.url = fileURL
+            let audioType = UTType(filenameExtension: fileURL.pathExtension) ?? .audio
+            pasteboard.setData(audioData, forPasteboardType: audioType.identifier)
         }
     }
 
     private func copyMediaFromNote() {
         #if !EXTENSION
-            // Load media attachments for this note
-            let attachments = mediaManager.getAttachments(for: note.id)
-            if let firstAttachment = attachments.first {
-                copyMediaToClipboard(firstAttachment)
+            let ids = note.mediaAttachmentIds ?? note.mediaAttachments.map(\.id)
+            let urls = ids.compactMap { id -> URL? in
+                guard let attachment = mediaManager.mediaAttachments[id]
+                    ?? note.mediaAttachments.first(where: { $0.id == id }) else { return nil }
+                return mediaManager.getMediaURL(for: attachment, version: .original)
+                    ?? mediaManager.getMediaURL(for: attachment, version: .optimized)
+            }
+            guard !urls.isEmpty, urls.count == ids.count else { return }
+            Task {
+                let items = await Task.detached(priority: .userInitiated) {
+                    urls.compactMap { url -> [String: Data]? in
+                        guard let type = UTType(filenameExtension: url.pathExtension),
+                              let bytes = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+                        return [type.identifier: bytes]
+                    }
+                }.value
+                guard items.count == ids.count else { return }
+                UIPasteboard.general.setItems(items, options: [:])
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
             }
         #endif
-    }
-
-    private func copyMediaToClipboard(_ attachment: MediaAttachment) {
-        Task {
-            // Create media service instance
-            guard let documentsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
-                return
-            }
-
-            let mediaService = MediaStorageService(documentsDirectory: documentsDir)
-
-            // Extract file extension from original file name
-            let fileExtension = (attachment.originalFileName as NSString).pathExtension.lowercased()
-            let ext = fileExtension.isEmpty ? (attachment.type == .image ? "jpg" : "mp4") : fileExtension
-
-            // Get the correct file name for each version
-            let originalFileName = "\(attachment.id.uuidString)_original.\(ext)"
-            let optimizedFileName = "\(attachment.id.uuidString)_optimized.\(ext)"
-
-            // Try to load the media data
-            var mediaData: Data?
-
-            // First try to get the original
-            if let url = mediaService.getMediaURL(fileName: originalFileName, version: .original) {
-                mediaData = try? Data(contentsOf: url)
-            }
-
-            // Fallback to optimized version
-            if mediaData == nil, let url = mediaService.getMediaURL(fileName: optimizedFileName, version: .optimized) {
-                mediaData = try? Data(contentsOf: url)
-            }
-
-            // Copy to clipboard
-            if let data = mediaData {
-                await MainActor.run {
-                    let pasteboard = UIPasteboard.general
-
-                    if attachment.type == .image {
-                        // For images, try to create UIImage and copy
-                        if let image = UIImage(data: data) {
-                            pasteboard.image = image
-
-                            // Also set the raw data with proper UTI
-                            if attachment.originalFileName.lowercased().hasSuffix(".png") {
-                                pasteboard.setData(data, forPasteboardType: UTType.png.identifier)
-                            } else {
-                                pasteboard.setData(data, forPasteboardType: UTType.jpeg.identifier)
-                            }
-                        }
-                    } else if attachment.type == .video {
-                        // For videos, copy the data with video UTI
-                        if attachment.originalFileName.lowercased().hasSuffix(".mov") {
-                            pasteboard.setData(data, forPasteboardType: UTType.quickTimeMovie.identifier)
-                        } else {
-                            pasteboard.setData(data, forPasteboardType: UTType.mpeg4Movie.identifier)
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -517,13 +466,12 @@ struct NoteImageCopyButton: View {
 
     var body: some View {
         Button {
-            let images = NoteImagePages.render(text)
-            guard !images.isEmpty else {
+            let count = NoteImagePages.copy(text)
+            guard count > 0 else {
                 failed = true
                 return
             }
-            PasteboardService().pasteImages(images)
-            copiedPages = images.count
+            copiedPages = count
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             UIAccessibility.post(notification: .announcement, argument: confirmation)
             reset?.cancel()
@@ -536,7 +484,7 @@ struct NoteImageCopyButton: View {
                 Image(systemName: copiedPages > 0 ? "checkmark.circle.fill" : "photo.on.rectangle")
                 if copiedPages > 1 { Text(String(copiedPages)).font(.caption2) }
             }
-            .foregroundStyle(copiedPages > 0 ? Color.green : Color.secondary)
+            .foregroundStyle(copiedPages > 0 ? Color.primary : Color.secondary)
             .frame(minWidth: 40, minHeight: 40)
             .contentShape(Rectangle())
         }
@@ -556,6 +504,14 @@ struct NoteImageCopyButton: View {
 /// TextKit flows whole lines into consecutive pages, including composed Korean and emoji.
 /// Limit memory for pasted books. Never copy a prefix and silently discard the rest.
 enum NoteImagePages {
+    @MainActor
+    static func copy(_ text: String) -> Int {
+        let pages = render(text)
+        guard !pages.isEmpty else { return 0 }
+        PasteboardService().pasteImages(pages)
+        return pages.count
+    }
+
     static func render(_ text: String) -> [UIImage] {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf16.count <= 32_000 else { return [] }
         let size = CGSize(width: 1080, height: 1350)

@@ -3,6 +3,7 @@ package ai.twolab.teum
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -112,11 +113,23 @@ class Media(private val a: Activity) {
             .setType("audio/*"), AUDIO)
     }
 
-    fun paste(done: (List<Attachment>) -> Unit) {
-        val clip = a.getSystemService(ClipboardManager::class.java)?.primaryClip
-        val uris = (0 until (clip?.itemCount ?: 0)).mapNotNull { clip?.getItemAt(it)?.uri }
-        if (uris.isEmpty()) a.ioToast(t("복사한 이미지가 없습니다.", "No copied image."))
-        else importUris(uris, false, done)
+    fun paste(done: (List<Attachment>) -> Unit, silent: Boolean = false): Boolean {
+        val clip = runCatching { a.getSystemService(ClipboardManager::class.java)?.primaryClip }.getOrNull()
+        if (clip != null && receive(clip, done)) return true
+        if (!silent) a.ioToast(t("복사한 이미지가 없습니다.", "No copied image."))
+        return false
+    }
+
+    fun receive(clip: ClipData, done: (List<Attachment>) -> Unit, release: () -> Unit = {}): Boolean {
+        val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri?.takeIf { u -> u.scheme == "content" } }
+        if (uris.isEmpty()) return false
+        val metadata = clip.description
+        val hint = (0 until metadata.mimeTypeCount).map { metadata.getMimeType(it) }
+            .firstOrNull { it.startsWith("image/") && it != "image/*" }
+        if (!metadata.hasMimeType("image/*") && !metadata.hasMimeType("text/uri-list") &&
+            !metadata.hasMimeType("application/octet-stream")) return false
+        importUris(uris, false, imageHint = hint.orEmpty(), release = release, done = done)
+        return true
     }
 
     fun dictate(done: (String) -> Unit) {
@@ -140,7 +153,7 @@ class Media(private val a: Activity) {
         } ?: listOfNotNull(data.data)
         if (uris.isEmpty()) return
         if (requestCode == PHOTOS) {
-            onPhotos?.let { importUris(uris, false, it) }
+            onPhotos?.let { importUris(uris, false, done = it) }
             onPhotos = null
         } else {
             onAudio?.let { cb -> importUris(uris.take(1), true) { cb(it.first()) } }
@@ -148,14 +161,21 @@ class Media(private val a: Activity) {
         }
     }
 
-    private fun importUris(uris: List<Uri>, audio: Boolean, done: (List<Attachment>) -> Unit) {
+    private fun importUris(uris: List<Uri>, audio: Boolean, imageHint: String? = null,
+                           release: () -> Unit = {}, done: (List<Attachment>) -> Unit) {
         if (uris.size > 10) a.ioToast(t("처음 10개만 첨부합니다.", "Attaching the first 10 items."))
         a.ioWork(t("첨부 파일 준비 중", "Preparing attachments"), {
             val copied = mutableListOf<Attachment>()
             try {
                 uris.distinct().take(10).forEach { uri ->
                     require(uri.scheme == "content")
-                    val mime = a.contentResolver.getType(uri).orEmpty()
+                    val declared = a.contentResolver.getType(uri).orEmpty()
+                        .substringBefore(';').trim().lowercase(Locale.ROOT)
+                    val mime = if (declared in listOf("", "application/octet-stream", "image/*") &&
+                        imageHint != null) imageHint.ifBlank { "image/*" } else declared
+                    if (imageHint != null) require(mime.startsWith("image/")) {
+                        t("복사한 이미지를 읽을 수 없어요.", "Unable to read the copied image.")
+                    }
                     val kind = mime.substringBefore('/')
                     require(if (audio) kind == "audio" else kind in listOf("video", "image")) { "Unsupported media" }
                     val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
@@ -171,6 +191,14 @@ class Media(private val a: Activity) {
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeFile(target.path, bounds)
                         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Invalid image" }
+                        val detected = bounds.outMimeType?.takeIf { it.startsWith("image/") }
+                        if (detected != null && detected != mime) {
+                            val suffix = MimeTypeMap.getSingleton().getExtensionFromMimeType(detected)
+                                ?.takeIf { it.matches(Regex("[a-zA-Z0-9]{1,8}")) } ?: "bin"
+                            val verified = attachment.copy(fileName = "${id}_original.$suffix", mime = detected)
+                            if (verified.fileName != attachment.fileName) check(target.renameTo(file(a, verified)))
+                            copied[copied.lastIndex] = verified
+                        }
                     } else {
                         val meta = MediaMetadataRetriever()
                         try {
@@ -184,6 +212,8 @@ class Media(private val a: Activity) {
             } catch (e: Throwable) {
                 copied.forEach { delete(a, it) }
                 throw e
+            } finally {
+                release()
             }
         }, done)
     }

@@ -43,6 +43,15 @@ jobs:
           persist-credentials: false
       - run: make verify-sources
       - run: bash tools/ci/build.sh ${{ matrix.platform }}
+      - name: Test Swift storage, recording and sync
+        if: matrix.platform == 'ios'
+        run: bash tools/test-swift.sh
+      - name: Test shared and desktop engines
+        if: matrix.platform == 'linux'
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH" RUSTUP_TOOLCHAIN=stable
+          cargo test --locked
+          cargo test --locked --manifest-path desktop/engine/Cargo.toml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: package-${{ matrix.platform }}

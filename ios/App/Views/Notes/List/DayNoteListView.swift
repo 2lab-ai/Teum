@@ -73,13 +73,15 @@ import SwiftUI
 
                     if validNotes.isEmpty {
                         VStack(spacing: 16) {
-                            Image(systemName: "note.text")
-                                .font(.system(size: 64))
-                                .foregroundColor(.secondary)
+                            Image(systemName: "square.and.pencil")
+                                .font(.system(size: 24, weight: .medium))
+                                .foregroundStyle(Color.primary)
+                                .frame(width: 58, height: 58)
+                                .background(Color("backgroundSecondary"), in: Circle())
 
                             Text(NSLocalizedString("notes_no_notes_yet", comment: ""))
-                                .font(.title2)
-                                .foregroundColor(.secondary)
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(Color.primary)
 
                             Text(NSLocalizedString("notes_tap_plus_create", comment: ""))
                                 .font(.body)
@@ -90,7 +92,7 @@ import SwiftUI
                     } else {
                         ScrollView {
                             LazyVStack(spacing: 6) {
-                                ForEach(Array(groupedPosts.enumerated()), id: \.element.id) { groupIndex, group in
+                                ForEach(Array(groupedPosts.enumerated()), id: \.element.posts.first?.id) { groupIndex, group in
                                     let showDateHeader = dataManager.shouldShowDateHeaderForGroup(
                                         group, at: groupIndex, in: groupedPosts
                                     )
@@ -129,7 +131,7 @@ import SwiftUI
                                                 } label: {
                                                     Label("Delete Group", systemImage: "trash.fill")
                                                 }
-                                                .tint(.red)
+                                                .tint(.secondary)
                                             }
                                         } else {
                                             // Use regular view for single/long posts
@@ -157,9 +159,9 @@ import SwiftUI
                                                     Button(role: .destructive) {
                                                         dataManager.deleteNoteWithUndo(note, manager: dayNoteManager)
                                                     } label: {
-                                                        Label("Delete", systemImage: "trash.fill")
+                                                        Label("action_delete", systemImage: "trash.fill")
                                                     }
-                                                    .tint(.red)
+                                                    .tint(.secondary)
                                                 }
 
                                                 // Add spacing between individual posts in non-compact groups
@@ -172,7 +174,7 @@ import SwiftUI
                                         // Show separator after the last note of a day (before next day's notes)
                                         if showDaySeparator {
                                             Divider()
-                                                .background(Color(hex: "#E8E8E8"))
+                                                .background(Color("borderColor"))
                                                 .padding(.vertical, 8)
                                         }
                                     }
@@ -183,6 +185,7 @@ import SwiftUI
                 }
             }
             .navigationTitle(Text("tab_notes"))
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
@@ -207,27 +210,21 @@ import SwiftUI
                 }
             }
             // New-note sheet
-            .sheet(isPresented: $showingEditor) {
+            .sheet(isPresented: $showingEditor, onDismiss: openPendingLink) {
                 DayNoteEditorView(
                     note: nil,
                     date: editorDate ?? Date()
-                ) { note in
-                    dayNoteManager.saveNote(note)
-                }
-                // Force a fresh instance for new-note creation
-                .id(UUID())
+                ) { _ in }
             }
             // Edit-note sheet driven by the selected item to avoid race conditions
-            .sheet(item: $selectedNote) { note in
+            .sheet(item: $selectedNote, onDismiss: openPendingLink) { note in
                 DayNoteEditorView(
                     note: note,
                     date: note.date
-                ) { updated in
-                    dayNoteManager.saveNote(updated)
-                }
+                ) { _ in }
                 .id(note.id)
             }
-            .sheet(isPresented: $showingSearchView) {
+            .sheet(isPresented: $showingSearchView, onDismiss: openPendingLink) {
                 NoteSearchView()
             }
             .overlay(alignment: .bottom) {
@@ -257,48 +254,40 @@ import SwiftUI
             .onChange(of: showingEditor || selectedNote != nil || showingSearchView) { _, presented in
                 onSheetPresentedChange(presented)
             }
-            .onChange(of: deepLinkNoteID, initial: true) { _, id in
-                guard let id else { return }
+            .onChange(of: deepLinkNoteID, initial: true) { openPendingLink() }
+            .onChange(of: deepLinkDate, initial: true) { openPendingLink() }
+            .onAppear {
+                _ = dayNoteManager.loadNotes()
+            }
+        }
+
+        /// Defer incoming calendar links until any active editor or search
+        /// finishes dismissing. An exact reference never falls back to a date.
+        private func openPendingLink() {
+            guard !showingEditor, !showingSearchView, selectedNote == nil else { return }
+            if let id = deepLinkNoteID {
                 deepLinkNoteID = nil
-                // Preserve an active edit. Never choose the first note on the same day.
-                guard !showingEditor, !showingSearchView, selectedNote == nil else { return }
+                deepLinkDate = nil
                 if let linked = dayNoteManager.loadNote(withId: id) {
                     selectedNote = linked
                 } else {
                     timeToastMessage = NSLocalizedString("note.calendar.missing", comment: "")
                     showingTimeToast = true
                 }
+                return
             }
-            .onChange(of: deepLinkDate) {
-                if let date = deepLinkDate {
-                    editorDate = date
-                    // If a note exists for the deep-linked date, open edit; else open new
-                    if let note = dayNoteManager.notes(for: date).first {
-                        selectedNote = note
-                    } else {
-                        selectedNote = nil
-                        isCreatingNew = true
-                        showingEditor = true
-                    }
-                    deepLinkDate = nil // 처리 후 리셋
-                }
-            }
-            .onAppear {
-                // Load notes to ensure UI is up to date
-                _ = dayNoteManager.loadNotes()
+            guard let date = deepLinkDate else { return }
+            deepLinkDate = nil
+            editorDate = date
+            if let note = dayNoteManager.notes(for: date).first(where: { $0.isVisible }) {
+                selectedNote = note
+            } else {
+                isCreatingNew = true
+                showingEditor = true
             }
         }
 
         private func addQuickNote() {
-            guard !quickNoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-
-            let newNote = DayNote(
-                id: UUID(),
-                date: Date(),
-                text: quickNoteText.trimmingCharacters(in: .whitespacesAndNewlines)
-            )
-
-            dayNoteManager.saveNote(newNote)
             quickNoteText = ""
             isQuickNoteFieldFocused = false
         }

@@ -1,194 +1,123 @@
-#if os(iOS) && !EXTENSION
-    import Foundation
+#if !EXTENSION
+import Foundation
+import TeumCore
 
-    import TeumCore
-    /// Service to detect and validate existing backup repositories
-    @MainActor
-    public class GitHubBackupDetector: ObservableObject {
-        public init() {}
+/// Discovery is read-only. A candidate is never a connection until its encrypted
+/// marker and complete snapshot have passed verification in the sync engine.
+public struct GitHubBackupDetector {
+    public struct BackupRepository: Identifiable, Sendable {
+        public let id: String
+        public let name: String
+        public let owner: String
+        public let createdAt: Date
+        public let lastSync: Date?
+        public let notesCount: Int
+        public let hasMarkerFile: Bool
+        public let size: Int64
+        public let isPrivate: Bool
+    }
 
-        // MARK: - Types
+    public struct Account: Sendable {
+        public let login: String
+        public let repositories: [BackupRepository]
+        /// Show inaccessible candidates separately. Never mistake a partial
+        /// scan for an account with no previous backup.
+        public let unavailable: [String]
+    }
 
-        public struct BackupRepository: Identifiable {
-            public let id: String // Use repo name as ID
-            public let name: String
-            public let owner: String
-            public let createdAt: Date
-            public let lastSync: Date?
-            public let notesCount: Int
-            public let hasMarkerFile: Bool
-            public let size: Int64 // in bytes
-            public let isPrivate: Bool
+    private let api: GitHubAPI
+    public init(client: HTTPClient = URLSessionHTTPClient()) {
+        api = GitHubAPI(token: nil, client: client)
+    }
 
-            public var displaySize: String {
-                ByteCountFormatter.string(fromByteCount: size, countStyle: .binary)
-            }
-        }
+    static func verifyAccount(api: GitHubAPI, token: String, expectedOwner: String? = nil) async throws -> String {
+        guard !token.isEmpty, token.utf8.count <= 1024,
+              token.utf8.allSatisfy({ (33...126).contains($0) }) else { throw GitHubAPIError.missingCredentials }
+        let user = try await api.getCurrentUser(token: token)
+        guard let login = user["login"] as? String,
+              login.range(of: "^[a-zA-Z0-9-]{1,39}$", options: .regularExpression) != nil,
+              expectedOwner == nil || expectedOwner?.lowercased() == login.lowercased()
+        else { throw GitHubRevision.Failure.invalidRepository }
+        return login
+    }
 
-        public enum DetectionError: LocalizedError {
-            case noToken
-            case networkError(String)
-            case invalidResponse
-            case noBackupsFound
-
-            public var errorDescription: String? {
-                switch self {
-                case .noToken:
-                    "No GitHub token provided"
-                case let .networkError(message):
-                    "Network error: \(message)"
-                case .invalidResponse:
-                    "Invalid response from GitHub"
-                case .noBackupsFound:
-                    "No backup repositories found"
-                }
-            }
-        }
-
-        // MARK: - Properties
-
-        @Published public var isScanning = false
-        @Published public var detectedRepositories: [BackupRepository] = []
-        @Published public var scanProgress: Double = 0.0
-        @Published public var scanMessage = ""
-
-        private let markerFileName = BackupConfig.FilePaths.markerFile
-
-        // MARK: - Public Methods
-
-        /// Scan for backup repositories with the given token
-        public func scanForBackupRepositories(token: String) async throws -> [BackupRepository] {
-            guard !token.isEmpty else {
-                throw DetectionError.noToken
-            }
-
-            isScanning = true
-            scanProgress = 0.0
-            scanMessage = "Fetching repositories..."
-            detectedRepositories = []
-
-            defer {
-                isScanning = false
-            }
-
-            MonoLogger.sync.info("🔎 [BackupDetector] Starting scan for backup repositories")
-            // Get user info first
-            let userInfo = try await GitHubAPI(token: token).getCurrentUser(token: token)
-            guard let username = userInfo["login"] as? String else {
-                MonoLogger.sync.error("❌ [BackupDetector] Failed to read username from /user API")
-                throw DetectionError.invalidResponse
-            }
-            MonoLogger.sync.info("👤 [BackupDetector] Authenticated as \(username)")
-
-            // List all repositories and keep only private
-            scanMessage = "Scanning private repositories..."
-            scanProgress = 0.2
-            let reposJson = try await GitHubAPI(token: token, username: username).listAllUserRepositories(token: token, perPage: 100)
-            let reposData = try JSONSerialization.data(withJSONObject: reposJson)
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            let allRepos = try decoder.decode([GitHubRepository].self, from: reposData)
-            let repositories = allRepos.filter {
-                $0.isPrivate && $0.owner.login.lowercased() == username.lowercased() && $0.name.hasPrefix("mono-backup-")
-            }
-            var backups: [BackupRepository] = []
-            for (index, repo) in repositories.enumerated() {
-                scanProgress = 0.2 + 0.6 * Double(index) / Double(repositories.count)
-                scanMessage = "Checking \(repo.name)..."
-                if let backup = try await fetchBackupDetails(repo: repo, token: token) {
-                    backups.append(backup)
-                }
-            }
-            // An empty backup is a valid sync target on a device with no notes yet.
-            backups.sort { ($0.lastSync ?? $0.createdAt) > ($1.lastSync ?? $1.createdAt) }
-            detectedRepositories = backups
-            scanProgress = 1
-            scanMessage = "Found \(backups.count) backup repositories"
-            return backups
-        }
-
-        /// Validate if a seed can decrypt the backup in the given repository
-        public func validateSeedForRepository(
-            seed: String,
-            repository: BackupRepository,
-            token: String
-        ) async throws -> Bool {
-            scanMessage = "Validating seed..."
-
-            let api = GitHubAPI(token: token, username: repository.owner)
-            let file = try await api.getFileContents(owner: repository.owner, repo: repository.name,
-                                                     path: markerFileName, token: token)
-            guard let content = file["content"] as? String,
-                  let data = Data(base64Encoded: content.replacingOccurrences(of: "\n", with: "")) else {
-                throw DetectionError.invalidResponse
-            }
-            // A network failure must not disambiguate two backups by accident.
-            return await Task.detached {
-                guard let codec = try? BackupCodec(seed: seed),
-                      let marker = try? BackupMarkerFile.from(data: codec.open(data)) else { return false }
-                return marker.version == SyncFormatVersion.manifest &&
-                    marker.encryption.algorithm == "AES-256-GCM" && marker.encryption.keyDerivation == "BIP39"
-            }.value
-        }
-
-        private func fetchBackupDetails(repo: GitHubRepository, token: String) async throws -> BackupRepository? {
-            let api = GitHubAPI(token: token, username: repo.owner.login)
+    public func discover(token: String) async throws -> Account {
+        let login = try await Self.verifyAccount(api: api, token: token)
+        let rows = try await api.listAllUserRepositories(token: token, perPage: 100)
+        var found = [BackupRepository]()
+        var unavailable = [String]()
+        var seen = Set<String>()
+        for row in rows {
+            try Task.checkCancellation()
+            guard let name = row["name"] as? String,
+                  name.utf8.count <= 100,
+                  name.range(of: "^mono-backup-[a-zA-Z0-9_.-]+$", options: .regularExpression) != nil,
+                  row["private"] as? Bool == true,
+                  let owner = row["owner"] as? [String: Any],
+                  (owner["login"] as? String)?.lowercased() == login.lowercased(),
+                  seen.insert(name.lowercased()).inserted else { continue }
             do {
-                _ = try await api.getFileContents(owner: repo.owner.login, repo: repo.name,
-                                                  path: markerFileName, token: token)
-            } catch GitHubAPIError.httpError(statusCode: 404) {
-                return nil
+                guard row["archived"] as? Bool != true, row["disabled"] as? Bool != true,
+                      (row["permissions"] as? [String: Any])?["push"] as? Bool != false
+                else { throw GitHubRevision.Failure.invalidRepository }
+                let marker = try await api.getFileContents(owner: login, repo: name,
+                    path: BackupConfig.FilePaths.markerFile, token: token)
+                guard let bytes = Self.decode(marker), !bytes.isEmpty else { throw GitHubAPIError.invalidResponse }
+                let metadata = try await metadata(owner: login, repo: name, token: token)
+                let date = ISO8601DateFormatter()
+                let created = (row["created_at"] as? String).flatMap(date.date(from:)) ?? .distantPast
+                let latest = (metadata["syncDate"] as? String).flatMap(date.date(from:))
+                    ?? (row["updated_at"] as? String).flatMap(date.date(from:))
+                found.append(.init(id: login + "/" + name, name: name, owner: login,
+                    createdAt: created, lastSync: latest, notesCount: metadata["noteCount"] as? Int ?? 0,
+                    hasMarkerFile: true, size: (row["size"] as? Int64 ?? 0) * 1024, isPrivate: true))
+            } catch GitHubAPIError.httpError(statusCode: 401) {
+                throw GitHubAPIError.httpError(statusCode: 401)
+            } catch GitHubAPIError.httpError(statusCode: 429) {
+                throw GitHubAPIError.httpError(statusCode: 429)
+            } catch is URLError {
+                try Task.checkCancellation()
+                throw URLError(.networkConnectionLost)
+            } catch {
+                try Task.checkCancellation()
+                unavailable.append(name)
             }
-            for path in ["metadata.json", "manifest.json"] {
-                let file: [String: Any]
-                do {
-                    file = try await api.getFileContents(owner: repo.owner.login, repo: repo.name, path: path, token: token)
-                } catch GitHubAPIError.httpError(statusCode: 404) {
-                    continue
-                }
-                guard let content = file["content"] as? String,
-                      let data = Data(base64Encoded: content.replacingOccurrences(of: "\n", with: "")),
-                      let metadata = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      metadata["version"] as? String == SyncFormatVersion.manifest,
-                      let count = metadata["noteCount"] as? Int, count >= 0 else {
-                    throw DetectionError.invalidResponse
-                }
-                let lastSync = (metadata["syncDate"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
-                return BackupRepository(
-                    id: repo.fullName, name: repo.name, owner: repo.owner.login,
-                    createdAt: repo.createdAt, lastSync: lastSync ?? repo.updatedAt,
-                    notesCount: count, hasMarkerFile: true, size: Int64(repo.size * 1024), isPrivate: repo.isPrivate
-                )
-            }
-            throw DetectionError.invalidResponse
         }
+        try Task.checkCancellation()
+        found.sort { ($0.lastSync ?? $0.createdAt) > ($1.lastSync ?? $1.createdAt) }
+        return Account(login: login, repositories: found, unavailable: unavailable.sorted())
     }
 
-    struct GitHubRepository: Codable {
-        let id: Int
-        let name: String
-        let fullName: String
-        let owner: GitHubOwner
-        let isPrivate: Bool
-        let description: String?
-        let createdAt: Date
-        let updatedAt: Date
-        let size: Int // in KB
-        let defaultBranch: String
-
-        enum CodingKeys: String, CodingKey {
-            case id, name, owner, description, size
-            case fullName = "full_name"
-            case isPrivate = "private"
-            case createdAt = "created_at"
-            case updatedAt = "updated_at"
-            case defaultBranch = "default_branch"
+    private func metadata(owner: String, repo: String, token: String) async throws -> [String: Any] {
+        for path in ["metadata.json", "manifest.json"] {
+            do {
+                let file = try await api.getFileContents(owner: owner, repo: repo, path: path, token: token)
+                guard let data = Self.decode(file),
+                      let item = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      item["version"] as? String == SyncFormatVersion.manifest,
+                      let count = item["noteCount"] as? Int, count >= 0
+                else { throw GitHubAPIError.invalidResponse }
+                return item
+            } catch GitHubAPIError.httpError(statusCode: 404) { continue }
         }
+        throw GitHubAPIError.invalidResponse
     }
 
-    struct GitHubOwner: Codable {
-        let login: String
-        let id: Int
+    private static func decode(_ file: [String: Any]) -> Data? {
+        guard let value = file["content"] as? String else { return nil }
+        return Data(base64Encoded: value.components(separatedBy: .whitespacesAndNewlines).joined())
     }
 
+    public func validateSeedForRepository(seed: String, repository: BackupRepository, token: String) async throws -> Bool {
+        let file = try await api.getFileContents(owner: repository.owner, repo: repository.name,
+            path: BackupConfig.FilePaths.markerFile, token: token)
+        guard let data = Self.decode(file) else { throw GitHubAPIError.invalidResponse }
+        return await Task.detached {
+            guard let codec = try? BackupCodec(seed: seed),
+                  let marker = try? BackupMarkerFile.from(data: codec.open(data)) else { return false }
+            return marker.version == SyncFormatVersion.manifest &&
+                marker.encryption.algorithm == "AES-256-GCM" && marker.encryption.keyDerivation == "BIP39"
+        }.value
+    }
+}
 #endif

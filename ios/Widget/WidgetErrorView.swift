@@ -16,7 +16,7 @@ struct WidgetErrorView: View {
         VStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 30))
-                .foregroundColor(.orange)
+                .foregroundColor(.primary)
 
             Text(widgetName)
                 .font(.caption)

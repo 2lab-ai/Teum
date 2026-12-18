@@ -17,13 +17,13 @@ private fun MainActivity.dotGrid(filled: Int, marked: Set<Int>): View = object :
         for (i in 0 until 96) {
             val x = (i % 16 + .5f) * dx
             val y = (i / 16 + .5f) * dy
-            pen.color = if (i < filled) ink else if (ink == 0xff171719.toInt()) 0xffd6d6d9.toInt() else 0xff474749.toInt()
+            pen.color = if (i in marked) ink else if (i < filled) elapsed else rule
             pen.style = Paint.Style.FILL
             canvas.drawCircle(x, y, r, pen)
             if (i in marked || i == filled) {
                 pen.style = Paint.Style.STROKE
                 pen.strokeWidth = dp(2).toFloat()
-                pen.color = if (i in marked) 0xff27aa77.toInt() else ink
+                pen.color = ink
                 canvas.drawCircle(x, y, r * 1.45f, pen)
             }
         }
@@ -39,68 +39,89 @@ internal fun MainActivity.homePage() {
     val voiceNotes = all.filter { note -> note.attachments.any { it.kind == "audio" } }
     val voiceStreak = Core.streak(voiceNotes)
     val recordedToday = voiceNotes.any { it.day == today }
+    val recorded = all.mapTo(mutableSetOf()) { it.day }
+    val days = store.ddays()
+    val nextDay = days.filter { it.day >= today }.minByOrNull { it.day }
+        ?: days.maxByOrNull { it.day }
+
+    yearMap(body, today.withDayOfYear(1), recorded, days.map { it.day }.toSet()) { showDay(it, true) }
+    val metrics = body.add(row().tap { showDay(today, true) }, top = 21)
+    fun metric(count: Int, caption: String) {
+        val stat = col()
+        stat.add(label(count.toString(), 31, ink, true))
+        stat.add(label(caption, 13, muted), top = 3)
+        metrics.fill(stat)
+    }
+    metric(today.lengthOfYear() - today.dayOfYear, t("남은 날", "Days left"))
+    metric(recorded.count { it.year == today.year }, t("기록한 날", "Logged"))
+    metric(streak.current, t("연속 기록", "Day streak"))
+
+    separator(body, top = 19)
+    val event = body.add(row().pad(0, 16).tap { if (nextDay == null) editDay() else open(1) })
+    event.add(icon("flag", ink), 21, 21)
+    event.fill(label(nextDay?.title ?: t("D-Day 추가", "Add D-Day"), 16, ink, true).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }, 12)
+    if (nextDay != null) event.add(label(nextDay.label, 16, ink, true), WRAP, left = 8)
+    event.add(icon(if (nextDay == null) "add" else "next", muted), 18, 18, left = 8)
+    separator(body)
+    val voice = body.add(row().pad(0, 15).tap { quickRecord() })
+    voice.add(icon("wave", ink), 21, 21)
+    voice.fill(label(t("연속 녹음 ${voiceStreak.current}일", "Voice streak  ${voiceStreak.current}"), 15, ink, true), 12)
+    voice.add(label(if (recordedToday) t("오늘 녹음 완료", "Recorded today")
+        else t("최장 ${voiceStreak.longest}일", "Best  ${voiceStreak.longest}"), 13, muted), WRAP)
+    separator(body)
+    val todayRow = body.add(row().tap { showDay(today) }, top = 18)
+    todayRow.fill(label(now.format(DateTimeFormatter.ofPattern("HH:mm")), 24, ink, true))
+    todayRow.add(label(t("오늘 노트 ${notes.size}개", "${notes.size} notes today"), 14, muted), WRAP)
     val slots = notes.map {
         val local = it.date.local()
         Core.slot(local.hour, local.minute)
     }.toSet()
     val progress = Core.slot(now.hour, now.minute)
-    val todayCard = card().tap {
-        calendar = true
-        selected = today
-        open(2)
-    }
-    todayCard.add(label(dayText(today), 14, muted))
-    val title = todayCard.add(row(), top = 6)
-    title.fill(label(now.format(DateTimeFormatter.ofPattern("HH:mm")), 38, ink, true))
-    title.add(label("${progress * 100 / 96}%", 22, muted), WRAP)
-    todayCard.add(dotGrid(progress, slots).apply {
+    body.add(dotGrid(progress, slots).apply {
         contentDescription = t("하루 96칸 중 ${progress}칸 지남", "$progress of 96 slots elapsed")
-    }, h = 120, top = 12)
-    val legend = todayCard.add(row(), top = 12)
-    legend.fill(label(t("한 칸은 15분", "15 minutes per dot"), 13, muted))
-    legend.add(label(t("오늘 노트 ${notes.size}개", "${notes.size} notes today"), 13, ink, true), WRAP)
-    body.add(todayCard)
-    val actions = body.add(row(), top = 12)
-    actions.fill(button(t("빠른 메모", "Quick note"), true) { openQuick() })
-    actions.add(actionIcon("mic", t("음성 메모", "Voice note")) { open(2); quickRecord() }.apply {
-        background = shape(panel, 14)
-    }, 52, 50, left = 10)
-    val voiceCard = body.add(card().tap { quickRecord() }, top = 12)
-    voiceCard.add(label(t("연속 녹음 ${voiceStreak.current}일  ·  최장 ${voiceStreak.longest}일",
-        "Voice streak  ${voiceStreak.current} days  ·  Best  ${voiceStreak.longest}"), 16, ink, true))
-    voiceCard.add(label(if (recordedToday) t("오늘도 목소리를 남겼어요.", "Recorded today.")
-        else t("오늘의 목소리 남기기  →", "Record today’s voice note  →"), 14, muted), top = 7)
-    item(body, t("한눈에 보는 올해", "Year at a glance"),
-        t("기록 ${all.map { it.day }.distinct().count { it.year == today.year }}일", "Year view")) {
-        selected = today
-        calendar = true
-        yearly = true
-        open(2)
-    }
-    section(body, t("연속 기록", "Writing streak"))
-    val stats = body.add(card().tap { selected = today; calendar = true; open(2) }, top = 8)
-    val counts = stats.add(row())
-    counts.fill(label(t("${streak.current}일째", "${streak.current} days"), 24, ink, true))
-    counts.add(label(t("최장 ${streak.longest}일", "Best  ${streak.longest} days"), 14, muted), WRAP)
-    val days = stats.add(row(), top = 14)
-    val recorded = all.map { it.day }.toSet()
+    }.tap { showDay(today) }, h = 102, top = 10)
+    body.add(label(t("한 점은 15분  ·  ${progress * 100 / 96}% 지남",
+        "15 minutes per dot  ·  ${progress * 100 / 96}% elapsed"), 13, muted), top = 6)
+    val weekly = body.add(row(), top = 24)
+    weekly.fill(label(t("최근 7일", "Last 7 days"), 16, ink, true))
+    weekly.add(label(t("최장 ${streak.longest}일", "Best  ${streak.longest} days"), 13, muted), WRAP)
+    val week = body.add(row(), top = 12)
     repeat(7) {
         val date = today.minusDays((6 - it).toLong())
         val active = date in recorded
         val cell = label(date.format(DateTimeFormatter.ofPattern(t("E", "EEEEE"), locale)), 13,
             if (active) paper else ink, true).apply {
-            background = shape(if (active) ink else paper, 12, if (date == today) ink else null)
+            background = shape(if (active) ink else paper, 24, if (date == today) ink else null)
             gravity = Gravity.CENTER
-            minHeight = dp(36)
-        }.tap { selected = date; calendar = true; open(2) }
-        days.fill(cell, if (it == 0) 0 else 5)
+            minHeight = dp(40)
+            contentDescription = dayText(date)
+        }.tap { showDay(date) }
+        week.fill(cell, if (it == 0) 0 else 5)
     }
     streak.next?.let { next ->
-        stats.add(label(t("다음 목표는 ${next}일이에요.", "Next milestone  ·  $next days"), 13, muted), top = 12)
+        body.add(label(t("다음 목표는 ${next}일이에요.", "Next milestone  ·  $next days"), 13, muted), top = 12)
     }
-    section(body, t("Teum 사용법", "Using Teum"))
-    item(body, t("위젯 추가 방법", "How to add widgets")) { widgetGuide() }
-    item(body, t("튜토리얼 다시 보기", "View tutorial")) { review() }
+}
+
+internal fun MainActivity.homeActions(parent: LinearLayout) {
+    val actions = parent.add(row().pad(sideInset, 12))
+    fun action(symbol: String, title: String, primary: Boolean, run: () -> Unit) {
+        val tone = if (primary) paper else ink
+        val control = row().apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(54)
+            contentDescription = title
+            background = if (primary) shape(ink, 28) else shape(paper, 28, elapsed)
+        }.tap(run)
+        control.add(icon(symbol, tone), 21, 21)
+        control.add(label(title, 15, tone, true), WRAP, left = 9)
+        actions.fill(control, if (primary) 0 else 10)
+    }
+    action("wave", t("바로 녹음", "Record"), true) { quickRecord() }
+    action("pen", t("빠른 메모", "Quick note"), false) { openQuick() }
 }
 
 internal fun MainActivity.widgetGuide() {
@@ -114,8 +135,8 @@ internal fun MainActivity.widgetGuide() {
 internal fun MainActivity.tutorialPage(index: Int, move: (Int) -> Unit, finish: () -> Unit) {
     val pages = listOf(
         t("지금, 하루의 어디쯤인가요?", "Where are you in your day?") to
-            t("점 하나가 15분이에요. 지나간 시간은 채워지고, 노트를 남긴 시간은 초록색으로 표시돼요.",
-                "Each dot is 15 minutes. Filled dots show elapsed time. Green rings mark your notes."),
+            t("점 하나가 15분이에요. 지나간 시간은 회색, 노트를 남긴 시간은 테두리로 표시돼요.",
+                "Each dot is 15 minutes. Gray dots show elapsed time. Rings mark your notes."),
         t("생각이 떠오른 순간에", "Capture a thought") to
             t("노트 탭에서 글을 보내거나 마이크를 눌러 보세요. 같은 날에도 여러 번 기록할 수 있어요.",
                 "Send a note or tap the microphone. Each entry has its own time, even on the same day."),
@@ -176,7 +197,7 @@ internal fun MainActivity.editDay(day: DDay? = null) {
     dateButton.tap { pickDate(date) { date = it; dateButton.text = dayText(it) } }
     val hex = form.add(field(t("색상 코드  #RRGGBB", "Color  #RRGGBB"), day?.color.orEmpty()))
     val swatches = form.add(row(), top = 10)
-    listOf("", "#E5E5EA", "#FFD6D6", "#FFD182", "#8CCDB9", "#9ABDF0", "#C1A6E8").forEachIndexed { i, value ->
+    listOf("", "#E5E5E5", "#CACACA", "#A9A9A9", "#848484", "#565656", "#222222").forEachIndexed { i, value ->
         val swatch = label(if (i == 0) "×" else "", 18).apply {
             gravity = Gravity.CENTER
             minHeight = dp(38)

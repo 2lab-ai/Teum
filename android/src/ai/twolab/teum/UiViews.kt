@@ -28,7 +28,7 @@ internal fun MainActivity.shape(color: Int, radius: Int = 16, border: Int? = nul
     GradientDrawable().apply {
         cornerRadius = dp(radius).toFloat()
         setColor(color)
-        if (border != null) setStroke(dp(1), border)
+        if (border != null) setStroke(1, border)
     }
 
 internal fun <T : View> T.pad(x: Int, y: Int = x) = apply {
@@ -60,7 +60,11 @@ internal fun <T : View> LinearLayout.add(view: T, w: Int = MATCH, h: Int = WRAP,
 internal fun LinearLayout.fill(view: View, left: Int = 0) = add(view, 0, weight = 1f, left = left)
 internal fun MainActivity.col() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 internal fun MainActivity.row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-internal fun MainActivity.card() = col().apply { background = shape(panel) }.pad(16, 14)
+internal fun MainActivity.card() = col().apply { background = shape(paper, 16, rule) }.pad(16, 14)
+internal fun MainActivity.separator(parent: LinearLayout, top: Int = 0) {
+    parent.addView(View(this).apply { setBackgroundColor(rule) },
+        LinearLayout.LayoutParams(MATCH, 1).apply { topMargin = dp(top) })
+}
 internal fun MainActivity.label(value: String, size: Int = 15, color: Int = ink, bold: Boolean = false) =
     TextView(this).apply {
         text = value
@@ -69,17 +73,19 @@ internal fun MainActivity.label(value: String, size: Int = 15, color: Int = ink,
         includeFontPadding = false
         setLineSpacing(dp(2).toFloat(), 1f)
         if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        if (size >= 20) letterSpacing = if (size >= 32) -0.05f else -0.025f
     }
 
 internal fun MainActivity.button(title: String, primary: Boolean = false, action: () -> Unit) =
     label(title, 15, if (primary) paper else ink, true).apply {
         gravity = Gravity.CENTER
-        background = shape(if (primary) ink else panel, 14)
+        background = if (primary) shape(ink, 24) else shape(paper, 24, elapsed)
         minHeight = dp(48)
     }.pad(14, 12).tap(action)
 
-internal fun MainActivity.field(hint: String, body: String = "", lines: Int = 1) =
-    EditText(this).apply {
+internal fun MainActivity.field(hint: String, body: String = "", lines: Int = 1,
+    images: ((List<Attachment>) -> Unit)? = null) =
+    (if (images == null) EditText(this) else ImageEditText(this, images)).apply {
         this.hint = hint
         setText(body)
         textSize = 16f
@@ -142,7 +148,7 @@ internal fun MainActivity.item(parent: LinearLayout, title: String, value: Strin
     }, WRAP, left = 8)
     line.add(icon("next", muted), 18, 20, left = 6)
     parent.add(line.tap(action))
-    parent.add(View(this).apply { setBackgroundColor(rule) }, h = 1)
+    separator(parent)
 }
 
 internal fun MainActivity.actionIcon(name: String, title: String, action: () -> Unit) =
@@ -183,6 +189,24 @@ internal fun MainActivity.icon(name: String, tint: Int): View = object : View(th
             "mic" -> {
                 drawRoundRect(9f,2f,15f,14f,3f,3f,pen)
                 drawArc(5f,4f,19f,18f,0f,180f,false,pen); path(12,18,12,22)
+            }
+            "wave" -> {
+                path(2,10,2,14); path(7,6,7,18); path(12,2,12,22); path(17,7,17,17); path(22,10,22,14)
+            }
+            "pen" -> {
+                path(3,21,4,16,17,3,21,7,8,20,3,21)
+                path(14,6,18,10); path(13,21,21,21)
+            }
+            "paste" -> {
+                path(8,5,4,5,4,22,20,22,20,5,16,5)
+                drawRoundRect(8f,2f,16f,7f,1.5f,1.5f,pen)
+                drawCircle(9f,12f,1f,pen)
+                path(7,18,10,16,12,17,15,13,17,16)
+            }
+            "sync" -> {
+                drawArc(3f,3f,21f,21f,-157f,130f,false,pen)
+                drawArc(3f,3f,21f,21f,23f,130f,false,pen)
+                path(21,3,21,9,15,9); path(3,21,3,15,9,15)
             }
             "photo" -> {
                 drawRoundRect(2f,3f,22f,21f,3f,3f,pen)

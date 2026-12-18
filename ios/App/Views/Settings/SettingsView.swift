@@ -40,28 +40,13 @@ import WidgetKit
         var body: some View {
             NavigationStack {
                 Form {
+                    GitHubSection()
+
                     // Language Section
                     LanguageSection()
 
                     // Theme Section
                     ThemeSection()
-
-                    // Widget Settings
-                    WidgetSection(
-                        sundayColorChoice: $sundayColorChoice,
-                        ddayColorChoice: $ddayColorChoice,
-                        showTodayTriangle: $showTodayTriangle,
-                        showDDayRing: $showDDayRing,
-                        showMonthIndicators: $showMonthIndicators,
-                        showWeekendSeparators: $showWeekendSeparators,
-                        showFirstDayLabels: $showFirstDayLabels,
-                        showSaturdaySeparator: $showSaturdaySeparator,
-                        showSundaySeparator: $showSundaySeparator,
-                        weekendSeparatorStyle: $weekendSeparatorStyle,
-                        weekendSeparatorColorChoice: $weekendSeparatorColorChoice,
-                        weekStartsMonday: $weekStartsMonday,
-                        onSave: saveColorPreferences
-                    )
 
                     // Calendar Section
                     CalendarSection()
@@ -80,8 +65,22 @@ import WidgetKit
                     // Data Management Section
                     DataManagementSection()
 
-                    // GitHub Section
-                    GitHubSection()
+                    // Widget Settings
+                    WidgetSection(
+                        sundayColorChoice: $sundayColorChoice,
+                        ddayColorChoice: $ddayColorChoice,
+                        showTodayTriangle: $showTodayTriangle,
+                        showDDayRing: $showDDayRing,
+                        showMonthIndicators: $showMonthIndicators,
+                        showWeekendSeparators: $showWeekendSeparators,
+                        showFirstDayLabels: $showFirstDayLabels,
+                        showSaturdaySeparator: $showSaturdaySeparator,
+                        showSundaySeparator: $showSundaySeparator,
+                        weekendSeparatorStyle: $weekendSeparatorStyle,
+                        weekendSeparatorColorChoice: $weekendSeparatorColorChoice,
+                        weekStartsMonday: $weekStartsMonday,
+                        onSave: saveColorPreferences
+                    )
 
                     // Help & Support Section
                     HelpSection()
@@ -93,6 +92,7 @@ import WidgetKit
                     AboutSection()
                 }
                 .navigationTitle(Text(NSLocalizedString("settings_title", comment: "")))
+                .listSectionSpacing(18)
                 .scrollContentBackground(.hidden)
                 .background(Color("backgroundSecondary"))
             }
@@ -107,7 +107,7 @@ import WidgetKit
         // MARK: - Helper Methods
 
         private func loadColorPreferences() {
-            let defaults = UserDefaults.appGroup!
+            let defaults = UserDefaults.appGroup ?? .standard
 
             // Color choices
             if let rawChoice = defaults.string(forKey: SharedSettingsKey.sundayColorChoice),
@@ -150,7 +150,7 @@ import WidgetKit
         }
 
         private func saveColorPreferences() {
-            let defaults = UserDefaults.appGroup!
+            let defaults = UserDefaults.appGroup ?? .standard
 
             // Color choices
             defaults.set(sundayColorChoice.rawValue, forKey: SharedSettingsKey.sundayColorChoice)

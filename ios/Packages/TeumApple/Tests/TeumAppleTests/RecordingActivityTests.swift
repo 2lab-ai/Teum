@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TeumApple
+@testable import TeumApple
 
 @Suite("Recording Live Activity")
 struct RecordingActivityTests {
@@ -23,5 +23,37 @@ struct RecordingActivityTests {
                 #expect(restored.phase.canStop == (phase == .recording || phase == .paused))
             }
         }
+    }
+}
+
+@Suite("Audio session ownership")
+struct AudioSessionLeaseTests {
+    @Test("Playback cannot replace a recording, even during start or metadata writes")
+    func recordingIsExclusive() {
+        var lease = AudioSessionLease()
+        #expect(lease.acquire(.recording) == true)
+        #expect(lease.acquire(.playback) == false)
+        #expect(lease.acquire(.recording) == false)
+        #expect(lease.beginClose(.playback) == false)
+        #expect(lease.beginClose(.recording) == true)
+        #expect(lease.beginClose(.recording) == false)
+        #expect(lease.acquire(.playback) == false)
+        lease.release(.playback)
+        #expect(lease.acquire(.recording) == false)
+        lease.release(.recording)
+        #expect(lease.acquire(.playback) == true)
+    }
+
+    @Test("Playback must release its session before the next capture activates audio")
+    func playbackToRecording() {
+        var lease = AudioSessionLease()
+        #expect(lease.acquire(.playback) == true)
+        lease.release(.playback)
+        #expect(lease.acquire(.recording) == false)
+        #expect(lease.beginClose(.playback) == true)
+        #expect(lease.acquire(.recording) == false)
+        lease.release(.playback)
+        #expect(lease.acquire(.recording) == true)
+        #expect(lease.beginClose(.playback) == false)
     }
 }

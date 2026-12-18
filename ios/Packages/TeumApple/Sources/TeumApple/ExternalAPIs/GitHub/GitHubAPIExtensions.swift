@@ -34,8 +34,9 @@ public extension GitHubAPI {
     // List all repositories for the current authenticated user (owner repos, private included)
     func listAllUserRepositories(token: String, perPage: Int = 50) async throws -> [[String: Any]] {
         var allRepos: [[String: Any]] = []
-        var page = 1
-        while true {
+        guard (1...100).contains(perPage) else { throw GitHubAPIError.invalidResponse }
+        for page in 1...100 {
+            try Task.checkCancellation()
             var components = URLComponents(string: "https://api.github.com/user/repos")!
             components.queryItems = [
                 URLQueryItem(name: "type", value: "owner"),
@@ -47,7 +48,7 @@ public extension GitHubAPI {
             request.setValue("token \(token)", forHTTPHeaderField: "Authorization")
             request.setValue("application/vnd.github.v3+json", forHTTPHeaderField: "Accept")
 
-            let (data, response) = try await URLSessionHTTPClient().send(request)
+            let (data, response) = try await client.send(request)
             guard response.statusCode == 200 else {
                 throw GitHubAPIError.httpError(statusCode: response.statusCode)
             }
@@ -57,7 +58,7 @@ public extension GitHubAPI {
             if repos.isEmpty { break }
             allRepos.append(contentsOf: repos)
             if repos.count < perPage { break }
-            page += 1
+            if page == 100 { throw GitHubAPIError.invalidResponse }
         }
         return allRepos
     }
@@ -91,7 +92,7 @@ public extension GitHubAPI {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: repoData)
 
-        let (data, response) = try await URLSessionHTTPClient().send(request)
+        let (data, response) = try await client.send(request)
 
         guard response.statusCode == 201 else {
             throw GitHubAPIError.httpError(statusCode: response.statusCode)
@@ -112,7 +113,7 @@ public extension GitHubAPI {
         request.setValue("token \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.github.v3+json", forHTTPHeaderField: "Accept")
 
-        let (data, response) = try await URLSessionHTTPClient().send(request)
+        let (data, response) = try await client.send(request)
 
         guard response.statusCode == 200 else {
             throw GitHubAPIError.httpError(statusCode: response.statusCode)
@@ -141,7 +142,7 @@ public extension GitHubAPI {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: fileData)
 
-        let (data, response) = try await URLSessionHTTPClient().send(request)
+        let (data, response) = try await client.send(request)
 
         guard response.statusCode == 201 || response.statusCode == 200 else {
             throw GitHubAPIError.httpError(statusCode: response.statusCode)
@@ -209,7 +210,7 @@ public extension GitHubAPI {
         request.setValue("token \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.github.v3+json", forHTTPHeaderField: "Accept")
 
-        let (data, response) = try await URLSessionHTTPClient().send(request)
+        let (data, response) = try await client.send(request)
 
         guard response.statusCode == 200 else {
             throw GitHubAPIError.httpError(statusCode: response.statusCode)
@@ -282,7 +283,7 @@ public extension GitHubAPI {
         request.httpMethod = "GET"
         request.setValue("token \(token)", forHTTPHeaderField: "Authorization")
 
-        let (data, response) = try await URLSessionHTTPClient().send(request)
+        let (data, response) = try await client.send(request)
         guard response.statusCode == 200 else {
             throw GitHubAPIError.httpError(statusCode: response.statusCode)
         }
@@ -310,7 +311,7 @@ public extension GitHubAPI {
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: deleteData)
 
-        let (data, response) = try await URLSessionHTTPClient().send(request)
+        let (data, response) = try await client.send(request)
 
         guard response.statusCode == 200 else {
             throw GitHubAPIError.httpError(statusCode: response.statusCode)
@@ -518,7 +519,7 @@ public enum GitHubAPIError: LocalizedError {
             case 401:
                 "Invalid GitHub token. Please check your Personal Access Token."
             case 403:
-                "Access forbidden. Make sure your token has 'repo' scope."
+                "Check token permissions for this private repository or the GitHub rate limit."
             case 404:
                 "Resource not found."
             default:

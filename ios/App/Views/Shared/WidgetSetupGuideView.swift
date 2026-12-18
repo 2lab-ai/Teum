@@ -57,17 +57,17 @@ struct WidgetSetupGuideView: View {
                     // Tips
                     VStack(alignment: .leading, spacing: 12) {
                         Label(NSLocalizedString("widget_tip1", comment: ""), systemImage: "lightbulb.fill")
-                            .foregroundColor(.orange)
+                            .foregroundColor(.primary)
 
                         Label(NSLocalizedString("widget_tip2", comment: ""), systemImage: "lightbulb.fill")
-                            .foregroundColor(.orange)
+                            .foregroundColor(.primary)
 
                         Label(NSLocalizedString("widget_tip3", comment: ""), systemImage: "lightbulb.fill")
-                            .foregroundColor(.orange)
+                            .foregroundColor(.primary)
                     }
                     .font(.callout)
                     .padding()
-                    .background(Color.orange.opacity(0.1))
+                    .background(Color.primary.opacity(0.1))
                     .cornerRadius(12)
                     .padding(.horizontal)
 
@@ -98,12 +98,12 @@ struct WidgetSetupStep: View {
             // Step Number
             ZStack {
                 Circle()
-                    .fill(Color.accentColor)
+                    .fill(Color("textPrimary"))
                     .frame(width: 32, height: 32)
 
                 Text("\(number)")
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(.white)
+                    .foregroundColor(Color("backgroundPrimary"))
             }
 
             // Content

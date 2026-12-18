@@ -52,7 +52,7 @@ internal class GitHubDialog(private val a: Activity, private val refresh: () -> 
                         "기기에 저장한 토큰과 복구 문구를 지웁니다. GitHub의 백업은 남습니다.",
                         "Removes this device’s token and recovery words. Your backup stays on GitHub."))
                         .setPositiveButton(actions[4]) { _, _ ->
-                            a.ioWork(actions[3], { GitBackup.disconnect(a) }) { refresh() }
+                            a.ioWork(actions[4], { GitBackup.disconnect(a) }) { refresh() }
                         }.show()
                 }
             }.show()
@@ -77,20 +77,40 @@ internal class GitHubDialog(private val a: Activity, private val refresh: () -> 
 
     private fun login() {
         val key = secretField(a, "GitHub Personal Access Token")
-        dialog().setTitle("GitHub")
+        val source = EditText(a).apply {
+            hint = t("저장소 이름 또는 URL (선택)", "Repository name or URL (optional)")
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            isSingleLine = true
+            isSaveEnabled = false
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        val form = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            val inset = a.dp(20)
+            setPadding(inset, 0, inset, 0)
+            addView(key)
+            addView(source)
+        }
+        val loginDialog = dialog().setTitle("GitHub")
             .setMessage(t("비공개 백업 저장소를 읽고 쓸 수 있는 토큰을 입력하세요. 새 백업을 만들려면 비공개 저장소 생성 권한도 필요합니다.",
                 "Enter a token with read and write access to private backup repositories. New backups also need permission to create private repositories."))
-            .setView(key).setPositiveButton(t("백업 찾기", "Find backups")) { _, _ ->
-                val token = key.text.toString().trim()
-                if (token.isBlank()) return@setPositiveButton
-                a.ioWork(t("백업 검색 중", "Looking for backups"), { GitApi(token).discover() }) { repos ->
-                    if (repos.size == 1) return@ioWork recovery(token, repos.single())
-                    val actions = repos + t("새 비공개 백업 만들기", "Create a private backup")
-                    dialog().setTitle("GitHub").setItems(actions.toTypedArray()) { _, i ->
-                        if (i == repos.size) newBackup(token) else recovery(token, repos[i])
-                    }.show()
-                }
-            }.secure()
+            .setView(form).setPositiveButton(t("백업 찾기", "Find backups"), null).secure()
+        loginDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val token = key.text.toString().trim()
+            if (token.isBlank()) {
+                key.error = t("토큰을 입력하세요.", "Enter a token.")
+                return@setOnClickListener
+            }
+            val location = source.text.toString().trim()
+            a.ioWork(t("백업 검색 중", "Looking for backups"), { GitApi(token).discover(location) }) { repos ->
+                loginDialog.dismiss()
+                if (repos.size == 1) return@ioWork recovery(token, repos.single())
+                val actions = repos + t("새 비공개 백업 만들기", "Create a private backup")
+                dialog().setTitle("GitHub").setItems(actions.toTypedArray()) { _, i ->
+                    if (i == repos.size) newBackup(token) else recovery(token, repos[i])
+                }.show()
+            }
+        }
     }
 
     private fun recovery(token: String, repo: String) {
@@ -153,7 +173,7 @@ internal class GitHubDialog(private val a: Activity, private val refresh: () -> 
             copy.text = t("복사했습니다.", "Copied")
             confirm.isEnabled = saved.isChecked
         }
-        saved.setOnCheckedChangeListener { _, checked -> confirm.isEnabled = checked && !copy.isEnabled }
+        saved.setOnCheckedChangeListener { _, checked -> confirm.isEnabled = checked }
     }
 
     private fun connect(token: String, seed: String, repo: String?) {

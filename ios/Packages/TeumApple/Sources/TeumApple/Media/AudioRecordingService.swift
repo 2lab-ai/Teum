@@ -41,17 +41,20 @@
 
         @MainActor
         public var isRecording: Bool {
-            state == .recording
+            lease.owner == .recording && !lease.closing && (state == .recording || state == .paused)
         }
 
         public var recordingURL: URL? {
-            audioRecorder?.url
+            recorderLock.withLock { audioRecorder?.url }
         }
 
         // MARK: - Private Properties
 
         // Thread-safe access using locks for audio components
 
+        @MainActor private var lease = AudioSessionLease()
+        @MainActor private var playbackCleanup: Task<Void, Never>?
+        @MainActor private var playbackStart: Task<Void, Error>?
         private let recorderLock = NSLock()
         private var audioRecorder: AVAudioRecorder?
         private var audioPlayer: AVAudioPlayer?
@@ -69,6 +72,7 @@
         // Session state management
         private var previousAudioCategory: AVAudioSession.Category?
         private var previousAudioMode: AVAudioSession.Mode?
+        private var previousAudioOptions: AVAudioSession.CategoryOptions = []
         private var isSessionActive = false
 
         // Background handling
@@ -80,15 +84,6 @@
         public let recordingsDirectory: URL
         private let metadataKey = "audioRecordingMetadata"
         private let userDefaults = UserDefaults.standard
-
-        // MARK: - Constants
-
-        private let audioFormat = AVAudioFormat(settings: [
-            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-            AVSampleRateKey: 44100,
-            AVNumberOfChannelsKey: 1,
-            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
-        ])
 
         // MARK: - Initialization
 
@@ -240,210 +235,125 @@
 
         // MARK: - Recording Methods
 
+        /// Reserve the audio session on the main actor before any suspension.
+        /// AVAudioSession activation and the encoder are still prepared off the UI thread.
+        @MainActor
         public func startRecording() async throws {
-            let signpostID = Self.signpostLogger.makeSignpostID()
-            let signpostState = Self.signpostLogger.beginInterval("startRecording", id: signpostID)
-            let overallStart = Date()
-
-            // Check permission on main thread
-            let permissionGranted = await MainActor.run { isPermissionGranted }
-            guard permissionGranted else {
-                Self.signpostLogger.endInterval("startRecording", signpostState)
-                throw AudioRecordingError.permissionDenied
+            guard isPermissionGranted else { throw AudioRecordingError.permissionDenied }
+            if lease.owner == .playback {
+                stopPlayback()
+                await playbackCleanup?.value
             }
-
-            // Prepare file URL and settings in background
-            let fileName = "recording_\(Date().timeIntervalSince1970).m4a"
-            let fileURL = recordingsDirectory.appendingPathComponent(fileName)
-            let settings: [String: Any] = [
-                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-                AVSampleRateKey: 44100,
-                AVNumberOfChannelsKey: 1,
-                AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
-            ]
-
-            // Move audio session configuration to background task
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                Task.detached(priority: .userInitiated) { [weak self] in
-                    guard let self else {
-                        continuation.resume(throwing: AudioRecordingError.recordingFailed)
-                        return
+            guard lease.acquire(.recording) else { throw AudioRecordingError.recordingFailed }
+            let id = Self.signpostLogger.makeSignpostID()
+            let interval = Self.signpostLogger.beginInterval("startRecording", id: id)
+            defer { Self.signpostLogger.endInterval("startRecording", interval) }
+            currentRecording = nil
+            let url = recordingsDirectory.appendingPathComponent("recording_\(UUID().uuidString).m4a")
+            do {
+                try await activateSession(recording: true)
+                let recorder = try await Task.detached(priority: .userInitiated) { [self] in
+                    let settings: [String: Any] = [
+                        AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                        AVSampleRateKey: 44100,
+                        AVNumberOfChannelsKey: 1,
+                        AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
+                    ]
+                    let recorder = try AVAudioRecorder(url: url, settings: settings)
+                    recorder.delegate = self
+                    recorder.isMeteringEnabled = true
+                    guard recorder.prepareToRecord(), recorder.record() else {
+                        throw AudioRecordingError.recordingFailed
                     }
-
-                    do {
-                        // Save current audio session state
-                        previousAudioCategory = recordingSession.category
-                        previousAudioMode = recordingSession.mode
-
-                        // Configure audio session (can be done in background)
-                        let setCategoryStart = Date()
-                        try recordingSession.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
-                        let setCategoryDuration = Date().timeIntervalSince(setCategoryStart) * 1000
-                        Self.performanceLogger.debug("🎤 [PERF] setCategory took \(setCategoryDuration, format: .fixed(precision: 2))ms")
-
-                        // Activate session in background (no longer requires main thread)
-                        let setActiveStart = Date()
-                        try recordingSession.setActive(true)
-                        let setActiveDuration = Date().timeIntervalSince(setActiveStart) * 1000
-                        Self.performanceLogger.debug("🎤 [PERF] setActive(true) took \(setActiveDuration, format: .fixed(precision: 2))ms")
-
-                        // Update state on main thread after activation
-                        await MainActor.run {
-                            self.isSessionActive = true
-                        }
-
-                        // Create recorder in background
-                        let recorderInitStart = Date()
-                        recorderLock.lock()
-                        defer { self.recorderLock.unlock() }
-
-                        let recorder = try AVAudioRecorder(url: fileURL, settings: settings)
-                        recorder.delegate = self
-                        recorder.isMeteringEnabled = true
-                        audioRecorder = recorder
-                        let recorderInitDuration = Date().timeIntervalSince(recorderInitStart) * 1000
-                        Self.performanceLogger.debug("🎤 [PERF] AVAudioRecorder init took \(recorderInitDuration, format: .fixed(precision: 2))ms")
-
-                        // Prepare to record
-                        let prepareStart = Date()
-                        let prepared = recorder.prepareToRecord()
-                        let prepareDuration = Date().timeIntervalSince(prepareStart) * 1000
-                        Self.performanceLogger.debug("🎤 [PERF] prepareToRecord took \(prepareDuration, format: .fixed(precision: 2))ms")
-
-                        // Start recording
-                        let recordStart = Date()
-                        let started = recorder.record()
-                        let recordDuration = Date().timeIntervalSince(recordStart) * 1000
-                        Self.performanceLogger.debug("🎤 [PERF] record() took \(recordDuration, format: .fixed(precision: 2))ms")
-
-                        if !started {
-                            throw AudioRecordingError.recordingFailed
-                        }
-
-                        // Update UI state on main thread
-                        await MainActor.run {
-                            self.currentRecording = nil
-                            self.state = .recording
-                            self.recordingTime = 0
-                            self.recordingStartTime = Date()
-                            self.pausedDuration = 0
-                        }
-
-                        // Start timers on main thread
-                        await MainActor.run {
-                            self.startRecordingTimer()
-                            self.startLevelTimer()
-                        }
-
-                        continuation.resume()
-
-                        // Log total duration
-                        let totalDuration = Date().timeIntervalSince(overallStart) * 1000
-                        Self.performanceLogger.info("🎤 [PERF] ✅ startRecording total: \(totalDuration, format: .fixed(precision: 2))ms")
-                    } catch {
-                        continuation.resume(throwing: error)
-                    }
-                }
+                    return recorder
+                }.value
+                guard recorder.isRecording else { throw AudioRecordingError.recordingFailed }
+                recorderLock.withLock { audioRecorder = recorder }
+                recordingTime = 0
+                recordingStartTime = Date()
+                pausedDuration = 0
+                lastPauseTime = nil
+                wasRecordingBeforeInterruption = false
+                state = .recording
+                startRecordingTimer()
+                startLevelTimer()
+            } catch {
+                try? FileManager.default.removeItem(at: url)
+                await finishCapture()
+                throw error
             }
-
-            Self.signpostLogger.endInterval("startRecording", signpostState)
         }
 
+        @MainActor
         public func stopRecording() async throws {
-            let signpostID = Self.signpostLogger.makeSignpostID()
-            let signpostState = Self.signpostLogger.beginInterval("stopRecording", id: signpostID)
-            let overallStart = Date()
-
-            // Capture recording info before stopping
-            recorderLock.lock()
-            let recordingURL = audioRecorder?.url
-            let recorder = audioRecorder
-            recorderLock.unlock()
-
-            let recordingDuration = await MainActor.run {
-                recordingTime = actualRecordingDuration
-                return recordingTime
+            guard let recorder = recorderLock.withLock({ audioRecorder }),
+                  lease.beginClose(.recording) else { throw AudioRecordingError.recordingFailed }
+            let id = Self.signpostLogger.makeSignpostID()
+            let interval = Self.signpostLogger.beginInterval("stopRecording", id: id)
+            defer { Self.signpostLogger.endInterval("stopRecording", interval) }
+            let url = recorder.url
+            recordingTime = actualRecordingDuration
+            invalidateRecordingTimers()
+            await Task.detached(priority: .userInitiated) { [self] in
+                recorderLock.withLock { recorder.stop() }
+            }.value
+            // A recorder may fail after start (for example when the disk fills up).
+            // A nonempty file with decodable samples is required before reporting success.
+            let duration = await Task.detached(priority: .userInitiated) { () -> TimeInterval? in
+                guard let audio = try? AVAudioFile(forReading: url), audio.length > 0,
+                      audio.processingFormat.sampleRate > 0 else { return nil }
+                return Double(audio.length) / audio.processingFormat.sampleRate
+            }.value
+            if let duration {
+                recordingTime = duration
+                await saveRecordingMetadataAsync(fileURL: url, duration: recordingTime)
             }
+            let saved = currentRecording?.fileName == url.lastPathComponent
+            await finishCapture()
+            guard saved else { throw AudioRecordingError.recordingFailed }
+        }
 
-            // Stop recording and cleanup in background
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                Task.detached(priority: .userInitiated) { [weak self] in
-                    guard let self else {
-                        continuation.resume()
-                        return
-                    }
-
-                    // Stop recording
-                    let stopStart = Date()
-                    recorder?.stop()
-                    let stopDuration = Date().timeIntervalSince(stopStart) * 1000
-                    Self.performanceLogger.debug("🛑 [PERF] audioRecorder.stop() took \(stopDuration, format: .fixed(precision: 2))ms")
-
-                    // Clear recorder
-                    recorderLock.lock()
-                    audioRecorder = nil
-                    recorderLock.unlock()
-
-                    // Stop timers on main thread
-                    await MainActor.run {
-                        self.invalidateRecordingTimers()
-                        self.state = .idle
-                    }
-
-                    // Restore audio session in background
-                    let restoreStart = Date()
-                    await restoreAudioSessionAsync()
-                    let restoreDuration = Date().timeIntervalSince(restoreStart) * 1000
-                    Self.performanceLogger.debug("🛑 [PERF] restoreAudioSession took \(restoreDuration, format: .fixed(precision: 2))ms")
-
-                    // End background task if active
-                    await MainActor.run {
-                        self.endBackgroundTask()
-                    }
-
-                    continuation.resume()
-                }
+        @MainActor
+        private func finishCapture() async {
+            if !lease.closing {
+                guard lease.beginClose(.recording) else { return }
             }
-
-            // Save metadata in background
-            if let fileURL = recordingURL {
-                await saveRecordingMetadataAsync(fileURL: fileURL, duration: recordingDuration)
+            invalidateRecordingTimers()
+            recorderLock.withLock {
+                audioRecorder?.delegate = nil
+                audioRecorder = nil
             }
-
-            // Log total duration
-            let totalDuration = Date().timeIntervalSince(overallStart) * 1000
-            Self.performanceLogger.info("🛑 [PERF] ✅ stopRecording total: \(totalDuration, format: .fixed(precision: 2))ms")
-            Self.signpostLogger.endInterval("stopRecording", signpostState)
+            wasRecordingBeforeInterruption = false
+            lastPauseTime = nil
+            recordingStartTime = nil
+            await restoreAudioSessionAsync()
+            endBackgroundTask()
+            lease.release(.recording)
+            state = .idle
         }
 
         @MainActor
         public func pauseRecording() {
-            guard state == .recording else { return }
-            recorderLock.lock()
-            audioRecorder?.pause()
-            recorderLock.unlock()
-            recordingTimer?.invalidate()
-
-            // Track pause time for accurate duration
+            guard isRecording, state == .recording else { return }
+            recorderLock.withLock { audioRecorder?.pause() }
+            recordingTime = actualRecordingDuration
+            invalidateRecordingTimers()
             lastPauseTime = Date()
-
             state = .paused
         }
 
         @MainActor
         public func resumeRecording() {
-            guard state == .paused else { return }
-            recorderLock.lock()
-            audioRecorder?.record()
-            recorderLock.unlock()
-
-            // Add paused duration
+            guard isRecording, state == .paused else { return }
+            // The system can deny resumption during another interruption. Leave
+            // the take paused and stoppable rather than advancing a false timer.
+            guard recorderLock.withLock({ audioRecorder?.record() == true }) else { return }
             if let pauseTime = lastPauseTime {
                 pausedDuration += Date().timeIntervalSince(pauseTime)
                 lastPauseTime = nil
             }
-
             startRecordingTimer()
+            startLevelTimer()
             state = .recording
         }
 
@@ -512,88 +422,89 @@
 
         // MARK: - Playback Methods
 
-        public func startPlayback(metadata: AudioRecordingMetadata) throws {
+        @MainActor
+        public func startPlayback(metadata: AudioRecordingMetadata) async throws {
             let fileURL = recordingsDirectory.appendingPathComponent(metadata.fileName)
-
             guard FileManager.default.fileExists(atPath: fileURL.path) else {
                 throw AudioRecordingError.invalidURL
             }
-
-            Task {
-                await startPlaybackAsync(fileURL: fileURL, metadata: metadata)
+            if lease.owner == .playback {
+                if !lease.closing, currentRecording?.fileName == metadata.fileName, state == .paused {
+                    resumePlayback()
+                    guard state == .playing else { throw AudioRecordingError.playbackFailed }
+                    return
+                }
+                stopPlayback()
+                await playbackCleanup?.value
             }
-        }
-
-        private func startPlaybackAsync(fileURL: URL, metadata: AudioRecordingMetadata) async {
-            do {
-                // Save current audio session state
-                previousAudioCategory = recordingSession.category
-                previousAudioMode = recordingSession.mode
-
-                // Configure audio session for playback (can be in background)
-                try recordingSession.setCategory(.playback, mode: .default)
-
-                // Activate session in background
-                try recordingSession.setActive(true)
-
-                // Update state on main thread after activation
-                await MainActor.run {
-                    isSessionActive = true
-                }
-
-                // Create player in background
-                let player = try AVAudioPlayer(contentsOf: fileURL)
+            try Task.checkCancellation()
+            guard lease.acquire(.playback) else { throw AudioRecordingError.playbackFailed }
+            currentRecording = metadata
+            let preparation = Task { @MainActor [self] in
+                try await activateSession(recording: false)
+                let player = try await Task.detached(priority: .userInitiated) {
+                    let player = try AVAudioPlayer(contentsOf: fileURL)
+                    guard player.prepareToPlay() else { throw AudioRecordingError.playbackFailed }
+                    return player
+                }.value
+                try Task.checkCancellation()
                 player.delegate = self
-                player.prepareToPlay()
-
-                // Update state and start playback on main thread
-                await MainActor.run {
-                    self.audioPlayer = player
-                    player.play()
-                    self.currentRecording = metadata
-                    self.state = .playing
-                    self.playbackTime = 0
-                    self.startPlaybackTimer()
-                }
+                guard player.play() else { throw AudioRecordingError.playbackFailed }
+                audioPlayer = player
+                playbackTime = 0
+                state = .playing
+                startPlaybackTimer()
+            }
+            playbackStart = preparation
+            do {
+                try await preparation.value
             } catch {
-                Self.performanceLogger.error("Playback error: \(error.localizedDescription)")
+                if !preparation.isCancelled { stopPlayback() }
+                throw error
             }
         }
 
         @MainActor
         public func stopPlayback() {
+            guard lease.beginClose(.playback) else { return }
+            let pending = playbackStart
+            pending?.cancel()
+            playbackStart = nil
+            audioPlayer?.delegate = nil
             audioPlayer?.stop()
             audioPlayer = nil
             playbackTimer?.invalidate()
             playbackTimer = nil
-
-            Task {
-                await restoreAudioSessionAsync()
-            }
-
-            state = .idle
             playbackTime = 0
+            currentRecording = nil
+            state = .idle
+            playbackCleanup = Task { @MainActor [self] in
+                _ = await pending?.result
+                await restoreAudioSessionAsync()
+                lease.release(.playback)
+                playbackCleanup = nil
+            }
         }
 
         @MainActor
         public func pausePlayback() {
-            guard state == .playing else { return }
-            audioPlayer?.pause()
+            guard state == .playing, let audioPlayer else { return }
+            audioPlayer.pause()
             playbackTimer?.invalidate()
             state = .paused
         }
 
         @MainActor
         public func resumePlayback() {
-            guard state == .paused else { return }
-            audioPlayer?.play()
+            guard state == .paused, let audioPlayer, audioPlayer.play() else { return }
             startPlaybackTimer()
             state = .playing
         }
 
         @MainActor
         public func seekPlayback(to time: TimeInterval) {
-            audioPlayer?.currentTime = time
+            guard let audioPlayer else { return }
+            audioPlayer.currentTime = time
             playbackTime = time
         }
 
@@ -605,7 +516,7 @@
             recordingTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    guard state == .recording else { return }
+                    guard isRecording, state == .recording else { return }
                     recordingTime = actualRecordingDuration
                 }
             }
@@ -641,15 +552,13 @@
                 guard let self else { return }
 
                 // Update meters in background
-                recorderLock.lock()
-                let recorder = audioRecorder
-                recorderLock.unlock()
+                let level = recorderLock.withLock {
+                    self.audioRecorder?.updateMeters()
+                    return self.audioRecorder?.averagePower(forChannel: 0) ?? -160
+                }
 
-                recorder?.updateMeters()
-                let level = recorder?.averagePower(forChannel: 0) ?? -160
-
-                // Only update the published property on main thread
                 Task { @MainActor in
+                    guard self.isRecording, self.state == .recording else { return }
                     self.audioLevel = level
                 }
             }
@@ -666,18 +575,7 @@
             // Cancel dispatch source timer
             levelTimer?.cancel()
             levelTimer = nil
-        }
-
-        @MainActor
-        private func invalidateAllTimers() {
-            recordingTimer?.invalidate()
-            playbackTimer?.invalidate()
-            recordingTimer = nil
-            playbackTimer = nil
-
-            // Cancel dispatch source timer
-            levelTimer?.cancel()
-            levelTimer = nil
+            audioLevel = 0
         }
 
         // MARK: - Metadata Management
@@ -820,42 +718,29 @@
 
         // MARK: - Audio Session Management
 
-        // Async version for background execution
-        private func restoreAudioSessionAsync() async {
-            do {
-                let isActive = await MainActor.run { isSessionActive }
-                if isActive {
-                    let setInactiveStart = Date()
-                    // Deactivate session in background
-                    try recordingSession.setActive(false)
-                    let setInactiveDuration = Date().timeIntervalSince(setInactiveStart) * 1000
-                    Self.performanceLogger.debug("🔇 [PERF] setActive(false) took \(setInactiveDuration, format: .fixed(precision: 2))ms")
-
-                    // Update state on main thread after deactivation
-                    await MainActor.run {
-                        isSessionActive = false
-                    }
-                }
-
-                // Restore previous category if available (can be done in background)
-                if let category = previousAudioCategory,
-                   let mode = previousAudioMode
-                {
-                    let restoreCategoryStart = Date()
-                    try recordingSession.setCategory(category, mode: mode)
-                    let restoreCategoryDuration = Date().timeIntervalSince(restoreCategoryStart) * 1000
-                    Self.performanceLogger.debug("🔇 [PERF] restore category took \(restoreCategoryDuration, format: .fixed(precision: 2))ms")
-                }
-            } catch {
-                Self.performanceLogger.error("🔇 [PERF] restoreAudioSession error: \(error.localizedDescription)")
-            }
+        // AVAudioSession activation and deactivation can block. The main-actor
+        // lease ensures a new user waits for the preceding restoration.
+        private func activateSession(recording: Bool) async throws {
+            previousAudioCategory = recordingSession.category
+            previousAudioMode = recordingSession.mode
+            previousAudioOptions = recordingSession.categoryOptions
+            try recordingSession.setCategory(recording ? .playAndRecord : .playback, mode: .default,
+                                             options: recording ? [.defaultToSpeaker, .allowBluetooth] : [])
+            try recordingSession.setActive(true)
+            isSessionActive = true
         }
 
-        // Synchronous version for compatibility
-        private func restoreAudioSession() {
-            Task {
-                await restoreAudioSessionAsync()
+        private func restoreAudioSessionAsync() async {
+            if isSessionActive {
+                try? recordingSession.setActive(false, options: .notifyOthersOnDeactivation)
+                isSessionActive = false
             }
+            if let category = previousAudioCategory, let mode = previousAudioMode {
+                try? recordingSession.setCategory(category, mode: mode, options: previousAudioOptions)
+            }
+            previousAudioCategory = nil
+            previousAudioMode = nil
+            previousAudioOptions = []
         }
 
         // MARK: - Background Task Management
@@ -907,7 +792,7 @@
 
             case .ended:
                 // Interruption ended
-                guard let optionsValue = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt else { return }
+                let optionsValue = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
                 let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
 
                 Task { @MainActor in
@@ -953,8 +838,13 @@
         }
 
         @objc private func handleAppDidBecomeActive(_: Notification) {
-            // Check audio session state and update UI
-            Task {
+            Task { @MainActor in
+                endBackgroundTask()
+                // A route change or interruption can leave the encoder stopped
+                // while the app was suspended. Freeze the timer and keep Stop available.
+                if isRecording, state == .recording, recorderLock.withLock({ audioRecorder?.isRecording != true }) {
+                    pauseRecording()
+                }
                 await checkPermissionAsync()
             }
         }
@@ -963,17 +853,21 @@
     // MARK: - AVAudioRecorderDelegate
 
     extension AudioRecordingService: AVAudioRecorderDelegate {
-        public nonisolated func audioRecorderDidFinishRecording(_: AVAudioRecorder, successfully flag: Bool) {
-            if !flag {
-                Task { @MainActor in
-                    state = .idle
-                }
-            }
+        public nonisolated func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
+            if !flag { abortCapture(recorder) }
         }
 
-        public nonisolated func audioRecorderEncodeErrorDidOccur(_: AVAudioRecorder, error _: Error?) {
-            Task { @MainActor in
-                state = .idle
+        public nonisolated func audioRecorderEncodeErrorDidOccur(_ recorder: AVAudioRecorder, error _: Error?) {
+            abortCapture(recorder)
+        }
+
+        private func abortCapture(_ recorder: AVAudioRecorder) {
+            Task { @MainActor [self] in
+                // Ignore callbacks belonging to a prior take, or to a stop
+                // already validating the file and completing its normal save.
+                guard !lease.closing, recorderLock.withLock({ audioRecorder === recorder }) else { return }
+                recorder.stop()
+                await finishCapture()
             }
         }
     }
@@ -981,15 +875,15 @@
     // MARK: - AVAudioPlayerDelegate
 
     extension AudioRecordingService: AVAudioPlayerDelegate {
-        public nonisolated func audioPlayerDidFinishPlaying(_: AVAudioPlayer, successfully _: Bool) {
+        public nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully _: Bool) {
             Task { @MainActor in
-                stopPlayback()
+                if audioPlayer === player { stopPlayback() }
             }
         }
 
-        public nonisolated func audioPlayerDecodeErrorDidOccur(_: AVAudioPlayer, error _: Error?) {
+        public nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error _: Error?) {
             Task { @MainActor in
-                stopPlayback()
+                if audioPlayer === player { stopPlayback() }
             }
         }
     }

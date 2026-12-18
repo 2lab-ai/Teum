@@ -6,7 +6,7 @@
 
 ## 앱 실행 영상
 
-모바일에서는 메모를 쓰고 달력과 연간 기록을 확인합니다. 데스크톱에서는 상단 패널을 펼쳐 메모를 검색하고 D-Day를 추가합니다. 미리보기를 누르면 MP4 원본이 열립니다.
+아래 미리보기를 누르면 각 앱을 실제로 실행해 녹화한 MP4가 열립니다. 원하는 장면만 보려면 표에서 기능을 선택하세요.
 
 <table>
   <tr><th width="50%">iOS · iPhone 시뮬레이터</th><th width="50%">Android · 에뮬레이터</th></tr>
@@ -21,9 +21,26 @@
   </tr>
 </table>
 
-각 영상은 테스트 데이터로 앱을 실행해 자동으로 촬영했습니다. 메모가 저장됐는지 확인한 후 게시합니다.
+| 기능별 짧은 영상 | iOS | Android | macOS | Linux |
+| --- | --- | --- | --- | --- |
+| 메모 작성·저장 | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/ios-notes.mp4) | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/android-notes.mp4) | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/macos-notes.mp4) | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/linux-notes.mp4) |
+| 이미지 붙여넣기·저장 | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/ios-photo.mp4) | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/android-photo.mp4) | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/macos-photo.mp4) | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/linux-photo.mp4) |
+| 달력·연간 기록 또는 D-Day | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/ios-days.mp4) | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/android-days.mp4) | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/macos-days.mp4) | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/linux-days.mp4) |
+| GitHub 연결 화면 | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/ios-github.mp4) | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/android-github.mp4) | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/macos-github.mp4) | [재생](https://raw.githubusercontent.com/2lab-ai/Teum/demo-media/linux-github.mp4) |
+
+녹화에는 임시 데이터만 사용합니다. 모바일에서는 본문 없이 사진만 저장하는 경우까지, 데스크톱에서는 붙여넣은 이미지를 다시 여는 과정까지 확인합니다. GitHub 장면은 연결 화면까지만 보여줍니다. 실제 토큰이나 복구 문구는 입력하지 않습니다. 기기 녹음과 음성 인식은 아래 실기기 절차로 확인하세요.
 
 [녹화 실행 기록](https://github.com/2lab-ai/Teum/actions/workflows/demos.yml) · [플랫폼별 원본과 소스 커밋](https://github.com/2lab-ai/Teum/tree/demo-media) · [실기기에서 녹음·전사·동기화 확인하기](.prd/04-verification.md#실제-기기에서-확인할-시나리오)
+
+## 사진을 붙여 넣거나 메모를 이미지로 복사하기
+
+사진을 복사한 뒤 빠른 메모 또는 편집기에서 **붙여넣기**를 선택합니다. iPhone의 외장 키보드에서는 ⌘V도 쓸 수 있습니다. 미리보기에서 사진을 확인하고 본문 없이도 저장할 수 있습니다. 반대로 글을 공유하려면 메모의 **이미지 복사**를 선택한 뒤 Threads나 X의 글쓰기 화면에 붙여 넣습니다.
+
+## 예전 iPhone 백업 열기
+
+**설정 → GitHub → 내 백업 찾기**에서 기존 비공개 저장소에 접근할 수 있는 토큰을 입력합니다. 목록에서 본인 계정의 `mono-backup-*` 저장소를 고르고 원래 복구 문구 20단어를 입력한 뒤 **문구 확인 후 메모 합치기**를 누릅니다. 예전 기기가 연결돼 있다면 기기 연결 파일과 별도 코드를 이용할 수도 있습니다.
+
+목록이 비어 있으면 토큰에 해당 저장소의 Contents 읽기·쓰기 권한이 있는지 확인하세요. 토큰을 교체할 때는 기존 계정과 저장소를 다시 검증합니다. 새 백업을 만들면 다른 저장소가 생성됩니다. 앱 소스 저장소에는 개인 메모를 올리지 마세요.
 
 ## 한 번 눌러 녹음하기
 
@@ -43,7 +60,7 @@
 
 ## 다른 기기에서 이어 쓰기
 
-1. iOS나 Android에서 설정의 GitHub 백업을 연다. 첫 기기에서 GitHub 토큰으로 내 비공개 백업을 선택하거나 만든다. 기존 백업을 열 때는 20단어 복구 문구가 필요하다. iOS의 Plus 이용 조건은 유지된다.
+1. iOS나 Android에서 설정의 GitHub 백업을 연다. 첫 기기에서 GitHub 토큰으로 내 비공개 백업을 선택하거나 만든다. 기존 백업을 열 때는 20단어 복구 문구가 필요하다. GitHub에서 배포하는 공개 빌드는 구독 없이 연결한다. 별도의 App Store용 iOS 구성에서는 최초 연결에 Plus 권한이 필요하다.
 2. 연결된 모바일에서 다른 기기 연결을 선택하고 `.teum-link` 파일을 만든다. 새 기기의 Teum에서 이 파일을 열고 별도로 표시한 코드를 10분 안에 입력한다. 기기당 한 번만 승인한다.
 3. 각 기기의 메모를 합친 뒤 변경을 자동 전송한다. 동시 수정은 별도 사본을 남긴다. 전송을 바로 확인하려면 지금 동기화를 사용한다. 전체 교체는 기기 데이터를 바꾸므로 새 기기를 연결할 때 사용할 필요가 없다.
 

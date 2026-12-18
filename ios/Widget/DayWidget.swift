@@ -151,17 +151,19 @@ struct DayDotView: View {
                 .frame(width: dotSize, height: dotSize)
                 .foregroundColor(index < filledCount ? .primary : disabledColor)
 
-            // Green ring for notes
+            // Distinguish notes from elapsed slots with a high-contrast ring.
             if noteCount > 0 {
                 Circle()
-                    .stroke(Color.green, lineWidth: max(1.5, dotSize * 0.15))
+                    .fill(Color.primary)
+                    .overlay(Circle().strokeBorder(Color(UIColor.systemBackground), lineWidth: max(0.75, dotSize * 0.08)))
+                    .overlay(Circle().stroke(Color.primary, lineWidth: max(1, dotSize * 0.1)))
                     .frame(width: dotSize, height: dotSize)
 
                 // Note count inside dot
                 if noteCount > 1 {
                     Text("\(noteCount)")
                         .font(.system(size: dotSize * 0.4, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(Color(UIColor.systemBackground))
                 }
             }
         }
@@ -216,11 +218,11 @@ struct DayWidgetContentView: View {
                                     .font(.system(size: fontSize() * 0.8))
                                 Text("\(entry.currentStreak)")
                                     .font(.system(size: fontSize() * 0.8, weight: .bold, design: .rounded))
-                                    .foregroundColor(.orange)
+                                    .foregroundColor(.primary)
                             }
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color.orange.opacity(0.1))
+                            .background(Color.primary.opacity(0.1))
                             .cornerRadius(6)
                         }
                     }
@@ -284,10 +286,10 @@ struct DayWidgetContentView: View {
                                                     HStack(spacing: 4) {
                                                         Image(systemName: "mic.fill")
                                                             .font(.system(size: 8))
-                                                            .foregroundColor(.blue)
+                                                            .foregroundColor(.primary)
                                                         Text(WidgetStrings.localized("widget.day.audio", comment: "Audio indicator"))
                                                             .font(.system(size: 9))
-                                                            .foregroundColor(.blue)
+                                                            .foregroundColor(.primary)
                                                     }
                                                 }
                                             }
@@ -344,7 +346,7 @@ struct DayWidgetContentView: View {
                             .font(.caption2)
                         Text("\(entry.audioNoteCount)")
                             .font(.caption2)
-                            .foregroundColor(entry.audioNoteCount > 0 ? .blue : .secondary)
+                            .foregroundColor(entry.audioNoteCount > 0 ? .primary : .secondary)
                     }
                 }
             }

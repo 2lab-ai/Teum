@@ -17,6 +17,7 @@ import SwiftUI
         @Published var isRecording: Bool = false
         @Published var recordingPhase: RecordingPhase = .idle
         @Published var showingPermissionDenied: Bool = false
+        @Published var showingRecordingError = false
         @Published var audioRecordingId: UUID?
         @Published var recordingDuration: TimeInterval = 0
         @Published var isAnimating: Bool = false
@@ -27,7 +28,8 @@ import SwiftUI
         @Published var selectedMedia: [MediaAttachment] = []
         @Published var selectedPhotos: [PhotosPickerItem] = []
         @Published var isProcessingMedia: Bool = false
-        @Published var lastPasteboardChangeCount: Int = 0
+        @Published var isSaving = false
+        @Published var mediaError: String?
 
         // MARK: - Discard Toast / Pending Recording (short + no-speech)
 
@@ -61,6 +63,7 @@ import SwiftUI
             selectedMedia = []
             selectedPhotos = []
             isProcessingMedia = false
+            mediaError = nil
             audioRecordingId = nil
             transcriptionTask?.cancel()
             transcriptionTask = nil

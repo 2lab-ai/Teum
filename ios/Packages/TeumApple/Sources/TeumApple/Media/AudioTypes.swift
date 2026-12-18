@@ -41,3 +41,30 @@ public enum AudioRecordingState {
 
 // AudioRecordingMetadata is now defined in Domain/Protocols/AudioProtocols.swift
 // to maintain Clean Architecture principles
+
+/// An AVAudioSession may be starting or flushing a file while the published
+/// transport still looks idle. Both playback and capture reserve it before
+/// their first await, and only the current owner may close it.
+struct AudioSessionLease {
+    enum Use { case recording, playback }
+    private(set) var owner: Use?
+    private(set) var closing = false
+
+    mutating func acquire(_ use: Use) -> Bool {
+        guard owner == nil else { return false }
+        owner = use
+        return true
+    }
+
+    mutating func beginClose(_ use: Use) -> Bool {
+        guard owner == use, !closing else { return false }
+        closing = true
+        return true
+    }
+
+    mutating func release(_ use: Use) {
+        guard owner == use, closing else { return }
+        owner = nil
+        closing = false
+    }
+}

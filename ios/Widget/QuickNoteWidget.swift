@@ -36,16 +36,7 @@ struct QuickNoteProvider: TimelineProvider {
     }
 
     private func getConfiguration() -> QuickNoteWidgetConfig {
-        guard let sharedDefaults = UserDefaults.appGroup else {
-            return QuickNoteWidgetConfig()
-        }
-
-        return QuickNoteWidgetConfig(
-            // The app has no settings for these: the widget's fixed defaults.
-            showTemplates: false,
-            defaultTemplate: nil,
-            accentColor: "blue"
-        )
+        QuickNoteWidgetConfig(showTemplates: false, defaultTemplate: nil, accentColor: "mono")
     }
 }
 
@@ -218,7 +209,7 @@ struct MediumQuickNoteView: View {
     }
 
     var accentColor: Color {
-        Color(entry.configuration.accentColor)
+        Color.primary
     }
 
     /// Time only for a note from today; date and time for an older one.
@@ -338,7 +329,7 @@ struct LargeQuickNoteView: View {
                         .fontWeight(.medium)
                     Image(systemName: "arrow.right.circle.fill")
                 }
-                .foregroundColor(.white)
+                .foregroundColor(Color(UIColor.systemBackground))
                 .padding()
                 .frame(maxWidth: .infinity)
                 .background(accentColor)
@@ -350,7 +341,7 @@ struct LargeQuickNoteView: View {
     }
 
     var accentColor: Color {
-        Color(entry.configuration.accentColor)
+        Color.primary
     }
 
     func formatDate(_ date: Date) -> String {

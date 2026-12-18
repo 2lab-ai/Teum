@@ -14,7 +14,10 @@ internal fun MainActivity.settingsPage() {
         item(body, title, values[current]) {
             choose(title, values, current) {
                 prefs.edit().putString(key, keys[it]).apply()
-                refresh()
+                if (key == "dark") {
+                    Widgets.refresh(this)
+                    recreate()
+                } else refresh()
             }
         }
     }
@@ -43,6 +46,25 @@ internal fun MainActivity.settingsPage() {
             }
         }
     }
+    val sync = getSharedPreferences("teum-sync", android.content.Context.MODE_PRIVATE)
+    val title = t("GitHub 백업", "GitHub backup")
+    val status = when {
+        !sync.contains("repo") -> t("기존 백업을 찾거나 새로 연결하세요.", "Find a backup or connect a new one.")
+        sync.getBoolean("error", false) -> t("동기화 실패 · 다시 시도", "Sync failed · Retry")
+        !sync.getBoolean("auto", true) -> t("자동 동기화 꺼짐", "Automatic sync is off")
+        sync.contains("pending") -> t("동기화 대기 중", "Sync pending")
+        else -> t("자동 동기화 켜짐", "Automatic sync is on")
+    }
+    val backup = body.add(row().apply {
+        background = shape(panel, 18)
+        contentDescription = title
+    }.pad(16, 18).tap { transfer.github() })
+    backup.add(icon("sync", ink), 24, 24)
+    val detail = col()
+    detail.add(label(title, 17, ink, true))
+    detail.add(label(status, 13, muted), top = 6)
+    backup.fill(detail, 14)
+    backup.add(icon("next", muted), 20, 20, left = 8)
     section(body, t("일반", "General"))
     option("language", t("언어", "Language"), listOf("ko", "en"), listOf("한국어", "English"), "ko")
     option("dark", t("화면 테마", "Appearance"), listOf("system", "light", "dark"),
@@ -66,7 +88,6 @@ internal fun MainActivity.settingsPage() {
         range("gap", t("기록 간격", "Time between notes"), 30, 5..120 step 5, t("분", " min"))
     }
     section(body, t("데이터 관리", "Data"))
-    item(body, t("GitHub 백업", "GitHub backup")) { transfer.github() }
     item(body, t("파일로 내보내기", "Export notes")) { transfer.export() }
     item(body, t("파일에서 가져오기", "Import notes")) { transfer.importFile() }
     item(body, t("휴지통", "Trash"), store.notes().count { it.deletedAt != null }.toString()) {

@@ -33,6 +33,7 @@ import SwiftUI
                         .background(Circle().fill(Color.black.opacity(0.6)))
                         .font(.system(size: 16))
                 }
+                .accessibilityLabel(Text("note.removePhoto"))
                 .offset(x: 4, y: -4)
             }
             .onAppear {
@@ -46,9 +47,7 @@ import SwiftUI
                 if let cachedImage {
                     thumbnail = cachedImage
                 } else {
-                    // For now, just show a placeholder
-                    // In a real implementation, we'd load from the media storage
-                    thumbnail = nil
+                    thumbnail = NoteImageSource.draftFile(mediaAttachment).flatMap { UIImage(contentsOfFile: $0.path) }
                 }
             }
         }

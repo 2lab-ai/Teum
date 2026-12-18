@@ -188,6 +188,11 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
             guard let bytes = try? JSONSerialization.data(withJSONObject: value) else { return }
             self?.reply(id, json: String(decoding: bytes, as: UTF8.self))
         }
+        #if TEUM_DEMO
+        let clipboard = NSPasteboard(name: .init("ai.twolab.teum.demo.\(ProcessInfo.processInfo.processIdentifier)"))
+        #else
+        let clipboard = NSPasteboard.general
+        #endif
         switch op {
         case "window":
             switch action {
@@ -203,13 +208,21 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
             default: return send(["ok": false, "error": "창 요청을 처리할 수 없어요."])
             }
             send(["ok": true])
+        case "pasteImage":
+            guard let image = NSImage(pasteboard: clipboard),
+                  let tiff = image.tiffRepresentation,
+                  let bitmap = NSBitmapImageRep(data: tiff),
+                  let png = bitmap.representation(using: .png, properties: [:]),
+                  png.count <= 32_000_000 else {
+                return send(["error": "클립보드에 붙여넣을 수 있는 이미지가 없어요."])
+            }
+            send(["image": "data:image/png;base64," + png.base64EncodedString()])
         case "copyImage":
             guard let encoded = request["png"] as? String, encoded.utf8.count <= 16_000_000,
                   let png = Data(base64Encoded: encoded), let image = NSImage(data: png),
                   image.size.width > 0, image.size.height > 0 else {
                 return send(["error": "이미지를 만들 수 없어요."])
             }
-            let clipboard = NSPasteboard.general
             let item = NSPasteboardItem()
             item.setData(png, forType: .png)
             if let tiff = image.tiffRepresentation { item.setData(tiff, forType: .tiff) }

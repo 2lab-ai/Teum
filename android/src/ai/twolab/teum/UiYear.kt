@@ -1,13 +1,104 @@
 package ai.twolab.teum
 
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.widget.LinearLayout
 import java.time.LocalDate
 
-/** The same 21-column day layout as the year widget, with a native date picker alternative. */
+internal fun MainActivity.showDay(date: LocalDate, annual: Boolean = false) {
+    selected = date
+    calendar = true
+    yearly = annual
+    open(2)
+}
+
+/** Identical geometry on Home and Notes. Keyboard navigation opens the native picker. */
+internal fun MainActivity.yearMap(parent: LinearLayout, first: LocalDate, written: Set<LocalDate>,
+    events: Set<LocalDate>, selectedDay: LocalDate? = null, jump: (LocalDate) -> Unit) {
+    val today = LocalDate.now()
+    val dates = List(first.lengthOfYear()) { first.plusDays(it.toLong()) }
+    val cols = if (resources.configuration.screenWidthDp < 360) 23 else 25
+    val rows = (dates.size + cols - 1) / cols
+    val heightDp = (resources.configuration.screenWidthDp - sideInset * 2) * rows / cols
+    val recordedInk = ink
+    val past = elapsed
+    val empty = rule
+    val subtle = muted
+    val stroke = resources.displayMetrics.density
+    val slop = ViewConfiguration.get(this).scaledTouchSlop
+    parent.add(object : View(this) {
+        private val brush = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var touched = -1
+        private var startX = 0f
+        private var startY = 0f
+        init {
+            isFocusable = true
+            isClickable = true
+            contentDescription = t("연간 기록, 날짜 선택", "Year in review, pick a date")
+        }
+        override fun onDraw(canvas: Canvas) {
+            val dx = width.toFloat() / cols
+            val dy = height.toFloat() / rows
+            val size = minOf(dx, dy)
+            dates.forEachIndexed { i, date ->
+                val x = (i % cols + .5f) * dx
+                val y = (i / cols + .5f) * dy
+                val marked = date in written
+                brush.style = Paint.Style.FILL
+                brush.color = if (marked) recordedInk else if (date < today) past else empty
+                canvas.drawCircle(x, y, size * if (marked) .26f else .205f, brush)
+                brush.style = Paint.Style.STROKE
+                brush.strokeWidth = stroke
+                brush.color = recordedInk
+                if (date in events) {
+                    val half = size * .425f
+                    canvas.drawRoundRect(x-half, y-half, x+half, y+half, stroke, stroke, brush)
+                }
+                if (date == today || date == selectedDay) {
+                    brush.strokeWidth = stroke * if (date == selectedDay) 1.55f else 1.2f
+                    if (date == today && selectedDay != null && date != selectedDay) brush.color = subtle
+                    val radius = size * if (date in events) .30f else .395f
+                    canvas.drawCircle(x, y, radius, brush)
+                }
+            }
+        }
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = event.x
+                    startY = event.y
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (event.x >= 0 && event.x < width && event.y >= 0 && event.y < height &&
+                        kotlin.math.abs(event.x - startX) <= slop && kotlin.math.abs(event.y - startY) <= slop) {
+                        touched = (event.y * rows / height).toInt() * cols + (event.x * cols / width).toInt()
+                        if (touched in dates.indices) performClick()
+                        touched = -1
+                    }
+                }
+            }
+            return true
+        }
+        override fun performClick(): Boolean {
+            super.performClick()
+            if (touched in dates.indices) jump(dates[touched])
+            else pickDate(selectedDay ?: today, jump)
+            return true
+        }
+    }, h = heightDp.coerceIn(159, 290))
+    val legend = parent.add(row(), top = 8)
+    fun key(text: String, fill: Int, border: Int?, radius: Int, start: Int) {
+        legend.add(View(this).apply { background = shape(fill, radius, border) }, 9, 9, left = start)
+        legend.add(label(text, 12, muted), WRAP, left = 5)
+    }
+    key(t("기록", "Logged"), recordedInk, null, 5, 2)
+    key(t("오늘", "Today"), paper, recordedInk, 5, 18)
+    key("D-Day", paper, recordedInk, 1, 18)
+}
+
 internal fun MainActivity.yearGrid(all: List<Note>) {
     fun jump(date: LocalDate) {
         selected = date
@@ -33,64 +124,7 @@ internal fun MainActivity.yearGrid(all: List<Note>) {
     }
     body.add(label(t("남은 날 ${remaining}일   ·   기록한 날 ${daysWritten}일",
         "$remaining days left   ·   $daysWritten days with notes"), 14, ink, true), top = 6)
-    val regular = ink
-    val upcoming = rule
-    val chosen = selected.dayOfYear - 1
-    val stroke = dp(1).toFloat()
-    val days = List(first.lengthOfYear()) { first.plusDays(it.toLong()) }
-    val fills = days.map { if (it < today) regular else upcoming }
-    val rings = days.map { date ->
-        val day = events[date]?.firstOrNull()
-        when {
-            day != null -> day.color?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: danger
-            date in notes -> 0xff27aa77.toInt()
-            else -> null
-        }
-    }
-    body.add(object : View(this) {
-        val brush = Paint(Paint.ANTI_ALIAS_FLAG)
-        var touched = -1
-        init {
-            isFocusable = true
-            isClickable = true
-            contentDescription = t("연간 기록, 날짜 선택", "Year in review, pick a date")
-        }
-        override fun onDraw(canvas: Canvas) {
-            val dx = width / 21f
-            val dy = height / 18f
-            val radius = minOf(dx, dy) * .26f
-            for (i in days.indices) {
-                val x = (i % 21 + .5f) * dx
-                val y = (i / 21 + .5f) * dy
-                brush.style = Paint.Style.FILL
-                brush.color = fills[i]
-                canvas.drawCircle(x, y, radius, brush)
-                val ring = rings[i]
-                if (ring != null || i == chosen) {
-                    brush.style = Paint.Style.STROKE
-                    brush.strokeWidth = stroke * if (i == chosen) 2 else 1
-                    brush.color = if (i == chosen) regular else ring!!
-                    canvas.drawCircle(x, y, radius * 1.45f, brush)
-                }
-            }
-        }
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.action == MotionEvent.ACTION_UP && event.x >= 0 && event.x < width &&
-                event.y >= 0 && event.y < height) {
-                touched = (event.y * 18 / height).toInt() * 21 + (event.x * 21 / width).toInt()
-                performClick()
-            }
-            return true
-        }
-        override fun performClick(): Boolean {
-            super.performClick()
-            if (touched in days.indices) jump(days[touched])
-            else pickDate(selected, ::jump)
-            return true
-        }
-    }, h = minOf(((resources.configuration.screenWidthDp - 40) * 18 / 21).coerceIn(190, 420),
-        (resources.configuration.screenHeightDp - 390).coerceAtLeast(190)))
-    body.add(label(t("한 점은 하루  ·  초록색은 기록한 날", "One dot per day  ·  Green rings mark notes"), 13, muted), top = 8)
+    yearMap(body, first, notes.keys, events.keys, selected, ::jump)
     val next = events.keys.filter { it >= today && it.year == selected.year }.minOrNull()
     if (next != null && next != selected) {
         val day = events.getValue(next).first()

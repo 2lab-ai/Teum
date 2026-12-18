@@ -66,11 +66,11 @@ struct TranscriptionStatusComponent: View {
     private var statusColor: Color {
         switch status {
         case .pending, .processing:
-            .orange
+            .secondary
         case .completed:
-            .green
+            .primary
         case .failed:
-            .red
+            .primary
         }
     }
 }

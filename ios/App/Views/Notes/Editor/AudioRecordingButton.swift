@@ -1,19 +1,15 @@
 #if !EXTENSION
-    import AVFoundation
     import TeumApple
     import SwiftUI
     #if canImport(UIKit)
         import UIKit
-    #endif
-    #if canImport(AVFAudio)
-        import AVFAudio
     #endif
 
     struct AudioRecordingButton: View {
         @StateObject private var audioService = AudioRecordingService.shared
         @State private var showingPermissionDenied = false
         @State private var isAnimating = false
-        @State private var recordingStartTime: Date?
+        @State private var isBusy = false
         @State private var showingRecordingError = false
         @State private var recordingErrorMessage = ""
 
@@ -23,12 +19,12 @@
             Button(action: handleRecordingToggle) {
                 ZStack {
                     Circle()
-                        .fill(audioService.state == .recording ? Color.red : Color.accentColor)
+                        .fill(Color.primary)
                         .frame(width: 44, height: 44)
 
                     if audioService.state == .recording {
                         Circle()
-                            .stroke(Color.red.opacity(0.3), lineWidth: 3)
+                            .stroke(Color.primary.opacity(0.3), lineWidth: 3)
                             .frame(width: 52, height: 52)
                             .scaleEffect(isAnimating ? 1.2 : 1.0)
                             .opacity(isAnimating ? 0 : 1)
@@ -39,11 +35,13 @@
                             )
                     }
 
-                    Image(systemName: audioService.state == .recording ? "stop.fill" : "mic.fill")
-                        .foregroundColor(.white)
+                    Image(systemName: audioService.isRecording ? "stop.fill" : "mic.fill")
+                        .foregroundColor(Color("backgroundPrimary"))
                         .font(.system(size: 20))
                 }
             }
+            .disabled(isBusy)
+            .accessibilityLabel(audioService.isRecording ? Text("Stop recording") : Text("Start recording"))
             .alert("Microphone Access Required", isPresented: $showingPermissionDenied) {
                 Button("OK", role: .cancel) {}
                 Button("Open Settings") {
@@ -61,77 +59,50 @@
                 // Reads the permission; the first tap asks for it.
                 audioService.checkPermission()
             }
-            .onChange(of: audioService.state) { oldState, newState in
-                handleStateChange(oldState: oldState, newState: newState)
+            .onChange(of: audioService.state, initial: true) { _, newState in
+                isAnimating = newState == .recording
             }
         }
 
         private func handleRecordingToggle() {
+            guard !isBusy else { return }
+            isBusy = true
             Task {
-                if audioService.isPermissionGranted {
-                    if audioService.state == .recording || audioService.state == .paused {
-                        await RecordingIsland.shared.stopCurrent()
-                    } else {
-                        do {
-                            try await startRecording()
-                        } catch {
-                            recordingErrorMessage = error.localizedDescription
-                            showingRecordingError = true
-                            if (error as? AudioRecordingError) == .permissionDenied {
-                                showingPermissionDenied = true
-                            }
-                        }
+                defer { isBusy = false }
+                if audioService.isRecording {
+                    await RecordingIsland.shared.stopCurrent()
+                    return
+                }
+                if !audioService.isPermissionGranted {
+                    guard await audioService.requestPermission() else {
+                        showingPermissionDenied = true
+                        return
                     }
-                } else {
-                    // Check permission using modern API
-                    #if !EXTENSION
-                        let permission = AVAudioApplication.shared.recordPermission
-                        switch permission {
-                        case .denied:
-                            showingPermissionDenied = true
-                        case .undetermined, .granted:
-                            // Asks the first time; picks up a permission granted in iOS Settings.
-                            if await audioService.requestPermission() {
-                                do {
-                                    try await startRecording()
-                                } catch {
-                                    recordingErrorMessage = error.localizedDescription
-                                    showingRecordingError = true
-                                }
-                            }
-                        default:
-                            break
-                        }
-                    #else
-                        await audioService.requestPermission()
-                    #endif
+                }
+                do {
+                    try await startRecording()
+                } catch AudioRecordingError.permissionDenied {
+                    showingPermissionDenied = true
+                } catch {
+                    showError(error)
                 }
             }
+        }
+
+        private func showError(_ error: Error) {
+            recordingErrorMessage = error.localizedDescription
+            showingRecordingError = true
         }
 
         private func openSettings() {
-            #if !EXTENSION
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(url)
-                }
-            #endif
-        }
-
-        private func handleStateChange(oldState: AudioRecordingState, newState: AudioRecordingState) {
-            // Update animation state
-            if newState == .recording {
-                isAnimating = true
-                recordingStartTime = Date()
-            } else {
-                isAnimating = false
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
             }
-
         }
 
         private func startRecording() async throws {
-            guard audioService.state == .idle else { return }
             try await RecordingIsland.shared.start()
-            RecordingIsland.shared.begin {
+            RecordingIsland.shared.begin(aborted: { showError(AudioRecordingError.recordingFailed) }) {
                 do {
                     try await audioService.stopRecording()
                     guard let metadata = audioService.currentRecording else {
@@ -141,10 +112,12 @@
                     guard FileManager.default.fileExists(atPath: file.path) else {
                         throw AudioRecordingError.invalidURL
                     }
-                    return await onRecordingComplete(file, metadata.duration) ? .saved : .failed
+                    guard await onRecordingComplete(file, metadata.duration) else {
+                        throw AudioRecordingError.recordingFailed
+                    }
+                    return .saved
                 } catch {
-                    recordingErrorMessage = error.localizedDescription
-                    showingRecordingError = true
+                    showError(error)
                     return .failed
                 }
             }

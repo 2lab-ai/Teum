@@ -70,8 +70,7 @@ import SwiftUI
                     }
                 }
                 .sheet(item: $openedNote) { note in
-                    DayNoteEditorView(note: note, date: note.date) { updated in
-                        dayNoteManager.saveNote(updated)
+                    DayNoteEditorView(note: note, date: note.date) { _ in
                         // Re-run the search: the list shows `searchResults`, not the reloaded notes.
                         searchManager?.refreshNotes()
                         searchManager?.performSearch()
@@ -164,7 +163,7 @@ import SwiftUI
                         searchManager?.clearSearch()
                     }
                     .font(.caption)
-                    .foregroundColor(.red)
+                    .foregroundColor(.primary)
                 }
             }
         }
@@ -275,7 +274,7 @@ import SwiftUI
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Color.accentColor.opacity(0.2))
+            .background(Color.primary.opacity(0.12))
             .cornerRadius(15)
         }
     }

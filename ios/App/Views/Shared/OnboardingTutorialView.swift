@@ -13,9 +13,7 @@ struct TutorialPage {
     let id = UUID()
     let title: String
     let description: String
-    let imageName: String?
-    let systemImageName: String?
-    let imageColor: Color
+    let systemImageName: String
     let action: TutorialAction?
 
     enum TutorialAction {
@@ -30,7 +28,6 @@ struct OnboardingTutorialView: View {
     @AppStorage("hasCompletedTutorial") private var hasCompletedTutorial = false
     @State private var currentPage = 0
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
 
     let isReviewing: Bool
 
@@ -42,71 +39,57 @@ struct OnboardingTutorialView: View {
         TutorialPage(
             title: NSLocalizedString("tutorial_welcome_title", comment: ""),
             description: NSLocalizedString("tutorial_welcome_description", comment: ""),
-            imageName: nil,
             systemImageName: "calendar.badge.clock",
-            imageColor: .accentColor,
             action: nil
         ),
         TutorialPage(
             title: NSLocalizedString("tutorial_daynotes_title", comment: ""),
             description: NSLocalizedString("tutorial_daynotes_description", comment: ""),
-            imageName: "tutorial_screenshot",
-            systemImageName: nil,
-            imageColor: .blue,
+            systemImageName: "square.and.pencil",
             action: nil
         ),
         TutorialPage(
             title: NSLocalizedString("tutorial_widgets_title", comment: ""),
             description: NSLocalizedString("tutorial_widgets_description", comment: ""),
-            imageName: nil,
             systemImageName: "apps.iphone",
-            imageColor: .purple,
             action: .setupWidget
         ),
         TutorialPage(
             title: NSLocalizedString("tutorial_dday_title", comment: ""),
             description: NSLocalizedString("tutorial_dday_description", comment: ""),
-            imageName: nil,
             systemImageName: "calendar.day.timeline.left",
-            imageColor: .orange,
             action: nil
         ),
         TutorialPage(
             title: NSLocalizedString("tutorial_sync_title", comment: ""),
             description: NSLocalizedString("tutorial_sync_description", comment: ""),
-            imageName: nil,
             systemImageName: "icloud.and.arrow.up",
-            imageColor: .green,
             action: nil
         ),
         TutorialPage(
             title: NSLocalizedString("tutorial_customize_title", comment: ""),
             description: NSLocalizedString("tutorial_customize_description", comment: ""),
-            imageName: nil,
             systemImageName: "paintbrush.fill",
-            imageColor: .pink,
             action: nil
         ),
         TutorialPage(
             title: NSLocalizedString("tutorial_getstarted_title", comment: ""),
             description: NSLocalizedString("tutorial_getstarted_description", comment: ""),
-            imageName: nil,
             systemImageName: "checkmark.circle.fill",
-            imageColor: .accentColor,
             action: .createFirstNote
         ),
     ]
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 // Background
                 Color("backgroundPrimary")
                     .ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    // Skip button: from the second page on, and on every page when reopened from Home or Settings
-                    if currentPage > 0 || isReviewing {
+                    // Keep Skip reachable on first launch as well as when reviewing.
+                    Group {
                         HStack {
                             Spacer()
                             Button(action: completeOnboarding) {
@@ -124,7 +107,7 @@ struct OnboardingTutorialView: View {
                     // Content
                     TabView(selection: $currentPage) {
                         ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
-                            TutorialPageView(page: page, isLastPage: index == pages.count - 1)
+                            TutorialPageView(page: page)
                                 .tag(index)
                         }
                     }
@@ -132,7 +115,7 @@ struct OnboardingTutorialView: View {
                     .animation(.easeInOut, value: currentPage)
 
                     // Navigation
-                    VStack(spacing: 20) {
+                    VStack(spacing: 12) {
                         // Page indicator
                         PageIndicator(currentPage: currentPage, totalPages: pages.count)
                             .padding(.horizontal)
@@ -154,7 +137,7 @@ struct OnboardingTutorialView: View {
                                         .frame(maxWidth: .infinity)
                                         .padding()
                                         .background(Color.secondary.opacity(0.1))
-                                        .cornerRadius(12)
+                                        .cornerRadius(16)
                                     }
                                 )
                             }
@@ -178,18 +161,19 @@ struct OnboardingTutorialView: View {
                                     }
                                     .frame(maxWidth: .infinity)
                                     .padding()
-                                    .background(Color.accentColor)
-                                    .foregroundColor(.white)
-                                    .cornerRadius(12)
+                                    .background(Color("textPrimary"))
+                                    .foregroundColor(Color("backgroundPrimary"))
+                                    .cornerRadius(16)
                                 }
                             )
                         }
                         .padding(.horizontal)
-                        .padding(.bottom, 40)
+                        .font(.headline)
+                        .padding(.bottom, 16)
                     }
                 }
             }
-            .navigationBarHidden(true)
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
@@ -214,105 +198,56 @@ struct OnboardingTutorialView: View {
 
 struct TutorialPageView: View {
     let page: TutorialPage
-    let isLastPage: Bool
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var isAnimating = false
 
     var body: some View {
-        VStack(spacing: 30) {
-            Spacer()
-
-            // Image or Icon with animation
-            if let imageName = page.imageName {
-                Image(imageName)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxHeight: UIDevice.current.userInterfaceIdiom == .pad ? 400 : 300)
-                    .cornerRadius(20)
-                    .shadow(color: Color("textPrimary").opacity(0.1), radius: 10, x: 0, y: 5)
-                    .padding(.horizontal, 40)
-                    .scaleEffect(isAnimating ? 1.05 : 1.0)
-                    .animation(
-                        Animation.easeInOut(duration: 2.0)
-                            .repeatForever(autoreverses: true),
-                        value: isAnimating
-                    )
-            } else if let systemImageName = page.systemImageName {
-                ZStack {
-                    // Background circles animation
-                    Circle()
-                        .fill(page.imageColor.opacity(0.1))
-                        .frame(width: 200, height: 200)
-                        .scaleEffect(isAnimating ? 1.1 : 0.9)
-                        .animation(
-                            Animation.easeInOut(duration: 2.0)
-                                .repeatForever(autoreverses: true),
-                            value: isAnimating
-                        )
-
-                    Circle()
-                        .fill(page.imageColor.opacity(0.05))
-                        .frame(width: 240, height: 240)
-                        .scaleEffect(isAnimating ? 0.9 : 1.1)
-                        .animation(
-                            Animation.easeInOut(duration: 2.5)
-                                .repeatForever(autoreverses: true),
-                            value: isAnimating
-                        )
-
-                    // Icon
-                    Image(systemName: systemImageName)
-                        .font(.system(size: 80))
-                        .foregroundColor(page.imageColor)
-                        .scaleEffect(isAnimating ? 1.0 : 0.95)
-                        .animation(
-                            Animation.easeInOut(duration: 1.5)
-                                .repeatForever(autoreverses: true),
-                            value: isAnimating
-                        )
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 20) {
+                    ZStack {
+                        Canvas { context, size in
+                            let step = size.width / 17
+                            for row in 0 ..< 9 {
+                                for col in 0 ..< 17 {
+                                    let x = CGFloat(col - 8)
+                                    let y = CGFloat(row - 4)
+                                    guard x * x + y * y > 16 else { continue }
+                                    let cell = CGRect(x: CGFloat(col) * step, y: CGFloat(row) * step,
+                                                      width: step, height: step)
+                                    let shade = Color.primary.opacity(col < 8 ? 0.24 : 0.10)
+                                    context.fill(Path(ellipseIn: cell.insetBy(dx: step * 0.32, dy: step * 0.32)),
+                                                 with: .color(shade))
+                                }
+                            }
+                        }
+                        .aspectRatio(17.0 / 9.0, contentMode: .fit)
+                        Image(systemName: page.systemImageName)
+                            .font(.system(size: 45, weight: .medium))
+                            .foregroundStyle(Color("backgroundPrimary"))
+                            .frame(width: 98, height: 98)
+                            .background(Color("textPrimary"), in: Circle())
+                    }
+                    .frame(maxWidth: 306)
+                    .accessibilityHidden(true)
+                    VStack(spacing: 12) {
+                        Text(page.title)
+                            .font(.largeTitle.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        Text(page.description)
+                            .font(.body)
+                            .lineSpacing(4)
+                            .foregroundStyle(Color("textSecondary"))
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    if let action = page.action {
+                        ActionButton(action: action)
+                    }
                 }
-            }
-
-            // Title with fade-in animation
-            Text(page.title)
-                .font(.system(
-                    size: UIDevice.current.userInterfaceIdiom == .pad ? 40 : 32,
-                    weight: .bold,
-                    design: .rounded
-                ))
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
-                .opacity(isAnimating ? 1.0 : 0.0)
-                .animation(.easeIn(duration: 0.5).delay(0.2), value: isAnimating)
-
-            // Description with fade-in animation
-            Text(page.description)
-                .font(.system(size: UIDevice.current.userInterfaceIdiom == .pad ? 20 : 17))
-                .multilineTextAlignment(.center)
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 40)
-                .fixedSize(horizontal: false, vertical: true)
-                .opacity(isAnimating ? 1.0 : 0.0)
-                .animation(.easeIn(duration: 0.5).delay(0.4), value: isAnimating)
-
-            // Action button if needed
-            if let action = page.action {
-                ActionButton(action: action)
-                    .padding(.horizontal, 40)
-                    .opacity(isAnimating ? 1.0 : 0.0)
-                    .animation(.easeIn(duration: 0.5).delay(0.6), value: isAnimating)
+                .frame(maxWidth: 420)
+                .padding(24)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
-
-            Spacer()
-            Spacer()
-        }
-        .onAppear {
-            withAnimation {
-                isAnimating = true
-            }
-        }
-        .onDisappear {
-            isAnimating = false
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 }
@@ -332,8 +267,8 @@ struct ActionButton: View {
                 .multilineTextAlignment(.center)
                 .padding()
                 .frame(maxWidth: .infinity)
-                .background(Color.purple.opacity(0.1))
-                .cornerRadius(12)
+                .background(Color("backgroundSecondary"))
+                .cornerRadius(16)
 
         case .createFirstNote: EmptyView() // Handled by the main Get Started button
         }
@@ -350,7 +285,7 @@ struct PageIndicator: View {
         HStack(spacing: 8) {
             ForEach(0 ..< totalPages, id: \.self) { index in
                 Circle()
-                    .fill(index == currentPage ? Color.accentColor : Color.secondary.opacity(0.3))
+                    .fill(index == currentPage ? Color("textPrimary") : Color.secondary.opacity(0.3))
                     .frame(width: 8, height: 8)
                     .scaleEffect(index == currentPage ? 1.2 : 1.0)
                     .animation(.spring(response: 0.3, dampingFraction: 0.7), value: currentPage)

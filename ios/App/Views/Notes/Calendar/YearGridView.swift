@@ -123,8 +123,8 @@ import SwiftUI
                             lineWidth: computedRingWidth(dot: dot, isSelected: isSelected)
                         )
                         .frame(
-                            width: dotSize + (shouldExpandRing(dot: dot, isSelected: isSelected) ? 2 : 0),
-                            height: dotSize + (shouldExpandRing(dot: dot, isSelected: isSelected) ? 2 : 0)
+                            width: dotSize + (isSelected ? 7 : shouldExpandRing(dot: dot, isSelected: isSelected) ? 4 : 0),
+                            height: dotSize + (isSelected ? 7 : shouldExpandRing(dot: dot, isSelected: isSelected) ? 4 : 0)
                         )
                         .opacity(shouldShowRing(dot: dot, isSelected: isSelected) ? 1 : 0)
                 )
@@ -135,33 +135,28 @@ import SwiftUI
         }
 
         private func dotColor(_ dot: DotData) -> Color {
-            if dot.isToday {
-                .blue
-            } else if dot.isSunday || dot.isHoliday, !dot.isPast {
-                // Future Sundays and holidays in red (as per issue #142)
-                .red
-            } else if dot.isPast {
-                .primary // 검은색 (지난 날)
-            } else {
-                .gray.opacity(0.3) // 회색 (남은 날)
-            }
+            if dot.isToday { return .primary }
+            if dot.hasNote { return noteRingColor(dot.noteCharCount) }
+            return Color.primary.opacity(dot.isPast ? 0.27 : 0.09)
         }
 
         private func noteRingColor(_ charCount: Int) -> Color {
             switch NoteIntensity(charCount: charCount) {
-            case .empty: .clear
-            case .light: Color.green.opacity(0.3)
-            case .medium: Color.green.opacity(0.6)
-            case .dark: Color.green
+            case .empty: Color.primary.opacity(0.60)
+            case .light: Color.primary.opacity(0.55)
+            case .medium: Color.primary.opacity(0.78)
+            case .dark: Color.primary
             }
         }
 
         // Phase 1 optimization helpers
         private func computedRingColor(dot: DotData, isSelected: Bool) -> Color {
             if isSelected {
-                return .blue
-            } else if let ddayColor = dot.ddayColor {
-                return ddayColor
+                return .primary
+            } else if dot.ddayColor != nil {
+                return .secondary
+            } else if dot.isToday {
+                return .primary
             } else if dot.hasNote {
                 return noteRingColor(dot.noteCharCount)
             }
@@ -169,18 +164,18 @@ import SwiftUI
         }
 
         private func computedRingWidth(dot: DotData, isSelected: Bool) -> CGFloat {
-            if isSelected || dot.ddayColor != nil || dot.hasNote {
+            if isSelected || dot.ddayColor != nil || dot.hasNote || dot.isToday {
                 return 2
             }
             return 0
         }
 
         private func shouldExpandRing(dot: DotData, isSelected: Bool) -> Bool {
-            isSelected || dot.ddayColor != nil
+            isSelected || dot.ddayColor != nil || dot.isToday
         }
 
         private func shouldShowRing(dot: DotData, isSelected: Bool) -> Bool {
-            isSelected || dot.ddayColor != nil || dot.hasNote
+            isSelected || dot.ddayColor != nil || dot.hasNote || dot.isToday
         }
 
         // Phase 1: Update selected index when date changes

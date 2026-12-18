@@ -145,14 +145,15 @@ public final class DefaultTranscriptionCoordinator: TranscriptionCoordinator {
                     await self?.monitorProgress()
                 }
 
+                // The on-device service reports indeterminate progress. Always
+                // stop polling, including failures and cancelled requests.
+                defer { progressTask.cancel() }
+
                 // Perform transcription
                 let transcribedText = try await performTranscription(
                     url: url,
                     language: forceLanguage
                 )
-
-                // Cancel progress monitoring
-                progressTask.cancel()
 
                 // Check for cancellation before updating results
                 try Task.checkCancellation()

@@ -287,10 +287,12 @@ function renderYear() {
     return '<button data-date="' + date + '" title="' + escapeHTML(label) + '" aria-label="' +
       escapeHTML(label) + '" tabindex="' + (date === day ? 0 : -1) + '" class="' + cls + '"></button>';
   }).join('');
-  $('yearHeading').textContent = year + '년';
-  $('remaining').textContent = (length - elapsed - 1) + '일 남음';
+  $('yearHeading').textContent = year;
+  $('logged').textContent = total;
+  $('remaining').textContent = length - elapsed - 1;
   $('yearStats').textContent = length + '일 중 ' + total + '일 기록';
-  $('voiceStreak').textContent = '연속 녹음 ' + state.stats.voiceStreak + '일';
+  $('voiceStreak').textContent = recording ? (recording === 'retry' ? '저장 재시도' : '녹음 정지') :
+    state.stats.voiceStreak ? '녹음하기 · 연속 ' + state.stats.voiceStreak + '일' : '오늘의 첫 녹음';
 }
 $('yearGrid').onkeydown = event => {
   const move = {ArrowLeft:-7,ArrowRight:7,ArrowDown:1,ArrowUp:-1}[event.key];
@@ -315,12 +317,12 @@ function renderHome() {
     return '<i class="' + (i < slot ? 'past' : i === slot ? 'now' : '') + (n ? ' written' : '') +
       '" title="' + label + '"></i>';
   }).join('');
-  $('streak').textContent = state.stats.current + '일';
+  $('streak').textContent = state.stats.current;
   const next = state.ddays.find(d => d.day >= today()) || state.ddays[state.ddays.length - 1];
   $('nearest').innerHTML = next ? '<span class="truncate">' + escapeHTML(next.title) + '</span><strong>' +
     escapeHTML(next.label) + '</strong>' : '<span>D-Day</span><span class="row">' + icon('plus') + '기념일 추가</span>';
   $('todayCount').textContent = '오늘의 메모 ' + notes.length;
-  $('latest').innerHTML = notes.length ? notes.slice(0, 2).map(n => noteRow(n)).join('') :
+  $('latest').innerHTML = notes.length ? notes.slice(0, 1).map(n => noteRow(n)).join('') :
     empty('첫 메모를 한 줄 남겨 보세요.') + '<div class="prompts">' +
     ['감사한 일','해낸 일','배운 것','지금 기분'].map(t => '<button data-prompt="' + t + '">' + t + '</button>').join('') + '</div>';
 }
@@ -388,6 +390,7 @@ $('dayForm').onsubmit = event => {
 };
 
 function render() {
+  if (tab !== 'home') $('yearHeading').textContent = '';
   $('heading').textContent = {home: dateLabel(today()), notes: '메모', calendar: '달력',
     dday: 'D-Day', settings: '설정', trash: '휴지통'}[tab];
   if (!state) return;
@@ -441,13 +444,142 @@ function newTimestamp() {
   }
   return now.getTime();
 }
+// Keep uncommitted image bytes in the active draft. State and search replies
+// contain IDs only. Opening a note requests each photo from its local cache.
+const quickDraft = {items: [], busy: false};
+let editDraft;
+const dataPrefix = 'data:image/png;base64,';
+function pictureData(draft) {
+  const images = draft.items.filter(item => !item.id).map(item => item.image.slice(dataPrefix.length));
+  if (draft === quickDraft) return {images};
+  const ifPhotos = editing.photoIds || [];
+  const removePhotos = ifPhotos.filter(id => !draft.items.some(item => item.id === id));
+  return {images, removePhotos, ifPhotos};
+}
+function picturesChanged() {
+  const changes = pictureData(editDraft);
+  return !!(changes.images.length || changes.removePhotos.length);
+}
+function showPictures(draft) {
+  const quick = draft === quickDraft;
+  const strip = $(quick ? 'quickImages' : 'editImages');
+  strip.replaceChildren();
+  for (const item of draft.items) {
+    const cell = document.createElement('div');
+    cell.className = 'picture';
+    const view = document.createElement('button');
+    if (item.image) {
+      const thumbnail = new Image();
+      thumbnail.src = item.image;
+      thumbnail.alt = '첨부 이미지 크게 보기';
+      thumbnail.onerror = () => { view.textContent = '지원하지 않는 형식'; view.disabled = true; };
+      view.append(thumbnail);
+      view.onclick = () => {
+        $('previewImage').src = item.image;
+        $('preview').showModal();
+      };
+    } else {
+      view.textContent = item.unavailable ? '미리보기 없음' : '불러오는 중…';
+      view.disabled = true;
+    }
+    cell.append(view);
+    if (item.image) {
+      const remove = document.createElement('button');
+      remove.className = 'remove';
+      remove.setAttribute('aria-label', '이미지 제거');
+      remove.innerHTML = icon('x');
+      remove.onclick = () => {
+        if (draft.busy || $(quick ? 'quick' : 'text').readOnly) return;
+        draft.items = draft.items.filter(entry => entry !== item);
+        showPictures(draft);
+      };
+      cell.append(remove);
+    }
+    strip.append(cell);
+  }
+}
+$('preview').onclose = () => $('previewImage').removeAttribute('src');
+async function loadPictures(draft, note) {
+  showPictures(draft);
+  for (const item of [...draft.items]) {
+    if (editDraft !== draft) return;
+    try {
+      if (!note.availablePhotos?.includes(item.id)) throw new Error();
+      item.image = (await native('photo', {noteId: note.id, photoId: item.id})).image;
+    } catch { item.unavailable = true; }
+    if (editDraft === draft) showPictures(draft);
+  }
+}
+async function toPNG(src) {
+  const image = new Image();
+  image.src = src;
+  try { await image.decode(); } catch { throw new Error('이미지를 열 수 없어요. PNG 또는 JPEG를 사용하세요.'); }
+  const scale = Math.min(1, 2560 / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  const png = canvas.toDataURL('image/png');
+  if (!png.startsWith(dataPrefix)) throw new Error('이미지를 변환할 수 없어요.');
+  return png;
+}
+async function pasteImages(quick, files) {
+  const draft = quick ? quickDraft : editDraft;
+  const field = $(quick ? 'quick' : 'text');
+  if (!draft || field.readOnly || draft.busy) return;
+  if (draft.items.length + (files?.length || 1) > 10) throw new Error('한 메모에 이미지 10장까지 첨부할 수 있어요.');
+  const button = $(quick ? 'pasteQuick' : 'pasteEdit');
+  draft.busy = button.disabled = true;
+  if (!quick) $('editError').hidden = true;
+  try {
+    const added = [];
+    // The native fallback reads the clipboard only after an explicit user action.
+    const incoming = files || [(await native('pasteImage')).image];
+    let length = pictureData(draft).images.join('').length;
+    for (const file of incoming) {
+      if (file.size > 32000000) throw new Error('이미지가 너무 커요.');
+      const source = typeof file === 'string' ? file : await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('이미지를 읽을 수 없어요.'));
+        reader.readAsDataURL(file);
+      });
+      const image = await toPNG(source);
+      length += image.length;
+      if (length > 16000000) throw new Error('이미지를 작게 줄이거나 나누어 저장하세요.');
+      added.push({image});
+    }
+    draft.items.push(...added);
+    showPictures(draft);
+    field.focus();
+  } finally {
+    draft.busy = button.disabled = false;
+  }
+}
+for (const quick of [true, false]) {
+  $(quick ? 'pasteQuick' : 'pasteEdit').onclick = () => run(pasteImages(quick));
+  $(quick ? 'quick' : 'text').addEventListener('paste', event => {
+    const data = event.clipboardData;
+    if (!data) return;
+    let files = Array.from(data.files || []).filter(file => file.type.startsWith('image/'));
+    if (!files.length) files = Array.from(data.items || [])
+      .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+      .map(item => item.getAsFile()).filter(Boolean);
+    if (!files.length && !Array.from(data.types).some(t => t.startsWith('image/'))) return;
+    event.preventDefault();
+    run(pasteImages(quick, files.length ? files : null));
+  });
+}
+
 async function quickSave() {
   const field = $('quick');
-  if (field.readOnly || !field.value.trim()) return field.focus();
+  if (field.readOnly || quickDraft.busy || (!field.value.trim() && !quickDraft.items.length)) return field.focus();
   field.readOnly = true;
   $('save').disabled = true;
   try {
-    await change('save', {text: field.value, date: newTimestamp()});
+    await change('save', {text: field.value, date: newTimestamp(), ...pictureData(quickDraft)});
+    quickDraft.items = [];
+    showPictures(quickDraft);
     field.value = '';
     notify('메모를 저장했어요.');
   } finally {
@@ -475,8 +607,14 @@ function openEditor(note) {
   $('commit').disabled = false;
   if (note.audio) displayAudio();
   editor.showModal();
+  editDraft = {items: (note.photoIds || []).map(id => ({id})), busy: false};
+  run(loadPictures(editDraft, note));
   $('text').focus();
 }
+editor.onclose = () => {
+  editDraft = null;
+  $('editImages').replaceChildren();
+};
 function displayAudio() {
   const active = transcribing.has(editing.audio);
   $('audio').innerHTML = '<span>' + (active ? '기기에서 전사 중…' : '음성 메모') + '</span>' +
@@ -485,6 +623,7 @@ function displayAudio() {
 }
 function voiceStatus(mode) {
   recording = mode;
+  if (state && tab === 'home') renderYear();
   compact.classList.toggle('recording', !!mode);
   for (const button of all('.voice')) {
     button.classList.toggle('live', mode === 'active');
@@ -571,8 +710,8 @@ async function stopRecording() {
   }
 }
 async function cancelEditor() {
-  if (saving) return;
-  if (editing.text !== $('text').value &&
+  if (saving || editDraft.busy) return;
+  if ((editing.text !== $('text').value || picturesChanged()) &&
       !(await confirmAction('변경을 취소할까요?', '저장하지 않은 내용이 사라져요.', '버리기'))) return;
   if (editing.audio) await record('stopPlayback');
   editor.close();
@@ -580,7 +719,7 @@ async function cancelEditor() {
 editor.oncancel = event => { event.preventDefault(); run(cancelEditor()); };
 $('text').oninput = () => { $('charCount').textContent = ''; };
 async function commitEditor(remove = false) {
-  if (saving) return;
+  if (saving || editDraft.busy) return;
   saving = true;
   $('commit').disabled = true;
   $('text').readOnly = true;
@@ -588,7 +727,7 @@ async function commitEditor(remove = false) {
     if (remove) {
       await change('trash', {noteId: editing.id});
     } else {
-      await change('save', {noteId: editing.id, date: editing.date, text: $('text').value, ifText: editing.text});
+      await change('save', {noteId: editing.id, date: editing.date, text: $('text').value, ifText: editing.text, ...pictureData(editDraft)});
     }
     editor.close();
     notify(remove ? '휴지통으로 옮겼어요.' : '메모를 저장했어요.');
@@ -633,7 +772,7 @@ async function action(name) {
       break;
     case 'hide': present(false); await native('window', {action: 'hide'}); break;
     case 'quit':
-      if (!$('quick').value || await confirmAction('Teum을 종료할까요?', '입력 중인 메모는 저장되지 않아요.', '종료')) {
+      if ((!$('quick').value && !quickDraft.items.length && !quickDraft.busy) || await confirmAction('Teum을 종료할까요?', '입력 중인 메모는 저장되지 않아요.', '종료')) {
         await native('window', {action: 'quit'});
       }
       break;
@@ -676,7 +815,7 @@ $('shortcuts').innerHTML = [
   ['메모 저장', modifier + 'Enter'], ['줄 바꿈', 'Shift+Enter'], ['접기', 'Esc']
 ].map(([label, key]) => '<dt>' + label + '</dt><dd>' + key + '</dd>').join('');
 document.addEventListener('keydown', event => {
-  if (event.isComposing || event.keyCode === 229 || $('confirm').open) return;
+  if (event.isComposing || event.keyCode === 229 || $('confirm').open || $('preview').open) return;
   const command = event.metaKey || event.ctrlKey;
   const key = event.key;
   if (editor.open) {
@@ -734,13 +873,13 @@ function cardPNG(text, stamp) {
   if (lines.length * spacing > 1300) throw new Error('이미지 한 장에 담기에는 글이 길어요. 나누어 복사해 주세요.');
   canvas.width = 1200;
   canvas.height = Math.max(720, 285 + lines.length * spacing);
-  context.fillStyle = '#101113';
+  context.fillStyle = '#101010';
   context.fillRect(0,0,canvas.width,canvas.height);
-  context.fillStyle = '#30d5c8';
+  context.fillStyle = '#ffffff';
   context.fillRect(92,84,36,8);
   context.font = '650 30px ' + family;
   context.fillText('Teum', 145, 98);
-  context.fillStyle = '#b8bbbe';
+  context.fillStyle = '#bbbbbb';
   context.textAlign = 'right';
   context.font = '400 27px ' + family;
   const date = new Date(stamp);
@@ -748,7 +887,7 @@ function cardPNG(text, stamp) {
   context.textAlign = 'left';
   context.textBaseline = 'middle';
   context.font = '500 ' + font + 'px ' + family;
-  context.fillStyle = '#f7f8f9';
+  context.fillStyle = '#f8f8f8';
   const origin = (canvas.height - (lines.length - 1) * spacing) / 2 + 54;
   lines.forEach((line, i) => context.fillText(line,92,origin + i*spacing));
   return canvas.toDataURL('image/png').split(',')[1];
@@ -791,7 +930,12 @@ async function calendar(item) {
 $('shareNote').onclick = () => run((async () => {
   $('shareStatus').textContent = '';
   $('editError').hidden = true;
-  await native('copyImage', {png: cardPNG($('text').value,editing.date)});
+  const text = $('text').value;
+  const photo = editDraft.items.find(item => item.image);
+  const png = text.trim() || !photo
+    ? cardPNG(text, editing.date)
+    : (await toPNG(photo.image)).slice(dataPrefix.length);
+  await native('copyImage', {png});
   $('shareStatus').textContent = '이미지 복사 완료';
 })());
 $('noteCalendar').onclick = () => run(calendar({...editing, text: $('text').value}));

@@ -7,7 +7,10 @@ on:
       - 'tools/demo/**'
       - 'tools/ci/**'
       - 'tools/ios-direct.py'
-      - 'ios/App/**'
+      - '.github/workflows/demos.yml'
+      - 'ios/**'
+      - 'shared/**'
+      - 'desktop/engine/**'
       - 'android/**'
       - 'desktop/ui/**'
       - 'desktop/mac/**'
@@ -68,6 +71,7 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           cd build/demos
+          python3 ../../tools/demo/chapters.py "$PLATFORM"
           ffmpeg -v error -xerror -i "$PLATFORM.mp4" -f null -
           ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,duration -of default=nw=1 "$PLATFORM.mp4"
           ffmpeg -v error -i "$PLATFORM.mp4" -filter_complex 'sidedata=mode=delete:type=ICC_PROFILE,fps=6,scale=420:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle' -plays 0 -f apng "$PLATFORM.png"
@@ -79,7 +83,8 @@ jobs:
         with:
           name: demo-${{ matrix.platform }}
           path: |
-            build/demos/${{ matrix.platform }}.mp4
+            build/demos/${{ matrix.platform }}*.mp4
+            build/demos/${{ matrix.platform }}-scenes.jpg
             build/demos/${{ matrix.platform }}.png
           if-no-files-found: error
           retention-days: 7
@@ -119,9 +124,9 @@ jobs:
           count=0
           for platform in ios android macos linux; do
             if [[ -s ../recordings/$platform.mp4 && -s ../recordings/$platform.png ]]; then
-              cp "../recordings/$platform.mp4" "../recordings/$platform.png" .
+              cp "../recordings/$platform.mp4" "../recordings/$platform.png" "../recordings/$platform-"*.mp4 "../recordings/$platform-scenes.jpg" .
               echo "$GITHUB_SHA" > "$platform.commit"
-              git add "$platform.mp4" "$platform.png" "$platform.commit"
+              git add "$platform-"*.mp4 "$platform-scenes.jpg" "$platform.mp4" "$platform.png" "$platform.commit"
               count=$((count + 1))
             fi
           done

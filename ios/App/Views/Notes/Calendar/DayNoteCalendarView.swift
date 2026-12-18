@@ -1,199 +1,92 @@
+#if !EXTENSION
 import TeumApple
 import TeumCore
 import SwiftUI
-#if !EXTENSION
-#endif
 
-/// Enhanced calendar view with inline editing capability.
-/// Shows notes for selected dates and allows quick editing.
-#if !EXTENSION
-    struct DayNoteCalendarView: View {
-        @State private var selectedDate = Date()
-        @State private var showingEditor = false
-        @State private var editingText: String = ""
-        @State private var isEditing = false
-        @EnvironmentObject private var dayNoteManager: DayNoteManager
-        @Binding var deepLinkDate: Date?
-        @EnvironmentObject var languageManager: LanguageManager
+struct DayNoteCalendarView: View {
+    @State private var selectedDate = Date()
+    @State private var selectedNote: DayNote?
+    @State private var adding = false
+    @EnvironmentObject private var dayNoteManager: DayNoteManager
+    @Binding var deepLinkDate: Date?
+    var onSheetPresentedChange: (Bool) -> Void = { _ in }
 
-        private var isSunday: Bool {
-            Calendar.current.component(.weekday, from: selectedDate) == 1
-        }
+    private var notes: [DayNote] {
+        let grid = TimeGrid.onThisDevice
+        return dayNoteManager.notes.filter { $0.isVisible && grid.isSameDay($0.date, selectedDate) }
+    }
 
-        private var selectedNote: DayNote? {
-            dayNoteManager.notes(for: selectedDate).first
-        }
-
-        var body: some View {
-            NavigationStack {
-                VStack(spacing: 0) {
-                    YearScrollView(selectedDate: $selectedDate)
-                        .onChange(of: selectedDate) {
-                            loadNoteForSelectedDate()
-                        }
-
-                    Divider()
-                        .padding(.vertical, 16)
-
-                    noteEditingSection
-
-                    Spacer()
+    var body: some View {
+        VStack(spacing: 12) {
+            YearScrollView(selectedDate: $selectedDate)
+            Divider()
+            HStack {
+                Text(selectedDate, format: .dateTime.month().day().weekday())
+                    .font(.headline)
+                Spacer()
+                Button("calendar_today") { selectedDate = Date() }
+                    .font(.subheadline.weight(.medium))
+                Button { adding = true } label: {
+                    Image(systemName: "plus").frame(width: 36, height: 36)
                 }
-                .navigationTitle(NSLocalizedString("navigation_notes_calendar", comment: ""))
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button(NSLocalizedString("calendar_today", comment: "")) {
-                            selectedDate = Date()
-                        }
-                        .font(.system(size: 15, weight: .medium))
-                    }
-                }
-                .onAppear {
-                    loadNoteForSelectedDate()
-                }
-                .onChange(of: deepLinkDate) {
-                    if let date = deepLinkDate {
-                        selectedDate = date
-                        deepLinkDate = nil // 처리 후 리셋
-                    }
-                }
-            }
-        }
-
-        private var noteEditingSection: some View {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(dateTitle)
-                        .font(.headline)
-                        .foregroundColor(isSunday ? .red : .primary)
-
-                    Spacer()
-
-                    if !isEditing, selectedNote != nil {
-                        Button(NSLocalizedString("action_edit", comment: "")) {
-                            startEditing()
-                        }
-                        .font(.subheadline)
-                        .foregroundColor(.blue)
-                    }
-                }
-
-                if isEditing {
-                    VStack(spacing: 12) {
-                        TextEditor(text: $editingText)
-                            .font(.body)
-                            .frame(minHeight: 100)
-                            .padding(8)
-                            .background(Color(.systemGray6))
-                            .cornerRadius(8)
-
-                        HStack {
-                            Text("\(editingText.count)/5000")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-
-                            Spacer()
-
-                            Button(NSLocalizedString("button_cancel", comment: "")) {
-                                cancelEditing()
-                            }
-                            .foregroundColor(.secondary)
-
-                            Button(NSLocalizedString("button_save", comment: "")) {
-                                saveNote()
-                            }
-                            .foregroundColor(.blue)
-                            .disabled(editingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        }
-                    }
-                } else if let note = selectedNote, note.isVisible {
-                    Text(note.text)
-                        .font(.body)
-                        .foregroundColor(.primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .background(Color(.systemGray6))
-                        .cornerRadius(8)
-                        .onTapGesture {
-                            startEditing()
-                        }
-                } else {
-                    Button(action: startEditing) {
-                        HStack {
-                            Image(systemName: "plus")
-                            Text(NSLocalizedString("calendar_add_note_placeholder", comment: ""))
-                        }
-                        .foregroundColor(.blue)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .background(Color(.systemGray6))
-                        .cornerRadius(8)
-                    }
-                }
+                .accessibilityLabel(Text("note.new"))
             }
             .padding(.horizontal, 16)
-        }
 
-        private var dateTitle: String {
-            let formatter = DateFormatter()
-            formatter.locale = languageManager.appLocale
-            formatter.dateFormat = "EEEE, MMMM d"
-            return formatter.string(from: selectedDate)
-        }
-
-        private func loadNoteForSelectedDate() {
-            editingText = selectedNote?.text ?? ""
-            isEditing = false
-        }
-
-        private func startEditing() {
-            editingText = selectedNote?.text ?? ""
-            isEditing = true
-        }
-
-        private func cancelEditing() {
-            editingText = selectedNote?.text ?? ""
-            isEditing = false
-        }
-
-        private func saveNote() {
-            let trimmedText = editingText.trimmingCharacters(in: .whitespacesAndNewlines)
-
-            if trimmedText.isEmpty {
-                if let existingNote = selectedNote {
-                    // If note has audio/media, keep the note but clear text
-                    if existingNote.hasAudioRecording || existingNote.hasMediaAttachments {
-                        let note = DayNote(
-                            id: existingNote.id,
-                            date: existingNote.date,
-                            text: "",
-                            audioRecordingIds: existingNote.audioRecordingIds,
-                            transcriptionStatus: existingNote.transcriptionStatus,
-                            mediaAttachmentIds: existingNote.mediaAttachmentIds,
-                            mediaAttachments: existingNote.mediaAttachments,
-                            deletedAt: existingNote.deletedAt
-                        )
-                        dayNoteManager.saveNote(note)
-                    } else {
-                        // Truly empty: delete
-                        dayNoteManager.deleteNote(existingNote)
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    if notes.isEmpty {
+                        Button { adding = true } label: {
+                            Label("calendar_add_note_placeholder", systemImage: "plus")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding()
+                        }
+                        .background(Color("backgroundSecondary"), in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    ForEach(notes) { note in
+                        Button { selectedNote = note } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 8) {
+                                    Text(note.date, style: .time)
+                                        .monospacedDigit()
+                                    if note.hasAudioRecording { Image(systemName: "waveform") }
+                                    if note.hasMediaAttachments { Image(systemName: "photo") }
+                                    Spacer()
+                                    Image(systemName: "chevron.forward")
+                                }
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                if note.hasText {
+                                    Text(note.text)
+                                        .multilineTextAlignment(.leading)
+                                        .lineLimit(4)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                            .background(Color("backgroundSecondary"), in: RoundedRectangle(cornerRadius: 14))
+                        }
                     }
                 }
-            } else {
-                // Save or update note
-                let note = DayNote(
-                    id: selectedNote?.id ?? UUID(),
-                    date: selectedDate,
-                    text: trimmedText
-                )
-                dayNoteManager.saveNote(note)
+                .buttonStyle(.plain)
+                .padding(.horizontal, 16)
             }
-
-            isEditing = false
+        }
+        .onChange(of: deepLinkDate, initial: true) { openPendingDate() }
+        .onAppear { _ = dayNoteManager.loadNotes() }
+        .onChange(of: adding || selectedNote != nil) { _, shown in onSheetPresentedChange(shown) }
+        .sheet(isPresented: $adding, onDismiss: openPendingDate) {
+            DayNoteEditorView(note: nil, date: selectedDate) { _ in }
+        }
+        .sheet(item: $selectedNote, onDismiss: openPendingDate) { note in
+            DayNoteEditorView(note: note, date: note.date) { _ in }
         }
     }
 
-    #Preview {
-        DayNoteCalendarView(deepLinkDate: .constant(nil as Date?))
+    private func openPendingDate() {
+        guard !adding, selectedNote == nil, let date = deepLinkDate else { return }
+        selectedDate = date
+        deepLinkDate = nil
     }
+}
 #endif

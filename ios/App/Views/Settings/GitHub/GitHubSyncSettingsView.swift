@@ -1,261 +1,312 @@
 #if os(iOS) && !EXTENSION
-    import TeumApple
-    import SwiftUI
+import SwiftUI
+import TeumApple
+import TeumCore
+import UIKit
 
-    enum GitHubSyncAlert: Identifiable {
-        case disconnect
+struct GitHubSyncSettingsView: View {
+    @EnvironmentObject private var service: GitHubSyncService
+    @State private var showing = false
 
-        var id: String {
-            switch self {
-            case .disconnect: "disconnect"
-            }
-        }
-    }
-
-    // MARK: - Active Sheet Management
-
-    // Deprecated: Local ActiveSheet replaced with global activeSheet in state manager
-
-    struct GitHubSyncSettingsView: View {
-        @EnvironmentObject private var syncService: GitHubSyncService
-        @StateObject private var subscriptionManager = SubscriptionManager.shared
-        @State private var activeAlert: GitHubSyncAlert?
-        @State private var showingToast = false
-        @State private var toastMessage = ""
-        // No local sheet subscribers; use unified activeSheet from service
-
-        var body: some View {
-            Section {
-                if syncService.isGitHubSyncEnabled {
-                    enabledStateView
-                } else {
-                    disabledStateView
-                }
-            }
-            .alert(item: $activeAlert) { alert in
-                createAlert(for: alert)
-            }
-            .onReceive(syncService.$showingError) { showing in
-                handleErrorMessage(showing)
-            }
-            .onReceive(syncService.$showingSuccessMessage) { showing in
-                handleSuccessMessage(showing)
-            }
-            .toast(message: toastMessage, isShowing: $showingToast)
-            .sheet(item: Binding(
-                get: { syncService.activeSheet },
-                set: { syncService.activeSheet = $0 }
-            ), onDismiss: {
-                // If onboarding sheet was dismissed by swipe, reset unless sync completed
-                if !syncService.stateManager.isGitHubSyncEnabled {
-                    syncService.cancelOnboardingReset()
-                }
-            }) { sheetType in
-                switch sheetType {
-                case .unifiedFlow:
-                    GitHubSyncFlowView()
-                case .dashboard:
-                    GitHubSyncDashboardView()
-                }
-            }
-        }
-
-        @ViewBuilder
-        private var enabledStateView: some View {
-            VStack(alignment: .leading, spacing: 16) {
-                // Header with toggle and help button
-                HStack {
-                    // Toggle with proper binding to service state
-                    Toggle(isOn: Binding(
-                        get: { syncService.isGitHubSyncEnabled },
-                        set: { newValue in
-                            if !newValue {
-                                // Only allow turning off, show confirmation alert
-                                activeAlert = .disconnect
-                            }
-                            // Ignore turning on as it's already enabled
-                        }
-                    )) {
-                        HStack {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.title2)
-                                .foregroundColor(.green)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("GitHub Sync")
-                                    .font(.headline)
-                                if let repoName = syncService.repoName {
-                                    Text(repoName)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                        .lineLimit(1)
-                                }
-                            }
+    var body: some View {
+        Section {
+            Button { showing = true } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "arrow.triangle.2.circlepath").font(.title2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("GitHub").font(.headline)
+                        if service.isGitHubSyncEnabled {
+                            Text(verbatim: service.repoName ?? "").lineLimit(1)
+                                .font(.caption.monospaced()).foregroundStyle(.secondary)
+                        } else {
+                            Text("Connect or restore a backup").font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
-                    .toggleStyle(SwitchToggleStyle(tint: .green))
-
-                    // Help removed to avoid extra sheets; open Dashboard instead
-                    Button(action: { syncService.activeSheet = .dashboard }) {
-                        Image(systemName: "questionmark.circle")
-                            .font(.title2)
-                            .foregroundColor(.accentColor)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-
-                // Sync status info
-                HStack(spacing: 12) {
-                    // Last sync
-                    Label(syncService.syncStatusInfo.lastSyncText, systemImage: "clock")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
                     Spacer()
-
-                    // Dashboard button
-                    Button {
-                        syncService.activeSheet = .dashboard
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "gauge.with.dots.needle.bottom.50percent")
-                            Text("Dashboard")
-                        }
-                        .font(.caption)
-                        .foregroundColor(.accentColor)
+                    if service.isSyncing { ProgressView() }
+                    else if !service.stateManager.errorMessage.isEmpty {
+                        Image(systemName: "exclamationmark.circle")
                     }
-                }
-
-                // Show pending changes if any
-                if syncService.pendingSyncCount > 0 {
-                    HStack {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundColor(.orange)
-                            .font(.caption)
-                        Text("\(syncService.pendingSyncCount) changes pending")
-                            .font(.caption)
-                            .foregroundColor(.orange)
-                    }
-                }
-
-                // Show media sync error if present
-                if let mediaSyncError = syncService.mediaSyncError {
-                    MediaSyncErrorView(error: mediaSyncError)
-                        .padding(.top, 8)
-                }
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                }.foregroundStyle(.primary).padding(.vertical, 7).contentShape(Rectangle())
             }
-            .padding(.vertical, 4)
-        }
-
-        @ViewBuilder
-        private var disabledStateView: some View {
-            if subscriptionManager.hasFeature(.githubSync) {
-                GitHubSyncVIPDisabledView(syncService: syncService)
-            } else {
-                GitHubSyncNonVIPView(syncService: syncService)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("github.settings")
+            .sheet(isPresented: $showing) {
+                BackupPanel(state: service.stateManager).environmentObject(service)
             }
-        }
-
-        private func createAlert(for alert: GitHubSyncAlert) -> Alert {
-            switch alert {
-            case .disconnect:
-                Alert(
-                    title: Text("Disconnect GitHub Sync?"),
-                    message: Text("""
-                    This will stop syncing your notes to GitHub. Your GitHub repository \
-                    will remain intact, but no new changes will be synced.
-                    """),
-                    primaryButton: .destructive(Text("Disconnect")) {
-                        syncService.confirmDisconnect()
-                    },
-                    secondaryButton: .cancel()
-                )
-            }
-        }
-
-        private func handleErrorMessage(_ showing: Bool) {
-            if showing, !syncService.errorMessage.isEmpty {
-                toastMessage = syncService.errorMessage
-                showingToast = true
-                syncService.showingError = false
-            }
-        }
-
-        private func handleSuccessMessage(_ showing: Bool) {
-            if showing, !syncService.successMessage.isEmpty {
-                toastMessage = syncService.successMessage
-                showingToast = true
-                syncService.showingSuccessMessage = false
-            }
-        }
-
-        // All onboarding handled inside unified flow; only Flow and Dashboard remain
-    }
-
-    // MARK: - GitHub Repo Link View
-
-    struct GitHubRepoLinkView: View {
-        let repoName: String
-        @Environment(\.dismiss) private var dismiss
-        @EnvironmentObject private var syncService: GitHubSyncService
-
-        var repoURL: String {
-            if let username = syncService.githubUsername {
-                return "https://github.com/\(username)/\(repoName)"
-            }
-            return "https://github.com/\(repoName)" // Fallback without username
-        }
-
-        var body: some View {
-            NavigationView {
-                VStack(spacing: 20) {
-                    Image(systemName: "link.circle.fill")
-                        .font(.system(size: 60))
-                        .foregroundColor(.accentColor)
-
-                    Text("Your GitHub Repository")
-                        .font(.title2)
-                        .fontWeight(.bold)
-
-                    Text(repoName)
-                        .font(.system(.title3, design: .monospaced))
-                        .padding()
-                        .background(Color.secondary.opacity(0.1))
-                        .cornerRadius(8)
-
-                    Text("Your notes are encrypted and stored in this private repository.")
-                        .multilineTextAlignment(.center)
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal)
-
-                    Link(destination: URL(string: repoURL)!) {
-                        HStack {
-                            Image(systemName: "safari")
-                            Text("Open in GitHub")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color.accentColor)
-                        .foregroundColor(.white)
-                        .cornerRadius(8)
-                        .padding(.horizontal)
-                    }
-
-                    Spacer()
-                }
-                .padding(.top, 40)
-                .navigationBarItems(trailing: Button("Done") { dismiss() })
-            }
+            #if TEUM_CAPTURE && targetEnvironment(simulator)
+            .onReceive(NotificationCenter.default.publisher(for: CaptureDemo.showGitHub)) { _ in showing = true }
+            #endif
         }
     }
+}
 
-    // MARK: - Preview
+private struct BackupPanel: View {
+    private enum Step { case account, choose, existing, new }
+    @ObservedObject var state: GitHubSyncStateManager
+    @EnvironmentObject private var service: GitHubSyncService
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+    @State private var step: Step = .account
+    @State private var account: GitHubBackupDetector.Account?
+    @State private var token = ""
+    @State private var repo = ""
+    @State private var phrase = ""
+    @State private var confirmed = false
+    @State private var link = false
+    @State private var disconnect = false
+    @State private var renewing = false
+    @State private var reveal = false
+    @State private var message = ""
+    @State private var operation: Task<Void, Never>?
+    @StateObject private var membership = SubscriptionManager.shared
 
-    struct GitHubSyncSettingsView_Previews: PreviewProvider {
-        static var previews: some View {
+    private var busy: Bool { operation != nil || state.isSyncing }
+    private var credential: String { token.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
             Form {
-                GitHubSyncSettingsView()
+                if state.isGitHubSyncEnabled {
+                    status
+                } else if state.hasGithubSyncFeature {
+                    switch step {
+                    case .account:
+                        accountForm
+                        Section {
+                            Button { link = true } label: { Label("Use a device link", systemImage: "link") }
+                        }
+                    case .choose: chooser
+                    case .existing: recovery
+                    case .new: creation
+                    }
+                } else {
+                    NavigationLink { PlusSubscriptionView() } label: { Label("Teum Plus", systemImage: "lock") }
+                }
+            }
+            .disabled(operation != nil)
+            .navigationTitle("GitHub")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if step != .account && !state.isGitHubSyncEnabled {
+                        Button("Back") {
+                            message = ""
+                            phrase = ""
+                            confirmed = false
+                            if step == .choose { account = nil; step = .account }
+                            else { step = .choose }
+                        }.disabled(busy)
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.disabled(operation != nil)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if operation != nil {
+                    ProgressView("Verifying backup…").padding().frame(maxWidth: .infinity).background(.regularMaterial)
+                } else if !message.isEmpty {
+                    Label(message, systemImage: "exclamationmark.circle")
+                        .font(.footnote).padding().frame(maxWidth: .infinity).background(.regularMaterial)
+                }
+            }
+        }
+        .tint(.primary)
+        .interactiveDismissDisabled(operation != nil)
+        .sheet(isPresented: $link) {
+            GitHubDeviceLinkView(mode: state.isGitHubSyncEnabled ? .send : .receive)
+                .environmentObject(service)
+        }
+        .confirmationDialog("Disconnect this device?", isPresented: $disconnect, titleVisibility: .visible) {
+            Button("Disconnect", role: .destructive) {
+                service.confirmDisconnect()
+                dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Local notes and the private backup will be kept.") }
+        .onAppear {
+            if !state.isGitHubSyncEnabled, token.isEmpty { token = state.githubToken ?? "" }
+            #if TEUM_CAPTURE && targetEnvironment(simulator)
+            CaptureDemo.openedGitHub = true
+            #endif
+        }
+        .onChange(of: phase) { _, value in if value != .active { reveal = false } }
+        .onDisappear { operation?.cancel(); token = ""; phrase = "" }
+    }
+
+    private var accountForm: some View {
+        Section {
+            SecureField("Personal access token", text: $token)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                .accessibilityIdentifier("github.token")
+            Button {
+                if state.isGitHubSyncEnabled {
+                    perform { try await service.replaceToken(credential); reset() }
+                } else { scan() }
+            } label: {
+                if state.isGitHubSyncEnabled { Text("Verify and replace token") }
+                else { Label("Find my backups", systemImage: "magnifyingglass") }
+            }.disabled(busy || credential.isEmpty)
+            Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new")!) {
+                Label("Create a token on GitHub", systemImage: "arrow.up.right")
+            }
+        } header: { Text("GitHub account") } footer: {
+            Text("Allow Contents read and write on your private backup. Creating a repository also requires Administration write access. Searching never creates a repository.")
+        }
+    }
+
+    @ViewBuilder private var chooser: some View {
+        if let account {
+            Section {
+                ForEach(account.repositories) { item in
+                    Button {
+                        repo = item.name
+                        phrase = state.githubUsername?.lowercased() == account.login.lowercased() ? state.encryptionSeed ?? "" : ""
+                        step = .existing
+                        message = ""
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(verbatim: item.name).font(.body.monospaced())
+                            HStack {
+                                Label(String(item.notesCount), systemImage: "note.text")
+                                if let date = item.lastSync { Text(date, style: .date) }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                            }.font(.caption).foregroundStyle(.secondary)
+                        }.padding(.vertical, 4)
+                    }
+                }
+                if account.repositories.isEmpty {
+                    Text("No accessible backup found. Check access to your private mono-backup-* repositories.")
+                }
+                if !account.unavailable.isEmpty {
+                    DisclosureGroup("Backups that could not be verified") {
+                        ForEach(account.unavailable, id: \.self) { name in Text(verbatim: name).font(.caption.monospaced()) }
+                    }
+                }
+                Button("Search again") { scan() }
+            } header: { Text(verbatim: "@\(account.login)") }
+            Section {
+                Button {
+                    do {
+                        phrase = try BackupCodec.generateSeed()
+                        repo = "mono-backup-" + UUID().uuidString.prefix(10).lowercased()
+                        step = .new
+                        message = ""
+                    } catch { message = error.localizedDescription }
+                } label: { Label("New private backup", systemImage: "plus") }
             }
         }
     }
 
-#endif // os(iOS) && !EXTENSION
+    private var recovery: some View {
+        Section {
+            Text(verbatim: repo).font(.subheadline.monospaced())
+            SecureField("20 recovery words", text: $phrase)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+            Button("Verify and merge notes") {
+                guard let account else { return }
+                let words = phrase.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+                guard let seed = BackupCodec.validatedSeed(words) else {
+                    message = NSLocalizedString("Check the 20 words and their order.", comment: "")
+                    return
+                }
+                perform {
+                    try await service.connectToBackup(owner: account.login, repo: repo, token: credential, seed: seed)
+                    reset()
+                }
+            }.disabled(phrase.isEmpty || busy)
+        } footer: {
+            Text("Use the original recovery words. This combines the notes on this device with the selected backup.")
+        }
+    }
+
+    private var creation: some View {
+        Section {
+            Text(verbatim: repo).font(.subheadline.monospaced())
+            secret(phrase)
+            Toggle("I saved all 20 words in order", isOn: $confirmed)
+            Button("Create and sync") {
+                guard let account else { return }
+                perform {
+                    try await service.createBackup(owner: account.login, repo: repo, token: credential, seed: phrase)
+                    reset()
+                }
+            }.disabled(!confirmed || busy)
+        } header: { Text("Recovery words") } footer: {
+            Text("Keep these words somewhere safe, separate from the token. Teum cannot recover a lost key.")
+        }
+    }
+
+    @ViewBuilder private func secret(_ value: String) -> some View {
+        if phase == .active {
+            Text(verbatim: value).font(.body.monospaced()).lineSpacing(6).privacySensitive()
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Copy on this device for 60 seconds") {
+                UIPasteboard.general.setItems([["public.utf8-plain-text": value]],
+                    options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)])
+            }
+        } else { Image(systemName: "lock.fill") }
+    }
+
+    @ViewBuilder private var status: some View {
+        Section {
+            Text(verbatim: (state.githubUsername ?? "") + "/" + (state.repoName ?? "")).font(.subheadline.monospaced())
+            LabeledContent("Synced notes", value: String(state.syncedNotesCount))
+            LabeledContent("Pending changes", value: String(state.pendingSyncCount))
+            if let date = state.lastSyncDate {
+                LabeledContent("Last sync") { Text(date.formatted(date: .abbreviated, time: .standard)) }
+            }
+            if !state.errorMessage.isEmpty {
+                Label(state.errorMessage, systemImage: "exclamationmark.triangle").font(.footnote)
+            }
+            Button {
+                perform { await service.triggerManualSync() }
+            } label: { Label("Sync now", systemImage: "arrow.triangle.2.circlepath") }.disabled(busy)
+        } header: { Text("Private backup") }
+        Section {
+            Button { link = true } label: { Label("Link another device", systemImage: "link") }
+            DisclosureGroup("Recovery words", isExpanded: $reveal) {
+                if reveal, let seed = state.encryptionSeed { secret(seed) }
+            }
+            Button("Replace token") { renewing.toggle(); token = ""; message = "" }
+        }
+        if renewing { accountForm }
+        Section { Button("Disconnect", role: .destructive) { disconnect = true }.disabled(busy) }
+    }
+
+    private func scan() {
+        perform {
+            let result = try await GitHubBackupDetector().discover(token: credential)
+            try Task.checkCancellation()
+            account = result
+            step = .choose
+        }
+    }
+
+    private func reset() {
+        token = ""
+        phrase = ""
+        account = nil
+        confirmed = false
+        renewing = false
+        step = .account
+    }
+
+    private func perform(_ action: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        message = ""
+        operation = Task { @MainActor in
+            defer { operation = nil }
+            do { try await action() }
+            catch is CancellationError { return }
+            catch BackupCodec.Error.authenticationFailed {
+                message = NSLocalizedString("The recovery words do not unlock this backup.", comment: "")
+            }
+            catch { message = error.localizedDescription }
+        }
+    }
+}
+#endif

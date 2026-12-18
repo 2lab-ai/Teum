@@ -16,13 +16,15 @@ struct EditorHeader: View {
     var body: some View {
         HStack {
             Text(formattedDate)
-                .font(.headline)
+                .font(.subheadline.weight(.medium))
                 .foregroundColor(.secondary)
 
             Spacer()
 
-            Text("\(characterCount) characters")
-                .font(.caption)
+            Label(characterCount.formatted(), systemImage: "textformat")
+                .accessibilityLabel(Text("search_character_count"))
+                .accessibilityValue(Text(characterCount.formatted()))
+                .font(.caption.monospacedDigit())
                 .foregroundColor(.secondary)
         }
         .padding()

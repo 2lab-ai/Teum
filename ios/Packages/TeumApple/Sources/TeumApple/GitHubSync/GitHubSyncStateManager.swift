@@ -133,12 +133,12 @@
             isGitHubSyncEnabled = true
         }
 
-        func activateConnection() throws {
-            guard let githubUsername, let repoName, let githubToken, let encryptionSeed,
-                  let connection = GitHubConnection(owner: githubUsername, repo: repoName,
-                                                    token: githubToken, seed: encryptionSeed)
-            else { throw GitHubConnectionStore.Failure.incompleteConnection }
+        func activateConnection(_ connection: GitHubConnection) throws {
             try connectionStore.save(connection)
+            githubUsername = connection.owner
+            githubToken = connection.token
+            repoName = connection.repo
+            encryptionSeed = connection.seed
             isGitHubSyncEnabled = true
         }
 
@@ -219,7 +219,11 @@
         // MARK: - Computed Properties
 
         public var hasGithubSyncFeature: Bool {
+            #if TEUM_PUBLIC_BUILD
+            true
+            #else
             subscriptionManager.hasFeatureSync(.githubSync)
+            #endif
         }
 
         /// Unified sync/transfer in progress indicator

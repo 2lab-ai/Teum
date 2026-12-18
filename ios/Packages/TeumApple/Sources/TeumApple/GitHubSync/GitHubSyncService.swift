@@ -58,6 +58,7 @@
         let dayNoteManager: any DayNoteProviding
         let audioMetadata: IAudioMetadataService
         var generation = UUID()
+        var pendingCreation: String?
         var syncScheduler: QueueBasedSyncScheduler?
         /// The one sync queue; `DayNoteManager` enqueues into the same instance.
         let syncQueueManager: SyncQueueManager
@@ -117,9 +118,9 @@
 
             super.init()
 
-            syncScheduler = QueueBasedSyncScheduler(queue: syncQueueManager) { [weak self] in
+            syncScheduler = QueueBasedSyncScheduler(queue: syncQueueManager) { [weak self] automatic in
                 guard let self else { throw CancellationError() }
-                try await self.synchronizeConnected(automatic: true)
+                try await self.synchronizeConnected(automatic: automatic)
             }
             setupBindings()
             NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
@@ -196,15 +197,9 @@
 
             stateManager.$isGitHubSyncEnabled
                 .removeDuplicates()
-                .receive(on: DispatchQueue.main)
                 .sink { [weak self] value in
-                    guard let self else { return }
-                    // Only update if different to prevent loops
-                    if isGitHubSyncEnabled != value {
-                        isGitHubSyncEnabled = value
-                        // Check if we now have all credentials
-                        checkAndSetupCoordinatorIfReady()
-                    }
+                    self?.isGitHubSyncEnabled = value
+                    self?.checkAndSetupCoordinatorIfReady()
                 }
                 .store(in: &cancellables)
 
@@ -298,101 +293,26 @@
                 .assign(to: &$hasPartialSyncFailure)
         }
 
-        private func syncStateFromManager() {
-            // Initial sync handled by setupBindings() with unidirectional flow
-            // No manual syncing needed - Combine handles it automatically
-        }
-
-        // MARK: - Public Methods
-
-        public func startGitHubSync() {
-            // Reset transient UI state to avoid stale/blank screens
-            resetSeedDisplayState()
-            stateManager.generatedSeed = nil
-
-            // Always launch unified flow; VIP/튜토리얼은 플로우 내부 단계에서 처리
-            stateManager.activeSheet = nil
-            DispatchQueue.main.async { [weak self] in
-                self?.stateManager.activeSheet = .unifiedFlow
-            }
-        }
-
-        // MARK: - Seed Management
-
-        public func generateNewSeed() {
-            stateManager.generatedSeed = seedManager.generateNewSeed()
-            // In unified onboarding flow, the seed display is rendered inline by the flow.
-            // Avoid toggling a global sheet flag which can cause parent view to dismiss/present and flicker.
-            if stateManager.activeSheet != .unifiedFlow {
-                stateManager.showingSeedDisplay = true
-            }
-        }
-
-        public func validateSeed(_ seed: String) -> Bool {
-            seedManager.validateSeed(seed)
-        }
-
-        public func copySeedToClipboard() {
-            guard let seed = stateManager.generatedSeed else { return }
-            #if !EXTENSION
-                UIPasteboard.general.string = seed
-            #endif
-            stateManager.seedCopied = true // Update state manager directly
-        }
-
-        public func proceedWithSeed() {
-            guard let seed = stateManager.generatedSeed else {
-                MonoLogger.sync.warning("⚠️ proceedWithSeed: No generated seed available")
+        public func triggerManualSync(force _: Bool = false, skipValidation _: Bool = false) async {
+            guard hasSyncCredentials else {
+                showError(GitHubRevision.Failure.invalidRepository.localizedDescription)
                 return
             }
-
-            stateManager.encryptionSeed = seed
-            stateManager.showingSeedDisplay = false
-            stateManager.generatedSeed = nil
-        }
-
-        public func cancelOnboardingReset() {
-            guard !stateManager.isGitHubSyncEnabled else { return }
-            generation = UUID()
-            stateManager.cancelSetup()
-            stateManager.activeSheet = nil
-            stateManager.showingSeedDisplay = false
-            // Clear transient locals
-            generatedSeed = nil
-            showingSeedDisplay = false
-        }
-
-        /// Reset seed display state when canceling or dismissing
-        public func resetSeedDisplayState() {
-            stateManager.showingSeedDisplay = false
-            stateManager.seedCopied = false
-            stateManager.userConfirmedSeedSaved = false
-            // Don't clear generatedSeed here as user might want to try again
-        }
-
-        public func restoreFromSeed(_ seed: String) async throws {
-            guard let token = stateManager.githubToken, let owner = stateManager.githubUsername,
-                  let repo = stateManager.repoName else { throw GitHubRevision.Failure.invalidRepository }
-            try await connectToBackup(owner: owner, repo: repo, token: token, seed: seed)
-        }
-
-        public func createGitHubRepository() async {
-            guard let token = stateManager.githubToken, let seed = stateManager.encryptionSeed,
-                  !stateManager.isSyncing, !stateManager.isGitHubSyncEnabled else { return }
-            let repo = stateManager.repoName ?? "mono-backup-" + UUID().uuidString.prefix(6).lowercased()
+            setupSyncCoordinatorIfNeeded()
+            let session = generation
+            guard let task = syncScheduler?.trigger(manual: true) else {
+                let message = stateManager.errorMessage
+                showError(message.isEmpty ? GitHubRevision.Failure.changed.localizedDescription : message)
+                return
+            }
             do {
-                try await establish(owner: stateManager.githubUsername, repo: repo, token: token, seed: seed, create: true)
-                showSuccess("GitHub sync enabled successfully!")
+                try await task.value
+                guard session == generation, !Task.isCancelled, !stateManager.showingSuccessMessage else { return }
+                showSuccess("Notes synchronized successfully.")
             } catch {
+                guard session == generation, !Task.isCancelled, !(error is CancellationError) else { return }
                 showError(error.localizedDescription)
             }
-        }
-
-        public func triggerManualSync(force _: Bool = false, skipValidation _: Bool = false) async {
-            do {
-                try await synchronizeConnected()
-                showSuccess("Notes synchronized successfully.")
-            } catch { showError(error.localizedDescription) }
         }
 
         /// Get the current scheduler statistics
@@ -421,7 +341,9 @@
 
         public func confirmDisconnect() {
             generation = UUID()
+            pendingCreation = nil
             syncScheduler?.stop()
+            syncQueueManager.clearQueue()
             if let owner = stateManager.githubUsername, let repo = stateManager.repoName {
                 let key = GitHubSyncCoordinator.checkpointKey(owner, repo)
                 UserDefaults.standard.removeObject(forKey: key)
@@ -435,7 +357,6 @@
             if hasSyncCredentials { syncScheduler?.start() } else { syncScheduler?.stop() }
         }
 
-        public func showSeedGeneration() { generateNewSeed() }
 
         public func setupSyncManager() {
             stateManager.loadStoredCredentials()
@@ -467,44 +388,15 @@
 
         /// Check credentials and setup coordinator if all data is available
         private func checkAndSetupCoordinatorIfReady() {
-            if hasSyncCredentials { syncScheduler?.start() }
+            // Published values arrive in willSet. Invalidate an old pass immediately,
+            // then inspect all credential fields together after the synchronous write.
+            if syncScheduler?.isSchedulerActive == true {
+                generation = UUID()
+                syncScheduler?.stop()
+                stateManager.isSyncing = false
+            }
+            Task { @MainActor [weak self] in self?.setupSyncCoordinatorIfNeeded() }
         }
 
-        // MARK: - Safe Setter Methods
-
-        /// Safely set GitHub token through state manager
-        public func setToken(_ token: String?) {
-            // StateManager already saves to Keychain in its didSet
-            stateManager.githubToken = token
-        }
-
-        /// Safely set repository information through state manager
-        public func setRepository(username: String?, repoName: String?) {
-            stateManager.githubUsername = username
-            stateManager.repoName = repoName
-        }
-
-        /// Safely set GitHub username through state manager
-        public func setGitHubUsername(_ username: String?) {
-            stateManager.githubUsername = username
-            checkAndSetupCoordinatorIfReady()
-        }
-
-        /// Safely set repository name through state manager
-        public func setRepoName(_ repoName: String?) {
-            stateManager.repoName = repoName
-            checkAndSetupCoordinatorIfReady()
-        }
-
-        /// Safely enable/disable GitHub sync through state manager
-        public func setGitHubSyncEnabled(_ enabled: Bool) {
-            stateManager.isGitHubSyncEnabled = enabled
-        }
-
-        /// Safely set the encryption seed through state manager
-        public func setSeed(_ seed: String?) {
-            stateManager.encryptionSeed = seed
-        }
     }
-
-#endif // os(iOS) && !EXTENSION
+#endif

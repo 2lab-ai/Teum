@@ -1,13 +1,10 @@
-import AVFoundation
 import TeumCore
 import TeumApple
 import SwiftUI
-#if canImport(AVFAudio)
-    import AVFAudio
-#endif
 
 #if !EXTENSION
     /// Audio recording module handling all audio-related functionality
+    @MainActor
     struct QuickNoteAudioModule {
         @ObservedObject var state: QuickNoteState
         let audioService: AudioRecordingService
@@ -17,96 +14,55 @@ import SwiftUI
         // MARK: - Recording Control
 
         func startRecording() async {
-            // Prevent re-entry if already in a non-idle state
-            guard state.recordingPhase == .idle, audioService.state == .idle else { return }
-
-            if audioService.isPermissionGranted {
-                // Show spinner immediately before blocking operation
-                await MainActor.run {
-                    withAnimation(.easeIn(duration: 0.2)) {
-                        state.recordingPhase = .preparingStart
-                    }
+            guard state.recordingPhase == .idle, !audioService.isRecording, !state.isSaving else { return }
+            state.recordingPhase = .preparingStart
+            if !audioService.isPermissionGranted {
+                guard await audioService.requestPermission() else {
+                    state.clearAudioState()
+                    state.showingPermissionDenied = true
+                    return
                 }
-
-                // Allow UI to render the spinner before blocking
-                await Task.yield()
-
-                do {
-                    try await RecordingIsland.shared.start()
-                    await MainActor.run {
-                        withAnimation(.easeIn(duration: 0.2)) {
-                            state.recordingPhase = .recording
-                            state.isRecording = true
-                            state.isAnimating = true
-                            state.audioRecordingId = UUID()
-                        }
-                        RecordingIsland.shared.begin(aborted: { state.clearAudioState() }) { await stopRecording() }
-                    }
-                } catch {
-                    await MainActor.run {
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            state.recordingPhase = .idle
-                        }
-                    }
-                }
-            } else {
-                await checkAndRequestPermission()
             }
+
+            do {
+                try await RecordingIsland.shared.start()
+                withAnimation(.easeIn(duration: 0.2)) {
+                    state.recordingPhase = .recording
+                    state.isRecording = true
+                    state.isAnimating = true
+                    state.audioRecordingId = UUID()
+                }
+                RecordingIsland.shared.begin(aborted: recordingFailed) { await stopRecording() }
+            } catch AudioRecordingError.permissionDenied {
+                state.clearAudioState()
+                state.showingPermissionDenied = true
+            } catch {
+                recordingFailed()
+            }
+        }
+
+        private func recordingFailed() {
+            state.clearAudioState()
+            state.showingRecordingError = true
         }
 
         func stopRecording() async -> RecordingActivityAttributes.Phase {
-            // Prevent re-entry if already finishing
             guard state.recordingPhase == .recording else { return .failed }
-
-            // Show spinner immediately before blocking operation
-            await MainActor.run {
-                withAnimation(.easeIn(duration: 0.2)) {
-                    state.recordingPhase = .finishingEnd
-                }
-            }
-
-            // Allow UI to render the spinner before blocking
-            await Task.yield()
-
-            // Wait for stopRecording to complete - metadata will be ready after this
+            state.recordingPhase = .finishingEnd
             do {
                 try await audioService.stopRecording()
-                return await handleRecordingComplete()
+                return handleRecordingComplete()
             } catch {
-                await MainActor.run { state.clearAudioState() }
+                recordingFailed()
                 return .failed
-            }
-        }
-
-        // MARK: - Permission Handling
-
-        /// Called when the service does not (yet) know the microphone is allowed. The first
-        /// recording asks; an already-granted permission (e.g. switched on in iOS Settings) is
-        /// picked up. Either way the recording then starts. Denied shows the settings alert.
-        private func checkAndRequestPermission() async {
-            let denied: Bool = if #available(iOS 17.0, *) {
-                AVAudioApplication.shared.recordPermission == .denied
-            } else {
-                AVAudioSession.sharedInstance().recordPermission == .denied
-            }
-            if denied {
-                await MainActor.run { state.showingPermissionDenied = true }
-            } else if await audioService.requestPermission() {
-                await startRecording()
             }
         }
 
         // MARK: - Recording Completion
 
-        private func handleRecordingComplete() async -> RecordingActivityAttributes.Phase {
+        private func handleRecordingComplete() -> RecordingActivityAttributes.Phase {
             guard let metadata = audioService.currentRecording else {
-                await MainActor.run {
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        state.recordingPhase = .idle
-                        state.isRecording = false
-                        state.isAnimating = false
-                    }
-                }
+                recordingFailed()
                 return .failed
             }
 
@@ -137,27 +93,14 @@ import SwiftUI
             guard FileManager.default.fileExists(atPath: fileURL.path),
                   dayNoteManager.loadAudioRecordings().contains(where: { $0.id == metadata.id }),
                   dayNoteManager.saveNote(newNote) else {
-                await MainActor.run { state.clearAudioState() }
+                recordingFailed()
                 return .failed
             }
 
-            // Immediate UI refresh
-            await MainActor.run {
-                dayNoteManager.objectWillChange.send()
-                _ = dayNoteManager.loadNotes()
-            }
-
-            await SavedVoiceTranscription.enqueue(fileURL, note: newNote, recording: audioRecording, manager: dayNoteManager)
-
-            // Reset recording UI state
-            await MainActor.run {
-                withAnimation(.easeOut(duration: 0.2)) {
-                    state.recordingPhase = .idle
-                    state.isRecording = false
-                    state.isAnimating = false
-                }
-                state.clearAudioState()
-            }
+            dayNoteManager.objectWillChange.send()
+            _ = dayNoteManager.loadNotes()
+            SavedVoiceTranscription.enqueue(fileURL, note: newNote, recording: audioRecording, manager: dayNoteManager)
+            withAnimation(.easeOut(duration: 0.2)) { state.clearAudioState() }
             return .saved
         }
 
@@ -190,7 +133,7 @@ import SwiftUI
                 onDiscardToastChange?(false, "")
                 state.pendingDiscard = nil
             }
-            await SavedVoiceTranscription.enqueue(pending.fileURL, note: note, recording: recording, manager: dayNoteManager)
+            SavedVoiceTranscription.enqueue(pending.fileURL, note: note, recording: recording, manager: dayNoteManager)
         }
     }
 

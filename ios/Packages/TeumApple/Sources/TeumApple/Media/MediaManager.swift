@@ -8,6 +8,8 @@ import Foundation
 #endif
 #if canImport(UIKit)
     import UIKit
+    import ImageIO
+    import UniformTypeIdentifiers
 #endif
 import os.log
 
@@ -19,6 +21,7 @@ import os.log
         @Published public var lastError: MediaError?
 
         private let fileManager: FileManager
+        private let documentsDirectory: URL
         private let mediaDirectory: URL
         private let thumbnailDirectory: URL
         private let optimizedDirectory: URL
@@ -49,6 +52,7 @@ import os.log
         public init() {
             fileManager = .default
             let documentsPath = StorageLocation.documents(using: fileManager)
+            documentsDirectory = documentsPath
             mediaDirectory = documentsPath.appendingPathComponent("Media/Original")
             thumbnailDirectory = documentsPath.appendingPathComponent("Media/Thumbnails")
             optimizedDirectory = documentsPath.appendingPathComponent("Media/Optimized")
@@ -60,6 +64,7 @@ import os.log
         /// Testability: inject file manager and base documents directory
         public init(fileManager: FileManager, documentsDirectory: URL, loadExisting: Bool = true) {
             self.fileManager = fileManager
+            self.documentsDirectory = documentsDirectory
             mediaDirectory = documentsDirectory.appendingPathComponent("Media/Original")
             thumbnailDirectory = documentsDirectory.appendingPathComponent("Media/Thumbnails")
             optimizedDirectory = documentsDirectory.appendingPathComponent("Media/Optimized")
@@ -79,56 +84,76 @@ import os.log
 
         // MARK: - Public Methods
 
-        /// Add an image attachment to a note
         public func addImageAttachment(to noteId: UUID, image: UIImage) async throws -> MediaAttachment {
+            guard let bytes = image.jpegData(compressionQuality: 1) else {
+                throw MediaError.saveError("Cannot encode image")
+            }
+            return try await addImageAttachment(to: noteId, originalData: bytes, displayOrder: 0)
+        }
+
+        /// Keep the original format and transparency. Generate bounded previews
+        /// off the main thread, then publish only a durable index entry.
+        @MainActor
+        public func addImageAttachment(
+            to noteId: UUID, originalData: Data, displayOrder: Int
+        ) async throws -> MediaAttachment {
             isProcessing = true
             defer { isProcessing = false }
 
-            let attachmentId = UUID()
-            let originalFileName = "\(attachmentId.uuidString)_original.jpg"
-            let thumbnailFileName = "\(attachmentId.uuidString)_thumb.jpg"
-            let optimizedFileName = "\(attachmentId.uuidString)_optimized.jpg"
-
-            // Save original
-            guard let originalData = image.jpegData(compressionQuality: 1.0) else {
-                throw MediaError.saveError("Failed to convert image to JPEG")
+            let id = UUID()
+            let directories = (mediaDirectory, thumbnailDirectory, optimizedDirectory)
+            let record = try await Task.detached(priority: .userInitiated) {
+                guard let source = CGImageSourceCreateWithData(originalData as CFData, nil),
+                      let type = CGImageSourceGetType(source),
+                      let ext = UTType(type as String)?.preferredFilenameExtension,
+                      let image = UIImage(data: originalData) else {
+                    throw MediaError.loadError("Unsupported image")
+                }
+                func preview(_ size: Int) throws -> Data {
+                    let options: [CFString: Any] = [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: size
+                    ]
+                    guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+                          let data = UIImage(cgImage: cg).jpegData(compressionQuality: 0.85) else {
+                        throw MediaError.optimizationError("Cannot create preview")
+                    }
+                    return data
+                }
+                let original = directories.0.appendingPathComponent("\(id)_original.\(ext)")
+                let thumb = directories.1.appendingPathComponent("\(id)_thumb.jpg")
+                let optimized = directories.2.appendingPathComponent("\(id)_optimized.jpg")
+                do {
+                    try originalData.write(to: original, options: .atomic)
+                    try preview(240).write(to: thumb, options: .atomic)
+                    try preview(1920).write(to: optimized, options: .atomic)
+                } catch {
+                    for url in [original, thumb, optimized] { try? FileManager.default.removeItem(at: url) }
+                    throw error
+                }
+                return MediaAttachment(
+                    id: id, noteId: noteId, type: .image,
+                    originalFileName: original.lastPathComponent,
+                    thumbnailFileName: thumb.lastPathComponent,
+                    optimizedFileName: optimized.lastPathComponent,
+                    fileSize: Int64(originalData.count),
+                    width: Int(image.size.width), height: Int(image.size.height),
+                    displayOrder: displayOrder
+                )
+            }.value
+            var records = mediaAttachments
+            records[id] = record
+            do {
+                try persist(records)
+            } catch {
+                for version: MediaVersion in [.original, .thumbnail, .optimized] {
+                    if let url = getMediaURL(for: record, version: version) { try? fileManager.removeItem(at: url) }
+                }
+                throw error
             }
-
-            let originalURL = mediaDirectory.appendingPathComponent(originalFileName)
-            try originalData.write(to: originalURL)
-
-            // Create and save thumbnail (max 200x200)
-            let thumbnail = await createThumbnail(from: image, maxSize: CGSize(width: 200, height: 200))
-            if let thumbnailData = thumbnail.jpegData(compressionQuality: 0.8) {
-                let thumbnailURL = thumbnailDirectory.appendingPathComponent(thumbnailFileName)
-                try thumbnailData.write(to: thumbnailURL)
-            }
-
-            // Create and save optimized version (max 1920x1920)
-            let optimized = await optimizeImage(image, maxSize: CGSize(width: 1920, height: 1920))
-            if let optimizedData = optimized.jpegData(compressionQuality: 0.85) {
-                let optimizedURL = optimizedDirectory.appendingPathComponent(optimizedFileName)
-                try optimizedData.write(to: optimizedURL)
-            }
-
-            // Create attachment record
-            let attachment = MediaAttachment(
-                id: attachmentId,
-                noteId: noteId,
-                type: .image,
-                originalFileName: originalFileName,
-                thumbnailFileName: thumbnailFileName,
-                optimizedFileName: optimizedFileName,
-                fileSize: Int64(originalData.count),
-                width: Int(image.size.width),
-                height: Int(image.size.height)
-            )
-
-            // Store attachment
-            mediaAttachments[attachmentId] = attachment
-            saveMediaAttachments()
-
-            return attachment
+            mediaAttachments = records
+            return record
         }
 
         /// Add a video attachment to a note
@@ -139,7 +164,6 @@ import os.log
             let attachmentId = UUID()
             let fileExtension = videoURL.pathExtension.lowercased()
             let originalFileName = "\(attachmentId.uuidString)_original.\(fileExtension)"
-            let thumbnailFileName = "\(attachmentId.uuidString)_thumb.jpg"
 
             // Copy video to media directory
             let originalURL = mediaDirectory.appendingPathComponent(originalFileName)
@@ -174,7 +198,7 @@ import os.log
 
         /// Get media attachments for a specific note
         public func getAttachments(for noteId: UUID) -> [MediaAttachment] {
-            mediaAttachments.values.filter { $0.noteId == noteId }
+            mediaAttachments.values.filter { $0.noteId == noteId }.sorted { $0.displayOrder < $1.displayOrder }
         }
 
         /// Get the URL for a media file
@@ -264,12 +288,14 @@ import os.log
                     return newTask
                 }
 
-                if let image = await task.value {
+                let result = await task.value
+                taskQueue.sync {
+                    if imageTasks[key] == task { imageTasks.removeValue(forKey: key) }
+                }
+                guard !task.isCancelled else { return nil }
+                if let image = result {
                     cache.setObject(image, forKey: key as NSString)
-                    taskQueue.async { [weak self] in self?.imageTasks.removeValue(forKey: key) }
                     return image
-                } else {
-                    taskQueue.async { [weak self] in self?.imageTasks.removeValue(forKey: key) }
                 }
             }
             return nil
@@ -352,22 +378,22 @@ import os.log
             if validated.items.count != attachments.count { saveMediaAttachments() }
         }
 
+        private func persist(_ records: [UUID: MediaAttachment]) throws {
+            let validated = records.validatedValues { SchemaValidation.mediaAttachment($0) }
+            guard validated.items.count == records.count else { throw MediaError.saveError("Invalid media metadata") }
+            let url = documentsDirectory.appendingPathComponent("mediaAttachments.json")
+            try JSONEncoder().encode(validated.items).write(to: url, options: .atomic)
+        }
+
         public func saveMediaAttachments() {
-            let attachmentsURL = documentsDirectory.appendingPathComponent("mediaAttachments.json")
-            let validated = mediaAttachments.validatedValues { SchemaValidation.mediaAttachment($0) }
-            if !validated.errors.isEmpty { MonoLogger.general.warning(validated.errors.joined(separator: "; ")) }
-            guard let data = try? JSONEncoder().encode(validated.items) else { return }
-            try? data.write(to: attachmentsURL)
+            do { try persist(mediaAttachments) }
+            catch { lastError = .saveError(error.localizedDescription) }
         }
 
         /// Add or update a media attachment (for import/restore purposes)
         public func addMediaAttachment(_ attachment: MediaAttachment) {
             mediaAttachments[attachment.id] = attachment
             saveMediaAttachments()
-        }
-
-        private var documentsDirectory: URL {
-            StorageLocation.documents(using: fileManager)
         }
 
         // MARK: - IMediaService Conformance

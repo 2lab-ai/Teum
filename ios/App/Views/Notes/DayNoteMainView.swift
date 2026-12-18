@@ -18,8 +18,6 @@ import SwiftUI
         @Binding var quickNoteTemplate: String?
         @Binding var shouldStartRecording: Bool
 
-        // Test Quick Voice UI
-        @State private var showQuickVoiceUITest = false
         // Discard toast state
         @State private var showDiscardToast = false
         @State private var discardToastMessage = ""
@@ -33,7 +31,6 @@ import SwiftUI
         var body: some View {
             NavigationStack {
                 VStack(spacing: 0) {
-                    // Using minimal version for simplicity
                     // Quick note input at top (always visible)
                     QuickNoteInputView(
                         text: $quickNoteText,
@@ -63,7 +60,8 @@ import SwiftUI
                         Text(NSLocalizedString("tab_calendar", comment: "")).tag(1)
                     }
                     .pickerStyle(.segmented)
-                    .padding(12)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
                     .id(languageManager.currentLanguage)
 
                     if selection == 0 {
@@ -71,21 +69,14 @@ import SwiftUI
                             isListSheetPresented = presented
                         }
                     } else {
-                        DayNoteCalendarView(deepLinkDate: $deepLinkDate)
+                        DayNoteCalendarView(deepLinkDate: $deepLinkDate) { presented in
+                            isListSheetPresented = presented
+                        }
                     }
                 }
                 .navigationTitle(Text(NSLocalizedString("tab_notes", comment: "")))
                 .background(Color("backgroundPrimary"))
-                // .toolbar {
-                //     ToolbarItem(placement: .navigationBarTrailing) {
-                //         Button {
-                //             showQuickVoiceUITest = true
-                //         } label: {
-                //             Label("Test Voice UI", systemImage: "waveform")
-                //         }
-                //         .accessibilityIdentifier("test_quick_voice_ui_button")
-                //     }
-                // }
+                .navigationBarTitleDisplayMode(.inline)
             }
             .overlay(alignment: .bottom) {
                 if showDiscardToast {
@@ -105,7 +96,10 @@ import SwiftUI
                 openQuickNoteIfRequested()
             }
             .onChange(of: deepLinkNoteID, initial: true) { _, id in
-                if id != nil { selection = 0 }
+                if id != nil, !isListSheetPresented { selection = 0 }
+            }
+            .onChange(of: isListSheetPresented) { _, shown in
+                if !shown, deepLinkNoteID != nil { selection = 0 }
             }
             #if TEUM_CAPTURE && targetEnvironment(simulator)
             .onReceive(NotificationCenter.default.publisher(for: CaptureDemo.calendar)) { _ in
@@ -117,9 +111,6 @@ import SwiftUI
             // that is not on screen yet cannot take the cursor.
             .onChange(of: shouldOpenQuickNote) { _, requested in
                 if requested, isOnScreen { openQuickNoteIfRequested() }
-            }
-            .fullScreenCover(isPresented: $showQuickVoiceUITest) {
-                QuickVoiceRecordingTestView()
             }
         }
 

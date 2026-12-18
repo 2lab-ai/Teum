@@ -16,10 +16,10 @@ Android의 노트는 SQLite에 저장한다. Rust가 목록 노출과 글자 수
 |---|---|---|
 | 메모 탭에서 목록과 달력을 오간다 | 상단 빠른 입력은 두 보기에서 공유한다. 본문과 사진이 모두 없으면 마이크가, 하나라도 있으면 전송 버튼이 나온다. | [DayNoteMainView](../ios/App/Views/Notes/DayNoteMainView.swift) · [QuickNoteInputField](../ios/App/Views/Notes/Quick/Components/QuickNoteInputField.swift) |
 | 다른 탭 또는 이미 열린 메모 탭에서 `teum://quicknote`를 연다 | 표시 중인 입력란에 0.1초 간격으로 최대 20회 포커스를 요청한다. 목록 편집기나 검색 시트가 열려 있으면 요청을 버린다. 유효한 템플릿은 문구만 채운다. | [ContentView](../ios/App/ContentView.swift) · [DayNoteMainView](../ios/App/Views/Notes/DayNoteMainView.swift) |
-| 글을 입력하거나 사진만 붙이고 전송한다 | 새 ID와 현재 시각으로 한 건을 만든다. 사진 선택기에서 한 번에 이미지 10개까지 선택할 수 있고, 붙여넣은 이미지도 미리보기에서 뺄 수 있다. 저장을 시도한 뒤 입력을 비운다. | [QuickNoteInputView](../ios/App/Views/Notes/Quick/QuickNoteInputView.swift) · [QuickNoteMediaModule](../ios/App/Views/Notes/Quick/Components/QuickNoteMediaModule.swift) |
+| 글을 입력하거나 사진만 붙이고 전송한다 | 새 ID와 현재 시각으로 한 건을 만든다. 사진 선택기에서 한 번에 이미지 10개까지 선택할 수 있고, 붙여넣은 이미지도 미리보기에서 뺄 수 있다. 본문과 첨부 저장이 성공한 뒤에 입력을 비운다. | [QuickNoteInputView](../ios/App/Views/Notes/Quick/QuickNoteInputView.swift) · [QuickNoteMediaModule](../ios/App/Views/Notes/Quick/Components/QuickNoteMediaModule.swift) |
 | 목록의 더하기 또는 기존 카드를 누른다 | 새 메모는 새 ID로, 편집은 기존 ID로 저장한다. 글 앞뒤 공백은 제거한다. 변경 후 취소하면 폐기할지 묻는다. 편집기에서 녹음, 음성 파일 가져오기와 사진 선택도 할 수 있다. | [DayNoteListView](../ios/App/Views/Notes/List/DayNoteListView.swift) · [EditorToolbar](../ios/App/Views/Notes/Editor/EditorToolbar.swift) · [DayNoteEditorView](../ios/App/Views/Notes/Editor/DayNoteEditorView.swift) · [EditorSaveHandler](../ios/App/Views/Notes/Editor/EditorSaveHandler.swift) |
 
-**저장에 실패해도 입력창이 비워질 수 있다.** 빠른 입력은 사진 처리에 성공한 ID만 넣고, `saveNote`의 반환값과 무관하게 초기화한다. 편집기는 사진만 있고 본문이 빈 문자열이면 저장을 비활성화한다. 녹음이나 사진 처리 오류를 기록한 뒤 남은 내용만 저장할 수도 있다. 저장 후 같은 ID의 첨부를 다시 읽어 확인해야 한다.
+**이미지와 본문은 같은 초안에 속한다.** [붙여넣기 처리](../ios/App/Views/Notes/Media/NoteImageInput.swift)는 시스템 붙여넣기와 키보드 입력을 받는다. 사진만 있는 메모도 저장할 수 있다. 미디어 저장이나 본문 반영이 실패하면 오류를 보여 주고 재시도할 입력을 남긴다. 달력에서도 공통 편집기를 사용해 날짜와 녹음·첨부 연결을 보존한다.
 
 근거 — [QuickNoteMediaModule](../ios/App/Views/Notes/Quick/Components/QuickNoteMediaModule.swift) · [DayNoteEditorView](../ios/App/Views/Notes/Editor/DayNoteEditorView.swift) · [EditorSaveHandler](../ios/App/Views/Notes/Editor/EditorSaveHandler.swift)
 

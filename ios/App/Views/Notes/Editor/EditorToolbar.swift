@@ -11,9 +11,10 @@ struct EditorToolbar: View {
     let onAudioRecorded: (URL, TimeInterval) async -> Bool
     let onAudioImported: (ImportedAudio) -> Void
     @Binding var selectedPhotos: [PhotosPickerItem]
+    let onImages: ([NSItemProvider]) -> Void
 
     var body: some View {
-        HStack(spacing: 20) {
+        HStack(spacing: 14) {
             // Audio recording button
             AudioRecordingButton(onRecordingComplete: onAudioRecorded)
 
@@ -30,8 +31,12 @@ struct EditorToolbar: View {
                 ) {
                     Image(systemName: "photo")
                         .font(.system(size: 20))
-                        .foregroundColor(.blue)
+                        .foregroundStyle(Color.primary)
+                        .frame(width: 44, height: 44)
                 }
+                .accessibilityLabel(Text("note.addPhoto"))
+
+                NoteImagePasteButton(receive: onImages)
             #endif
 
             Spacer()
@@ -40,10 +45,11 @@ struct EditorToolbar: View {
             if hasChanges {
                 Image(systemName: "circle.fill")
                     .font(.system(size: 6))
-                    .foregroundColor(.orange)
+                    .foregroundStyle(Color.primary)
             }
         }
-        .padding()
-        .background(Color(UIColor.systemBackground))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Color("backgroundPrimary"))
     }
 }

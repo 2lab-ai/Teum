@@ -1,60 +1,42 @@
+#if !EXTENSION
 import TeumApple
 import SwiftUI
 
-#if !EXTENSION
-    /// Text input field component with action buttons
-    struct QuickNoteInputField: View {
-        @Binding var text: String
-        @FocusState.Binding var isFocused: Bool
-        let hasMediaSelected: Bool
-        let recordingPhase: RecordingPhase
-        let onMicTap: () -> Void
-        let onSubmit: () -> Void
+struct QuickNoteInputField: View {
+    @Binding var text: String
+    @FocusState.Binding var isFocused: Bool
+    let hasMediaSelected: Bool
+    let recordingPhase: RecordingPhase
+    let onMicTap: () -> Void
+    let onSubmit: () -> Void
+    let onImages: ([NSItemProvider]) -> Void
 
-        var body: some View {
-            HStack(spacing: 8) {
-                TextField(NSLocalizedString("quick_note_placeholder", comment: ""), text: $text)
-                    .focused($isFocused)
-                    .accessibilityIdentifier("quickNote.input") // UITests: A4
-                    .font(.system(size: 16))
-                    .submitLabel(.done)
+    private var canSubmit: Bool {
+        hasMediaSelected || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
-                actionButtons
-            }
-        }
-
-        private var actionButtons: some View {
-            HStack(spacing: 8) {
-
-                // Submit button
-                if !text.isEmpty || hasMediaSelected {
-                    Button(action: onSubmit) {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .foregroundColor(.blue)
-                            .font(.system(size: 20))
-                    }
+    var body: some View {
+        HStack(spacing: 6) {
+            NoteTextInput(text: $text, focused: $isFocused, multiline: false, onImages: onImages, submit: onSubmit)
+                .frame(height: 44)
+            if recordingPhase == .preparingStart || recordingPhase == .finishingEnd {
+                ProgressView().frame(width: 44, height: 44)
+            } else {
+                Button(action: canSubmit ? onSubmit : onMicTap) {
+                    Image(systemName: canSubmit ? "arrow.up" : "mic.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color("backgroundPrimary"))
+                        .frame(width: 36, height: 36)
+                        .background(Color.primary, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                else {
-                    // Microphone button for voice recording with spinner during transitions
-                    ZStack {
-                        // Show spinner during state transitions
-                        if recordingPhase == .preparingStart || recordingPhase == .finishingEnd {
-                            ProgressView()
-                                .scaleEffect(0.8)
-                                .frame(width: 20, height: 20)
-                        } else {
-                            Button(action: onMicTap) {
-                                Image(systemName: "mic.fill")
-                                    .foregroundColor(recordingPhase == .recording ? .red : .blue)
-                                    .font(.system(size: 20))
-                            }
-                            // Disable during all non-idle states to prevent multiple clicks
-                            .disabled(recordingPhase != .idle)
-                        }
-                    }
-                    .frame(width: 20, height: 20) // Fixed frame to prevent layout shift
-                }
+                .buttonStyle(.plain)
+                .disabled(recordingPhase != .idle)
+                .accessibilityLabel(canSubmit ? Text("note.send") : Text("note.record"))
+                .accessibilityIdentifier(canSubmit ? "quickNote.submit" : "quickNote.record")
             }
         }
     }
+}
 #endif

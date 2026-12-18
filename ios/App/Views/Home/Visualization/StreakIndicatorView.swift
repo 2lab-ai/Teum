@@ -11,29 +11,22 @@
 
     struct StreakIndicatorView: View {
         let streakData: Streak
-        @State private var isAnimating = false
         @State private var showingCalendar = false
 
         var body: some View {
             VStack(alignment: .trailing, spacing: 4) {
                 // Streak count with flame
                 HStack(spacing: 4) {
-                    Text(streakData.emoji)
-                        .font(.system(size: 20))
-                        .scaleEffect(isAnimating ? 1.1 : 1.0)
-                        .animation(
-                            Animation.easeInOut(duration: 1.0)
-                                .repeatForever(autoreverses: true),
-                            value: isAnimating
-                        )
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 18))
 
                     Text("\(streakData.currentStreak)")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.primary)
                 }
 
                 // Streak label
-                Text(streakData.currentStreak == 1 ? "day" : "days")
+                Text("streak_current")
                     .font(.caption)
                     .foregroundColor(.secondary)
 
@@ -41,11 +34,11 @@
                 if let nextMilestone = streakData.nextMilestone {
                     ProgressView(value: streakData.progressToNextMilestone)
                         .progressViewStyle(LinearProgressViewStyle())
-                        .tint(.orange)
+                        .tint(Color.primary)
                         .scaleEffect(x: 1, y: 0.6, anchor: .center)
                         .frame(width: 50)
 
-                    Text("\(nextMilestone) days")
+                    Text(String(format: NSLocalizedString("streak_days_format", comment: ""), nextMilestone))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
@@ -53,11 +46,6 @@
             .padding(12)
             .background(Color.gray.opacity(0.1))
             .cornerRadius(12)
-            .onAppear {
-                if streakData.currentStreak > 0 {
-                    isAnimating = true
-                }
-            }
             .onTapGesture {
                 // Show detailed streak view
                 showStreakDetails()

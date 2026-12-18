@@ -132,6 +132,30 @@ fn snapshot(notes: &BTreeMap<String, Note>) -> Result<BTreeMap<String, String>> 
         .map(|(k, n)| Ok((k.clone(), fingerprint(n)?)))
         .collect()
 }
+// Older nonempty backups predate the atomic index. Require a matching
+// index before interpreting any missing note as an intentional deletion.
+fn verify_index(
+    base: &BTreeMap<String, String>,
+    paths: &BTreeMap<String, String>,
+    index: Option<&Value>,
+) -> Result<()> {
+    let missing = base.keys().any(|id| !paths.contains_key(id));
+    let required =
+        missing || paths.is_empty() || index.is_some_and(|v| v["syncType"] == "single_commit");
+    if index.is_some_and(|v| !v.is_object())
+        || (required
+            && !index.is_some_and(|v| {
+                v["version"] == "3.0" && v["noteCount"].as_u64() == Some(paths.len() as u64)
+            }))
+    {
+        return Err(
+            "백업의 메모 개수가 맞지 않아 동기화를 중단했어요. 이 기기에는 변경 사항이 없어요."
+                .into(),
+        );
+    }
+    Ok(())
+}
+
 fn reconcile(
     db: &mut Db,
     mut remote: BTreeMap<String, Note>,
@@ -145,15 +169,21 @@ fn reconcile(
         let id = require(action, "id")?;
         let kind = require(action, "kind")?;
         match kind {
-            "same" | "absent" => (),
+            "absent" => (),
+            "same" => {
+                // A previous desktop build may have saved the references alone.
+                if let (Some(local), Some(incoming)) = (db.notes.get_mut(id), remote.remove(id)) {
+                    local.photos = incoming.photos;
+                }
+            }
             "pull" | "conflict" => {
                 if kind == "conflict" {
                     let copy = require(action, "copy")?.to_string();
                     let mut original = db.notes.get(id).ok_or(MISSING)?.clone();
-                    if original.media_count() != 0
-                        || original.row["audioRecordingIds"]
-                            .as_array()
-                            .is_some_and(|a| a.len() > 1)
+                    photos::fork(&mut original)?;
+                    if original.row["audioRecordingIds"]
+                        .as_array()
+                        .is_some_and(|a| a.len() > 1)
                     {
                         return Err("첨부가 있는 메모가 양쪽에서 변경됐습니다. 모바일에서 먼저 동기화하세요.".into());
                     }
@@ -177,7 +207,22 @@ fn reconcile(
                 db.notes
                     .insert(id.into(), remote.remove(id).ok_or(MISSING)?);
             }
-            "push" => writes.push(id.into()),
+            "push" => {
+                if let (Some(local), Some(incoming)) = (db.notes.get_mut(id), remote.remove(id)) {
+                    for (photo, name) in incoming.photos {
+                        if local.row["mediaAttachmentIds"]
+                            .as_array()
+                            .is_some_and(|ids| {
+                                ids.iter()
+                                    .any(|value| value.as_str() == Some(photo.as_str()))
+                            })
+                        {
+                            local.photos.entry(photo).or_insert(name);
+                        }
+                    }
+                }
+                writes.push(id.into());
+            }
             "delete" => deletes.push(id.into()),
             "trash" => {
                 db.notes.get_mut(id).ok_or(MISSING)?.deleted = Some(Utc::now().timestamp_millis())
@@ -189,6 +234,8 @@ fn reconcile(
 }
 #[path = "audio.rs"]
 mod audio;
+#[path = "sync_media.rs"]
+mod media;
 pub(super) use audio::Downloads;
 fn remote_note(
     git: &Git<'_>,
@@ -247,6 +294,9 @@ fn remote_note(
             if audio.is_none() {
                 let ext = file.rsplit_once('.').ok_or(MISSING)?.1.to_ascii_lowercase();
                 let hash = meta["sha256Hash"].as_str().filter(|s| !s.is_empty());
+                if photos::is_photo(&ext) {
+                    return Err(MISSING.into());
+                }
                 audio = downloads.fetch(&ext, size, hash, || crypt(key, git.blob(blob)?, false))?;
             }
         }
@@ -256,6 +306,7 @@ fn remote_note(
         date,
         audio,
         audio_local: false,
+        photos: BTreeMap::new(),
         deleted: None,
     })
 }
@@ -292,7 +343,7 @@ fn publish_note(
         "hasAudioContent":n.audio.is_some(),"hasMediaContent":n.media_count()>0});
     git.put(diff, path, crypt(key, serde_json::to_vec(&v)?, true)?)
 }
-pub fn run(db: &mut Db, v: &Value, home: &Path) -> Result<()> {
+pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -> Result<()> {
     let op = require(v, "op")?;
     if op == "disconnect" {
         if db.repo.is_some() {
@@ -300,6 +351,7 @@ pub fn run(db: &mut Db, v: &Value, home: &Path) -> Result<()> {
         }
         db.base.clear();
         db.head = None;
+        db.media_ready = false;
         db.validator = None;
         db.verified_at = None;
         db.repo = None;
@@ -341,6 +393,7 @@ pub fn run(db: &mut Db, v: &Value, home: &Path) -> Result<()> {
     let now = Utc::now().timestamp();
     if !new_link
         && !db.dirty
+        && db.media_ready
         && v["probe"] == true
         && db
             .verified_at
@@ -366,7 +419,7 @@ pub fn run(db: &mut Db, v: &Value, home: &Path) -> Result<()> {
     let reference = git.get(&format!("/git/ref/heads/{branch}"))?;
     let head = require(&reference["object"], "sha")?;
     db.verified_at = Some(now);
-    if db.head.as_deref() == Some(head) && !db.dirty && !new_link {
+    if db.media_ready && db.head.as_deref() == Some(head) && !db.dirty && !new_link {
         return Ok(());
     }
     let commit = git.get(&format!("/git/commits/{head}"))?;
@@ -409,27 +462,32 @@ pub fn run(db: &mut Db, v: &Value, home: &Path) -> Result<()> {
     {
         return Err(MISSING.into());
     }
-    let mut downloads = Downloads::new(home);
+    let manifest = match files.get(media::PATH) {
+        Some(sha) => media::Manifest::parse(&git.blob(sha)?)?,
+        None => media::Manifest::default(),
+    };
     let mut remote = BTreeMap::new();
     let mut paths = BTreeMap::new();
     for (path, sha) in files
         .iter()
         .filter(|(path, _)| path.starts_with("notes/") && path.ends_with(".enc"))
     {
-        let n = remote_note(&git, &files, &key, &mut downloads, path, sha)?;
+        let mut n = remote_note(&git, &files, &key, downloads, path, sha)?;
+        manifest.download(&git, &files, &key, downloads, &mut n)?;
         let id = require(&n.row, "id")?.to_string();
         if paths.insert(id.clone(), path.clone()).is_some() {
             return Err(MISSING.into());
         }
         remote.insert(id, n);
     }
-    if paths.is_empty() {
-        let info: Value =
-            serde_json::from_slice(&git.blob(files.get("metadata.json").ok_or(MISSING)?)?)?;
-        if info["version"] != "3.0" || info["noteCount"] != 0 {
-            return Err(MISSING.into());
-        }
-    }
+    let index: Option<Value> = match files
+        .get("metadata.json")
+        .or_else(|| files.get("manifest.json"))
+    {
+        Some(sha) => Some(serde_json::from_slice(&git.blob(sha)?)?),
+        None => None,
+    };
+    verify_index(&db.base, &paths, index.as_ref())?;
     let (writes, deletes) = reconcile(db, remote)?;
     downloads.install(db)?;
     let mut diff = vec![];
@@ -451,6 +509,17 @@ pub fn run(db: &mut Db, v: &Value, home: &Path) -> Result<()> {
     let base = snapshot(&db.notes)?;
     let mut final_head = head.to_string();
     if !diff.is_empty() {
+        if files.contains_key(media::PATH)
+            || db
+                .notes
+                .values()
+                .any(|n| n.deleted.is_none() && n.media_count() > 0)
+        {
+            let record = manifest.rebuild(db, home, |path, bytes| {
+                git.put(&mut diff, path, crypt(&key, bytes, true)?)
+            })?;
+            git.put(&mut diff, media::PATH, serde_json::to_vec(&record)?)?;
+        }
         let metadata = json!({"version":"3.0","noteCount":base.len(),"syncDate":iso(Utc::now().timestamp_millis())?,"syncType":"single_commit"});
         git.put(&mut diff, "metadata.json", serde_json::to_vec(&metadata)?)?;
         let tree = git.post("/git/trees", json!({"base_tree":tree,"tree":diff}))?;
@@ -464,6 +533,13 @@ pub fn run(db: &mut Db, v: &Value, home: &Path) -> Result<()> {
             &format!("/git/refs/heads/{branch}"),
             Some(json!({"sha":final_head,"force":false})),
         )?;
+    } else {
+        // A pull can take several seconds. Do not advance the local baseline
+        // if another device has replaced this revision in the meantime.
+        let current = git.get(&format!("/git/ref/heads/{branch}"))?;
+        if require(&current["object"], "sha")? != head {
+            return Err("다른 기기에서 백업을 변경했어요. 다음 동기화에서 다시 시도해요.".into());
+        }
     }
     if new_link {
         vault::set(&Zeroizing::new(serde_json::to_vec(&login)?))?;
@@ -474,7 +550,7 @@ pub fn run(db: &mut Db, v: &Value, home: &Path) -> Result<()> {
     db.base = base;
     db.head = Some(final_head);
     db.dirty = false;
-    downloads.finish();
+    db.media_ready = true;
     Ok(())
 }
 
@@ -490,8 +566,25 @@ mod tests {
             deleted: None,
             audio: None,
             audio_local: false,
+            photos: BTreeMap::new(),
         }
     }
+    #[test]
+    fn partial_tree_cannot_remove_a_local_note() {
+        let mut remote = BTreeMap::from([(A.to_string(), "note".to_string())]);
+        let empty = BTreeMap::new();
+        let index = json!({"version":"3.0","syncType":"single_commit","noteCount":1});
+        assert!(verify_index(&empty, &remote, None).is_ok());
+        assert!(verify_index(&empty, &empty, None).is_err());
+        assert!(verify_index(&remote, &empty, Some(&index)).is_err());
+        let mut base = remote.clone();
+        base.insert(B.to_string(), "second".to_string());
+        assert!(verify_index(&base, &remote, None).is_err());
+        assert!(verify_index(&base, &remote, Some(&index)).is_ok());
+        remote.insert(B.to_string(), "second".to_string());
+        assert!(verify_index(&empty, &remote, Some(&index)).is_err());
+    }
+
     #[test]
     fn initial_union_then_confirmed_remote_delete() {
         let mut db = Db::default();

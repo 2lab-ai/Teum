@@ -59,7 +59,7 @@ impl<'a> Downloads<'a> {
         Ok(true)
     }
 
-    pub(super) fn fetch(
+    pub(crate) fn fetch(
         &mut self,
         ext: &str,
         size: u64,
@@ -106,7 +106,7 @@ impl<'a> Downloads<'a> {
         let used: std::collections::BTreeSet<_> = db
             .notes
             .values()
-            .filter_map(|n| n.audio.as_deref())
+            .flat_map(|n| n.audio.iter().chain(n.photos.values()).map(String::as_str))
             .collect();
         for (name, path) in &self.staged {
             if !used.contains(name.as_str()) {
@@ -160,6 +160,7 @@ mod tests {
                 date: 0,
                 audio: Some(name.clone()),
                 audio_local: false,
+                photos: BTreeMap::new(),
                 deleted: None,
             },
         );

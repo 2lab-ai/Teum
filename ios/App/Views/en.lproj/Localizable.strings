@@ -8,7 +8,7 @@
 "extra_description" = "Upcoming widgets: Mono Calendar, Mono Todo, Mono Weather";
 
 "tab_home" = "Home";
-"tab_dday" = "D-day";
+"tab_dday" = "D-Day";
 "tab_notes" = "Notes";
 "tab_settings" = "Settings";
 
@@ -63,16 +63,16 @@
 "widget_dday_no_title" = "No Title";
 
 /* Tutorial */
-"tutorial_welcome_title" = "Welcome to Teum";
-"tutorial_welcome_description" = "Your personal time capsule for thoughts, moments, and memories";
-"tutorial_daynotes_title" = "Daily Notes";
-"tutorial_daynotes_description" = "Write notes throughout your day in a Twitter-style timeline. Express yourself with simple taps.";
-"tutorial_widgets_title" = "Beautiful Widgets";
-"tutorial_widgets_description" = "Add beautiful widgets to your home screen for quick access to your notes and important dates.";
-"tutorial_dday_title" = "D-Day Tracking";
-"tutorial_dday_description" = "Count down to special events and track important milestones with customizable D-Day widgets.";
-"tutorial_getstarted_title" = "Let's Get Started!";
-"tutorial_getstarted_description" = "Ready to start your journey? Create your first note and begin capturing your daily moments.";
+"tutorial_welcome_title" = "Your year, one dot at a time";
+"tutorial_welcome_description" = "Each dot represents one day. A solid dot marks a day you wrote or recorded something.";
+"tutorial_daynotes_title" = "Write, paste or record";
+"tutorial_daynotes_description" = "Paste a photo into a note or start recording with one tap. Your notes are saved on this device.";
+"tutorial_widgets_title" = "Quick access";
+"tutorial_widgets_description" = "Use a widget to start a note or check the time left today.";
+"tutorial_dday_title" = "Dates that matter";
+"tutorial_dday_description" = "Set a D-Day to see the countdown on Home and in a widget.";
+"tutorial_getstarted_title" = "Your first note";
+"tutorial_getstarted_description" = "Start with a sentence about today.";
 
 /* ============================ */
 /* [DayWidget] */
@@ -458,9 +458,9 @@
 "activity_patterns" = "Activity Patterns";
 "time_slot_details" = "Time Slot Details";
 "streak_calendar" = "Streak Calendar";
-"streak_calendar_title" = "Streak Calendar";
-"streak_current" = "Current Streak";
-"streak_longest" = "Longest Streak";
+"streak_calendar_title" = "Journal activity";
+"streak_current" = "Current streak";
+"streak_longest" = "Longest streak";
 "streak_wrote_note" = "Wrote note";
 "streak_no_note" = "No note";
 "streak_days_format" = "%d days";
@@ -561,10 +561,11 @@
 "weekday_sun" = "Sun";
 
 /* D-Day */
-"dday_no_items" = "No D-Days yet!";
-"dday_tap_to_create" = "Tap the button below to create your first D-Day.";
+"dday_no_items" = "No dates yet";
+"dday_tap_to_create" = "Keep a date in sight on your home screen.";
 "dday_create_button" = "Create D-Day";
 "dday_color_section" = "D-Day Color";
+"dday_custom_color" = "Custom color";
 "dday_color_option" = "Color Option";
 
 /* Notes Calendar */
@@ -572,10 +573,10 @@
 "calendar_add_note_placeholder" = "Add a note for this day...";
 
 /* Tutorial */
-"tutorial_customize_title" = "Make It Yours";
-"tutorial_customize_description" = "Customize themes and colors to match your style. Choose from beautiful pre-made themes or create your own.";
+"tutorial_customize_title" = "Choose your appearance";
+"tutorial_customize_description" = "Select light or dark mode in Settings, or match your system appearance.";
 "tutorial_sync_title" = "GitHub Backup";
-"tutorial_sync_description" = "Back up your notes, encrypted, to your own private GitHub repository. Turn it on in Settings → GitHub backup (Plus).";
+"tutorial_sync_description" = "Back up encrypted notes to a private repository. Open GitHub in Settings to connect an existing backup.";
 
 /* Activity Insights */
 "activity_person_format" = "%@ Person";
@@ -765,9 +766,9 @@
 "home.today" = "Today";
 "home.streak" = "Daily streak · %d";
 "home.voice.streak" = "Voice streak · %d";
-"home.voice.done" = "You recorded today. Tap to record again.";
-"home.voice.keep" = "Record a thought to keep your streak going.";
-"home.voice.first" = "Tap to record a thought about today.";
+"home.voice.done" = "Recorded today";
+"home.voice.keep" = "Keep it going today.";
+"home.voice.first" = "Try a voice note today.";
 "note.copyImage" = "Copy note as an image";
 "note.imageCopied" = "Images copied · %d";
 "note.imageTooLong" = "This note is too long to copy at once. Split it into shorter notes.";
@@ -775,3 +776,74 @@
 "note.calendar.add" = "Add to Calendar";
 "note.calendar.title" = "Teum note";
 "note.calendar.missing" = "Note not found on this device.";
+
+"home.more" = "More";
+"home.daysLeft" = "Days left";
+"home.daysLogged" = "Days logged";
+"home.dailyStreak" = "Day streak";
+"home.loggedKey" = "Logged";
+"home.record" = "Record";
+"home.write" = "Quick note";
+"note.pasteImage" = "Paste photo";
+"note.addPhoto" = "Add photos";
+"note.removePhoto" = "Remove photo";
+"note.imageImportFailed" = "Couldn't read the photo. Try copying it again.";
+"note.writeFailed" = "Could not save. Your draft is still here.";
+"note.send" = "Save note";
+"note.new" = "New note";
+"note.edit" = "Edit note";
+"note.discard" = "Discard changes?";
+"note.keepEditing" = "Keep editing";
+"note.discardAction" = "Discard";
+"note.record" = "Record";
+"note.stop" = "Stop and save";
+
+/* Voice notes */
+"Recording Error" = "Recording Error";
+"Recording failed" = "Recording failed";
+"Playback failed" = "Playback failed";
+"Microphone Access Required" = "Microphone Access Required";
+"Open Settings" = "Open Settings";
+"Start recording" = "Start recording";
+"Stop recording" = "Stop recording";
+"Play" = "Play";
+"Pause" = "Pause";
+"OK" = "OK";
+
+/* Verified GitHub connection */
+"Connect or restore a backup" = "Connect or restore a backup";
+"Use a device link" = "Use a device link";
+"Back" = "Back";
+"Done" = "Done";
+"Verifying backup…" = "Verifying backup…";
+"Disconnect this device?" = "Disconnect this device?";
+"Disconnect" = "Disconnect";
+"Cancel" = "Cancel";
+"Local notes and the private backup will be kept." = "Local notes and the private backup will be kept.";
+"Personal access token" = "Personal access token";
+"Verify and replace token" = "Verify and replace token";
+"Find my backups" = "Find my backups";
+"Create a token on GitHub" = "Create a token on GitHub";
+"GitHub account" = "GitHub account";
+"Allow Contents read and write on your private backup. Creating a repository also requires Administration write access. Searching never creates a repository." = "Allow Contents read and write on your private backup. Creating a repository also requires Administration write access. Searching never creates a repository.";
+"No accessible backup found. Check access to your private mono-backup-* repositories." = "No accessible backup found. Check access to your private mono-backup-* repositories.";
+"Backups that could not be verified" = "Backups that could not be verified";
+"Search again" = "Search again";
+"New private backup" = "New private backup";
+"20 recovery words" = "20 recovery words";
+"Verify and merge notes" = "Verify and merge notes";
+"Check the 20 words and their order." = "Check the 20 words and their order.";
+"Use the original recovery words. This combines the notes on this device with the selected backup." = "Use the original recovery words. This combines the notes on this device with the selected backup.";
+"I saved all 20 words in order" = "I saved all 20 words in order";
+"Create and sync" = "Create and sync";
+"Recovery words" = "Recovery words";
+"Keep these words somewhere safe, separate from the token. Teum cannot recover a lost key." = "Keep these words somewhere safe, separate from the token. Teum cannot recover a lost key.";
+"Copy on this device for 60 seconds" = "Copy on this device for 60 seconds";
+"Synced notes" = "Synced notes";
+"Pending changes" = "Pending changes";
+"Last sync" = "Last sync";
+"Sync now" = "Sync now";
+"Private backup" = "Private backup";
+"Link another device" = "Link another device";
+"Replace token" = "Replace token";
+"The recovery words do not unlock this backup." = "The recovery words do not unlock this backup.";

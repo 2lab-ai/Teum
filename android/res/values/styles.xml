@@ -1,0 +1,24 @@
+<resources>
+    <style name="TeumLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#101010</item>
+        <item name="android:colorControlActivated">#101010</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:alertDialogTheme">@style/TeumDialogLight</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="TeumDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#F8F8F8</item>
+        <item name="android:colorControlActivated">#F8F8F8</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:alertDialogTheme">@style/TeumDialogDark</item>
+    </style>
+    <style name="TeumDialogLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#101010</item>
+        <item name="android:colorControlActivated">#101010</item>
+    </style>
+    <style name="TeumDialogDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#F8F8F8</item>
+        <item name="android:colorControlActivated">#F8F8F8</item>
+    </style>
+</resources>

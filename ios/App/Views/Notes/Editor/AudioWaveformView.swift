@@ -42,7 +42,7 @@
 
                             context.fill(
                                 Path(roundedRect: rect, cornerRadius: barWidth / 2),
-                                with: .color(.blue.opacity(opacity * 0.8))
+                                with: .color(.primary.opacity(opacity * 0.8))
                             )
                         }
 
@@ -150,9 +150,9 @@
 
         private func levelColor(for index: Int) -> Color {
             switch index {
-            case 0, 1: .green
-            case 2, 3: .yellow
-            case 4: .red
+            case 0, 1: .primary.opacity(0.55)
+            case 2, 3: .primary.opacity(0.8)
+            case 4: .primary
             default: .gray
             }
         }

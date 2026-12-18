@@ -37,7 +37,7 @@ swiftc = Path(output("xcrun", "--sdk", platform, "--find", "swiftc"))
 app = stage / "Mono.app"
 widget = app / "PlugIns/WidgetExtension.appex"
 (app if demo else widget).mkdir(parents=True)
-flags = [swiftc, "-sdk", sdk, "-target", triple, "-parse-as-library",
+flags = [swiftc, "-D", "TEUM_PUBLIC_BUILD", "-sdk", sdk, "-target", triple, "-parse-as-library",
          "-I", native / "Headers", "-I", stage, "-whole-module-optimization",
          "-module-cache-path", os.environ["CLANG_MODULE_CACHE_PATH"],
          "-Xfrontend", "-disable-sandbox"]

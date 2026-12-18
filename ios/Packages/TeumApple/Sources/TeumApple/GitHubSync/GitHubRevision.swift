@@ -33,6 +33,8 @@ struct GitHubRevision {
         else { throw Failure.invalidRepository }
         let info = try await api.getRepositoryInfo(owner: owner, repo: repo, token: token)
         guard info["private"] as? Bool == true,
+              info["archived"] as? Bool != true, info["disabled"] as? Bool != true,
+              (info["permissions"] as? [String: Any])?["push"] as? Bool != false,
               let fullName = info["full_name"] as? String, fullName.lowercased() == "\(owner)/\(repo)".lowercased(),
               let branch = info["default_branch"] as? String,
               branch.range(of: "^[A-Za-z0-9_.-]+$", options: .regularExpression) != nil

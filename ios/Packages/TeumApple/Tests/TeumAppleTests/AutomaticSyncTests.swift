@@ -86,11 +86,155 @@ private final class MemoryNotes: DayNoteProviding {
 
 private final class MemoryMedia: MockMediaService, SyncMediaMetadataStore {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
+    override func processAndStore(media: MediaAttachment, data: Data) async throws -> MediaAttachment {
+        try data.write(to: file, options: .atomic)
+        addMediaAttachment(media)
+        return media
+    }
     override func getMediaURL(for attachment: MediaAttachment, version: MediaVersion) -> URL? { file }
     func addMediaAttachment(_ attachment: MediaAttachment) { mediaAttachments[attachment.id] = attachment }
 }
 
 final class AutomaticSyncTests: XCTestCase {
+    @MainActor
+    func testDirtyTokensSurviveRestartAndInFlightEditsWithoutPersistingNoteText() async throws {
+        let suite = "test.queue.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "com.mono.github.sync.queue"
+        let note = DayNote(text: "private note")
+        let legacyID = UUID()
+        let legacy = ["noteId": note.id.uuidString, "id": legacyID.uuidString, "operation": "create",
+                      "timestamp": "2025-10-20T10:10:10Z", "payload": Data(note.text.utf8).base64EncodedString()]
+        defaults.set(try JSONSerialization.data(withJSONObject: [legacy]), forKey: key)
+        let persistence = QueuePersistence(userDefaults: defaults)
+        let queue = SyncQueueManager(persistence: persistence)
+        XCTAssertEqual(queue.getAllItems().first?.id, legacyID)
+        let cleaned = try XCTUnwrap(defaults.data(forKey: key))
+        XCTAssertNil(cleaned.range(of: Data("payload".utf8)))
+        let observer = NoteSyncCoordinator(observer: SyncQueueObserver(queueManager: queue))
+        observer.processSaveNote(note, isNew: false)
+        queue.removeItems(withIds: [legacyID])
+        let submitted = try XCTUnwrap(queue.getAllItems().first)
+        XCTAssertNotEqual(submitted.id, legacyID)
+        observer.processSaveNotes([], previousNotes: [note])
+        queue.removeItems(withIds: [submitted.id])
+        let restarted = SyncQueueManager(persistence: persistence)
+        XCTAssertEqual(restarted.queueCount, 1)
+        XCTAssertEqual(restarted.getAllItems().first?.operation, .delete)
+        restarted.clearQueue()
+        XCTAssertNil(defaults.data(forKey: key))
+    }
+
+    @MainActor
+    func testManualRefreshDuringProbeJoinsOneFullPass() async throws {
+        let suite = "test.schedule.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let queue = SyncQueueManager(persistence: QueuePersistence(userDefaults: defaults))
+        var calls = [Bool]()
+        var manual: Task<Void, Error>?
+        var scheduler: QueueBasedSyncScheduler!
+        scheduler = QueueBasedSyncScheduler(queue: queue) { automatic in
+            calls.append(automatic)
+            if calls.count == 1 {
+                manual = scheduler.trigger(manual: true)
+                scheduler.trigger(manual: true)
+                scheduler.trigger(edited: true)
+            }
+        }
+        defer { scheduler.stop(); scheduler = nil }
+        scheduler.start(runImmediately: false)
+        let automatic = try XCTUnwrap(scheduler.trigger())
+        try await automatic.value
+        let joined = try XCTUnwrap(manual)
+        try await joined.value
+        XCTAssertEqual(calls, [true, false])
+        XCTAssertEqual(scheduler.getStatistics().processedBatchCount, 2)
+    }
+
+    @MainActor
+    func testFailureBackoffManualRecoveryAndSessionReplacement() async throws {
+        let suite = "test.retry.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let queue = SyncQueueManager(persistence: QueuePersistence(userDefaults: defaults))
+        var calls = 0
+        let scheduler = QueueBasedSyncScheduler(queue: queue) { _ in
+            calls += 1
+            if calls == 1 { throw URLError(.notConnectedToInternet) }
+            if calls == 3 { throw GitHubAPIError.httpError(statusCode: 429) }
+        }
+        defer { scheduler.stop() }
+        scheduler.start(runImmediately: false)
+        let offline = try XCTUnwrap(scheduler.trigger())
+        do { try await offline.value; XCTFail("Expected offline failure") } catch is URLError {}
+        XCTAssertNil(scheduler.trigger())
+        XCTAssertFalse(scheduler.getStatistics().isRateLimited)
+        let manual = try XCTUnwrap(scheduler.trigger(manual: true))
+        try await manual.value
+        let limited = try XCTUnwrap(scheduler.trigger())
+        do { try await limited.value; XCTFail("Expected throttling") }
+        catch GitHubAPIError.httpError(statusCode: 429) {}
+        XCTAssertTrue(scheduler.getStatistics().isRateLimited)
+        XCTAssertNil(scheduler.trigger(manual: true))
+        scheduler.stop()
+        scheduler.start(runImmediately: false)
+        let stale = try XCTUnwrap(scheduler.trigger())
+        scheduler.stop()
+        scheduler.start(runImmediately: false)
+        let next = try XCTUnwrap(scheduler.trigger())
+        do { try await stale.value; XCTFail("A replaced session cannot complete") } catch is CancellationError {}
+        try await next.value
+        XCTAssertEqual(calls, 4)
+        XCTAssertEqual(scheduler.getStatistics().processedBatchCount, 1)
+        XCTAssertFalse(scheduler.getStatistics().isRateLimited)
+    }
+
+    @MainActor
+    func testPairingUnionsBothBooksAndRejectsPartialRemoteDeletion() async throws {
+        let suite = "test.pair.\(UUID())"
+        let git = MemoryGit()
+        let seed = try BackupCodec.generateSeed()
+        let a = MemoryNotes(), b = MemoryNotes()
+        a.book.save(DayNote(text: "first device"))
+        b.book.save(DayNote(text: "offline edit"))
+        defer {
+            for name in ["a", "b"] { UserDefaults.standard.removePersistentDomain(forName: suite + name) }
+        }
+        func coordinator(_ device: MemoryNotes) -> GitHubSyncCoordinator {
+            GitHubSyncCoordinator(
+                notes: device, audio: MockAudioMetadataService(), media: MockMediaService(),
+                defaults: UserDefaults(suiteName: suite + (device === a ? "a" : "b"))!,
+                api: GitHubAPI(token: "test", client: git)
+            )
+        }
+        let repo = "mono-backup-test"
+        let first = coordinator(a), second = coordinator(b)
+        func cycle(_ sync: GitHubSyncCoordinator, creating: Bool = false) async throws {
+            _ = try await sync.synchronize(owner: "demo", repo: repo, token: "test", seed: seed,
+                                           creating: creating, stillConnected: { true })
+        }
+        try await cycle(first, creating: true)
+        let legacy = git.files.removeValue(forKey: "metadata.json")
+        git.files["manifest.json"] = legacy
+        try await cycle(second)
+        try await cycle(first)
+        XCTAssertEqual(Set(a.notes.map(\.text)), ["first device", "offline edit"])
+        XCTAssertEqual(Set(a.notes.map(\.id)), Set(b.notes.map(\.id)))
+        XCTAssertTrue(try second.isLocallyCurrent(owner: "DEMO", repo: repo))
+        XCTAssertFalse(try second.isLocallyCurrent(owner: "other", repo: repo))
+        b.book.save(DayNote(text: "widget save"))
+        XCTAssertFalse(try second.isLocallyCurrent(owner: "demo", repo: repo))
+        let before = b.book
+        let path = try XCTUnwrap(git.files.keys.first { $0.hasPrefix("notes/") })
+        git.files.removeValue(forKey: path)
+        do { try await cycle(second); XCTFail("Inconsistent note count must not trash a local note") }
+        catch GitHubRevision.Failure.incompleteTree {}
+        XCTAssertEqual(b.book, before)
+        XCTAssertEqual(git.commits, 2)
+    }
+
     @MainActor
     func testAnnotationOnlyChangesAndClearsRoundTrip() async throws {
         let git = MemoryGit()
@@ -106,7 +250,7 @@ final class AutomaticSyncTests: XCTestCase {
         let suite = "test.annotations.\(UUID())"
         defer {
             for name in ["a", "b"] { UserDefaults.standard.removePersistentDomain(forName: suite + name) }
-            for url in [file, photosA.file] { try? FileManager.default.removeItem(at: url) }
+            for url in [file, photosA.file, photosB.file] { try? FileManager.default.removeItem(at: url) }
             if let name = voiceB.loadRecording(id: voice)?.fileName {
                 try? FileManager.default.removeItem(at: StorageLocation.recordings().appendingPathComponent(name))
             }
@@ -134,10 +278,12 @@ final class AutomaticSyncTests: XCTestCase {
         try await cycle(a)
         try await cycle(b)
         XCTAssertEqual(voiceB.loadRecording(id: voice)?.transcription, "private transcript")
+        try FileManager.default.removeItem(at: photosB.file)
         photosB.mediaAttachments[photo]?.textOverlay = "private caption"
         try await cycle(b)
         try await cycle(a)
         XCTAssertEqual(photosA.mediaAttachments[photo]?.textOverlay, "private caption")
+        XCTAssertEqual(try Data(contentsOf: photosB.file), Data([4, 5, 6]))
         XCTAssertEqual(git.commits, 3)
         for bytes in git.blobs.values {
             XCTAssertNil(bytes.range(of: Data("private caption".utf8)))

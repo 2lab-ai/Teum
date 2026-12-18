@@ -21,7 +21,7 @@ final class Engine {
     }
 
     private func invoke(_ request: Data) throws -> String {
-        guard request.count <= 4_000_000 else {
+        guard request.count <= 20_000_000 else {
             return #"{"ok":false,"error":"내용이 너무 커요."}"#
         }
         let child = Process()

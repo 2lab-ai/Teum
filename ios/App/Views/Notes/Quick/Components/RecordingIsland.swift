@@ -22,7 +22,7 @@ final class RecordingIsland {
 
     func start() async throws {
         let service = AudioRecordingService.shared
-        guard !isStarting, sessionID == nil, service.state == .idle else {
+        guard !isStarting, sessionID == nil, !service.isRecording else {
             throw AudioRecordingError.recordingFailed
         }
         isStarting = true
@@ -42,7 +42,10 @@ final class RecordingIsland {
 
     func begin(aborted: @escaping @MainActor () -> Void = {}, finish: @escaping @MainActor () async -> Phase) {
         let service = AudioRecordingService.shared
-        guard service.state == .recording, sessionID == nil else { return }
+        guard service.isRecording, sessionID == nil else {
+            aborted()
+            return
+        }
         let id = UUID()
         sessionID = id
         self.finish = finish
@@ -53,7 +56,7 @@ final class RecordingIsland {
         // A denied request never interferes with audio capture or the stop button.
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         live = try? Activity.request(attributes: RecordingActivityAttributes(id: id),
-                                     content: content(.recording), pushType: nil)
+                                     content: content(service.state == .paused ? .paused : .recording), pushType: nil)
     }
 
     func stopCurrent() async {
@@ -84,8 +87,7 @@ final class RecordingIsland {
     }
 
     private func transition(_ state: AudioRecordingState, id: UUID) {
-        // The service becomes idle before metadata is flushed. Wait for our
-        // owner to report the actual write result when stopping intentionally.
+        // An intentional stop goes idle before the owner finishes saving the note.
         guard id == sessionID, !isFinishing else { return }
         switch state {
         case .paused, .recording:

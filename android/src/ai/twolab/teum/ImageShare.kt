@@ -21,7 +21,7 @@ class ImageProvider : ContentProvider() {
         val name = uri.lastPathSegment ?: throw FileNotFoundException()
         val folder = File(requireNotNull(context).cacheDir, "cards")
         val file = File(folder, name)
-        if (uri.pathSegments.size != 1 || !name.matches(Regex("[0-9A-F-]{36}\\.png")) ||
+        if (uri.pathSegments.size != 1 || !name.matches(Regex("[0-9A-Fa-f-]{36}\\.png")) ||
             !file.isFile || file.canonicalFile.parentFile != folder.canonicalFile) throw FileNotFoundException()
         return file
     }
@@ -57,7 +57,7 @@ internal fun MainActivity.copyNoteImage(note: Note) {
     ioWork(t("노트 이미지 만드는 중", "Preparing image"), {
         val folder = File(cacheDir, "cards").apply { mkdirs() }
         folder.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86400000 }?.forEach { it.delete() }
-        val ink = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(28, 28, 32) }
+        val ink = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(16, 16, 16) }
         fun layout(size: Float): StaticLayout {
             ink.textSize = size
             return StaticLayout.Builder.obtain(text, 0, text.length, ink, 928)
@@ -79,7 +79,7 @@ internal fun MainActivity.copyNoteImage(note: Note) {
         val height = maxOf(780, lines.height + 340 + h)
         val card = Bitmap.createBitmap(1080, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(card)
-        canvas.drawColor(Color.rgb(249, 248, 245))
+        canvas.drawColor(Color.WHITE)
         val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 30f; color = Color.DKGRAY }
         canvas.drawText(date, 76f, 92f, label)
         canvas.save()

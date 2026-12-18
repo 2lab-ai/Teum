@@ -160,7 +160,8 @@ class WidgetSetupActivity : Activity() {
             }
             else -> {
                 toggle("count", "메모 수 표시", "Show note counts")
-                choices("style", listOf(local("파랑", "Blue"), local("보라", "Purple"), local("초록", "Green"), local("주황", "Orange")))
+                choices("style", listOf(local("모노", "Mono"), local("파랑", "Blue"), local("보라", "Purple"),
+                    local("초록", "Green"), local("주황", "Orange")), listOf("mono", "0", "1", "2", "3"))
             }
         }
         AlertDialog.Builder(this).setTitle(info.loadLabel(packageManager))
@@ -205,18 +206,20 @@ private class WidgetImage(
         "light" -> false
         else -> (app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
-    private val bg = if (dark) 0xff1c1d20.toInt() else Color.WHITE
-    private val ink = if (dark) Color.WHITE else 0xff17202a.toInt()
-    private val muted = if (dark) 0xffb0b7c2.toInt() else 0xff617081.toInt()
-    private val empty = if (dark) 0xff373b43.toInt() else 0xffe5e9ed.toInt()
+    private val bg = if (dark) 0xff101010.toInt() else Color.WHITE
+    private val ink = if (dark) Color.WHITE else 0xff101010.toInt()
+    private val muted = if (dark) 0xffababab.toInt() else 0xff686868.toInt()
+    private val empty = if (dark) 0xff373737.toInt() else 0xffe2e2e2.toInt()
     private val green = 0xff21ba68.toInt()
-    private val style = config.getString("style", "0")
+    private val style = config.getString("style", "mono")
     private val accent = when (style) {
+        "0" -> if (dark) 0xff69b2ff.toInt() else 0xff206ddd.toInt()
         "1" -> 0xff9361e9.toInt()
         "2" -> green
         "3" -> 0xffec8018.toInt()
-        else -> if (dark) 0xff69b2ff.toInt() else 0xff206ddd.toInt()
+        else -> ink
     }
+    private val logged = if (style == "mono") ink else green
     private val actions = listOf(R.id.widget_left, R.id.widget_right, R.id.widget_left2, R.id.widget_right2, R.id.widget_extra)
     private val descriptions = mutableListOf<String>()
     private fun tr(ko: String, en: String) = app.local(ko, en)
@@ -296,7 +299,7 @@ private class WidgetImage(
         counts.forEachIndexed { i, n ->
             val x = width / 2 + (i % cols - (cols - 1) * .5f) * unit
             val y = (30 + bottom) / 2 + (i / cols - (rows - 1) * .5f) * unit
-            dot(x, y, unit * .34f, if (i < filled) ink else empty, if (n > 0) green else null)
+            dot(x, y, unit * .34f, if (i < filled) ink else empty, if (n > 0) logged else null)
             if (n > 1) text(n.toString(), x, y, unit * .48f, if (i < filled) bg else ink, true)
         }
         if (large) todayNotes.take(2).forEachIndexed { i, n ->
@@ -345,7 +348,7 @@ private class WidgetImage(
                 if (enabled("dotted", false)) dot(line, y, .7f, paint.color)
                 else canvas.drawLine(line, y - unit / 2, line, y + unit / 2, paint)
             }
-            dot(x, y, unit * .32f, eventColor(dated[date]) ?: base, if (date in days) green else null)
+            dot(x, y, unit * .32f, eventColor(dated[date]) ?: base, if (date in days) logged else null)
             if (date == today && enabled("today")) text("▼", x, y - unit * .57f, unit * .47f, accent)
             if (date.dayOfMonth == 1) {
                 if (enabled("months", false)) text(date.monthValue.toString(), x0 - unit * 1.2f, y, unit * .74f, muted)
@@ -389,7 +392,7 @@ private class WidgetImage(
                 repeat(12) { j ->
                     val color = when {
                         date < today || (today == date && j < twoHourSlot) -> accent
-                        today == date && j == twoHourSlot -> green
+                        today == date && j == twoHourSlot -> logged
                         else -> empty
                     }
                     dot(x + (j % 3 - 1) * u, height / 2 + (j / 3 - 1.5f) * u, u * .36f, color,
@@ -397,7 +400,9 @@ private class WidgetImage(
                 }
                 if (large && enabled("count")) text(counts[i].toString(), x, 44f, 12f, muted)
             } else if (stats) {
-                val color = listOf(empty, 0xffa4dbc1.toInt(), 0xff50bf87.toInt(), 0xff187949.toInt())[Core.intensity(chars[i]).coerceIn(0, 3)]
+                val shades = if (style == "mono") listOf(empty, if (dark) 0xff606060.toInt() else 0xffbcbcbc.toInt(), muted, ink)
+                    else listOf(empty, 0xffa4dbc1.toInt(), 0xff50bf87.toInt(), 0xff187949.toInt())
+                val color = shades[Core.intensity(chars[i]).coerceIn(0, 3)]
                 if (wide) {
                     val bar = max(3f, (baseline - 54) * min(4, counts[i]) / 4)
                     paint.color = color
@@ -412,7 +417,7 @@ private class WidgetImage(
 
     private fun quick() {
         val write = tr("메모 쓰기", "Write a note")
-        val tint = if (style == "2") ink else accent
+        val tint = if (style == "1") accent else ink
         if (wide && enabled("templates")) {
             val labels = listOf(tr("감사한 일", "Grateful for"), tr("해낸 일", "Accomplished"), tr("배운 점", "Learned"), tr("지금 기분", "Feeling"))
             val keys = listOf("grateful", "accomplished", "learned", "feeling")

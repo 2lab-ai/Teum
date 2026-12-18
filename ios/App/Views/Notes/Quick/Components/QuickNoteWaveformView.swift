@@ -103,7 +103,7 @@ import SwiftUI
             .transition(.move(edge: .top).combined(with: .opacity))
             .onReceive(audioService.$audioLevel) { newLevel in
                 // Only update waveform when actively recording
-                guard recordingPhase == .recording else { return }
+                guard recordingPhase == .recording, audioService.state == .recording else { return }
 
                 // Update without animation for smooth performance
                 if !audioLevels.isEmpty {

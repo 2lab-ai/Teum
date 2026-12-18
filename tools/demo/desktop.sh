@@ -51,16 +51,21 @@ for index, label in enumerate(("동네 서점에서 고른 책", "첫 곡의 멜
                                "주말에 다녀올 오름 정하기", "기타 연습 20분", "작업실 정리"), 1):
     stamp = int((now - timedelta(days=index)).timestamp() * 1000)
     call(op="save", date=stamp, text=label)
-subprocess.run(sys.argv[2:], timeout=120, check=True)
+subprocess.run(sys.argv[2:], timeout=180, check=True)
 state = call(op="state")
 assert any("산책길" in n["text"] for n in state["notes"])
+photo = next(n for n in state["notes"] if n["mediaCount"] == 1)
+assert photo["availablePhotos"] == photo["photoIds"] and not photo["text"]
+request = {"op": "photo", "noteId": photo["id"], "photoId": photo["photoIds"][0]}
+saved = json.loads(subprocess.check_output([sys.argv[1]], input=json.dumps(request).encode(), timeout=10))
+assert saved["image"].startswith("data:image/png;base64,iVBOR")
 assert any(day["title"] == "제주 여행" for day in state["ddays"])
 frames = Path(os.environ["TEUM_FRAMES"])
-assert len(list(frames.glob("*.png"))) == 165
+assert len(list(frames.glob("*.png"))) == 255
 # Reject an empty surface or a frozen capture before publishing anything.
-stills = {(frames / f"{i:04d}.png").read_bytes() for i in (16, 60, 78, 105, 136, 150)}
-if len(stills) < 5 or min(map(len, stills)) < 4_000:
-    raise RuntimeError("WebKit did not render a complete note, search and calendar flow")
+stills = {(frames / f"{i:04d}.png").read_bytes() for i in (16, 60, 78, 99, 132, 158, 176, 210, 223, 240)}
+if len(stills) < 9 or min(map(len, stills)) < 4_000:
+    raise RuntimeError("WebKit did not render a complete note, search, image and calendar flow")
 PY
 
 ffmpeg -hide_banner -loglevel error -y -framerate 10 -i "$TEUM_FRAMES/%04d.png" \

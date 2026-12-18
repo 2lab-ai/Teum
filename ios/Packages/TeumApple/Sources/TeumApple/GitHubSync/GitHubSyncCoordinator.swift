@@ -38,6 +38,13 @@ final class GitHubSyncCoordinator {
         "teum.sync.checkpoint.\(owner.lowercased())/\(repo.lowercased())"
     }
 
+    func isLocallyCurrent(owner: String, repo: String) throws -> Bool {
+        guard let data = defaults.data(forKey: Self.checkpointKey(owner, repo)),
+              let saved = try? JSONDecoder().decode(Checkpoint.self, from: data),
+              saved.includesAnnotations else { return false }
+        return try fingerprints(notes.restoreSnapshot().notes) == saved.digests
+    }
+
     // A short-lived hint only. A write, manual refresh or periodic verification
     // always goes through the full private-repository and snapshot checks.
     static func unchanged(api: GitHubAPI, owner: String, repo: String, token: String,
@@ -59,6 +66,8 @@ final class GitHubSyncCoordinator {
         let etag = previous?["head"] == head ? previous?["etag"] : nil
         request.setValue(etag, forHTTPHeaderField: "If-None-Match")
         let (body, response) = try await api.client.send(request)
+        try Task.checkCancellation()
+        guard defaults.data(forKey: key) == data else { return false }
         if response.statusCode == 304 { return etag != nil }
         guard response.statusCode == 200 else { throw GitHubAPIError.httpError(statusCode: response.statusCode) }
         guard let tips = try JSONSerialization.jsonObject(with: body) as? [[String: Any]],
@@ -99,10 +108,17 @@ final class GitHubSyncCoordinator {
 
     func synchronize(owner: String, repo: String, token: String, seed: String, creating: Bool,
                      stillConnected: () -> Bool) async throws -> (count: Int, conflicts: Int) {
+        func checkConnection() throws {
+            try Task.checkCancellation()
+            guard stillConnected() else { throw Failure.changed }
+        }
+        try checkConnection()
         let snapshot = try notes.restoreSnapshot()
         let local = try fingerprints(snapshot.notes)
         let codec = try await Task.detached { try BackupCodec(seed: seed) }.value
+        try checkConnection()
         var revision = try await GitHubRevision(api: api, owner: owner, repo: repo, token: token)
+        try checkConnection()
         let markerPath = BackupConfig.FilePaths.markerFile
         let marker: String
         if creating {
@@ -119,12 +135,13 @@ final class GitHubSyncCoordinator {
 
         let key = Self.checkpointKey(owner, repo)
         let saved = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Checkpoint.self, from: $0) }
-        let base = !creating && saved?.marker == marker ? saved : nil
+        let base = !creating && saved?.marker == marker && saved?.includesAnnotations == true ? saved : nil
         var paths = [UUID: String](), blobs = [UUID: String](), remote = [UUID: String]()
         var fetched = [UUID: DayNote]()
         var transcripts = [UUID: String]()
         var mediaMetadata = [UUID: [String: Any]]()
         for (path, sha) in revision.files where path.hasPrefix("notes/") && path.hasSuffix(".enc") {
+            try checkConnection()
             let parts = path.split(separator: "/")
             guard parts.count == 4, parts[1].count == 4, parts[2].count == 2,
                   let id = UUID(uuidString: String(parts[3].dropLast(4))), paths[id] == nil
@@ -144,49 +161,67 @@ final class GitHubSyncCoordinator {
                 guard let root = try JSONSerialization.jsonObject(with: body) as? [String: Any],
                       let rows = root["notes"] as? [[String: Any]], let row = rows.first else { throw Failure.invalidBackup }
                 for entry in row["audioMetadata"] as? [[String: Any]] ?? [] {
-                    if let rawID = entry["id"] as? String, let uid = UUID(uuidString: rawID),
-                       note.audioRecordingIds?.contains(uid) == true {
-                        transcripts[uid] = entry["transcription"] as? String ?? ""
-                    }
+                    guard let rawID = entry["id"] as? String, let uid = UUID(uuidString: rawID),
+                          note.audioRecordingIds?.contains(uid) == true, transcripts[uid] == nil
+                    else { throw Failure.invalidAttachment }
+                    transcripts[uid] = entry["transcription"] as? String ?? ""
                 }
                 for entry in row["mediaMetadata"] as? [[String: Any]] ?? [] {
-                    if let rawID = entry["id"] as? String, let uid = UUID(uuidString: rawID),
-                       note.mediaAttachmentIds?.contains(uid) == true { mediaMetadata[uid] = entry }
+                    guard let rawID = entry["id"] as? String, let uid = UUID(uuidString: rawID),
+                          note.mediaAttachmentIds?.contains(uid) == true, mediaMetadata[uid] == nil
+                    else { throw Failure.invalidAttachment }
+                    mediaMetadata[uid] = entry
                 }
             }
         }
         let overlays = mediaMetadata.mapValues { $0["textOverlay"] as? String ?? "" }
         remote.merge(try fingerprints(Array(fetched.values), transcripts: transcripts, overlays: overlays)) { _, new in new }
-        if !creating, remote.isEmpty {
-            let metadata = try await revision.data("metadata.json")
-            guard let info = try JSONSerialization.jsonObject(with: metadata) as? [String: Any],
-                  info["noteCount"] as? Int == 0, info["version"] as? String == SyncFormatVersion.manifest
-            else { throw Failure.incompleteTree }
+        // A partial tree must never turn a missing file into a local deletion.
+        // Older nonempty backups may predate the single-commit note count.
+        let missing = base?.digests.keys.contains { paths[$0] == nil } ?? false
+        if !creating {
+            if let index = ["metadata.json", "manifest.json"].first(where: { revision.files[$0] != nil }) {
+                let metadata = try await revision.data(index)
+                guard let info = try JSONSerialization.jsonObject(with: metadata) as? [String: Any]
+                else { throw Failure.incompleteTree }
+                if missing || remote.isEmpty || info["syncType"] as? String == "single_commit" {
+                    guard info["noteCount"] as? Int == remote.count,
+                          info["version"] as? String == SyncFormatVersion.manifest
+                    else { throw Failure.incompleteTree }
+                }
+            } else if missing || remote.isEmpty {
+                throw Failure.incompleteTree
+            }
         }
+        try checkConnection()
         let plan = try NoteSyncPlan.resolve(base: base?.digests ?? [:], local: local, remote: remote)
         let merge = try plan.merging(snapshot, fetched: fetched)
         let attachments = SyncAttachments(audio: audio, media: media, codec: codec)
-        let mergedNotes = try await attachments.copyFiles(in: merge.notes, copies: merge.copies)
+        let mergedNotes = try await attachments.copyFiles(in: merge.notes, copies: merge.copies, checkConnection: checkConnection)
         let visible = mergedNotes.filter(\.isVisible)
         let publishing = creating || !merge.uploads.isEmpty || !merge.deletions.isEmpty
         let needsFiles = visible.contains { $0.hasAudioRecording || $0.hasMediaAttachments }
         if needsFiles || publishing {
             try await attachments.transfer(notes: visible, uploads: merge.uploads, transcripts: transcripts,
-                                           mediaMetadata: mediaMetadata, publishing: publishing, revision: &revision)
+                                           mediaMetadata: mediaMetadata, publishing: publishing,
+                                           revision: &revision, checkConnection: checkConnection)
         }
 
+        try checkConnection()
         for id in merge.deletions {
             guard let path = paths[id] else { throw Failure.incompleteTree }
             revision.remove(path)
             blobs.removeValue(forKey: id)
         }
         for note in visible where merge.uploads.contains(note.id) {
+            try checkConnection()
             let path = PathBuilder.shared.note(noteId: note.id, date: note.date)
             if let previous = paths[note.id], previous != path { revision.remove(previous) }
             let plain = try attachments.payload(note, formatter: formatter)
             blobs[note.id] = try await revision.put(path, codec.seal(plain))
         }
         if publishing {
+            try checkConnection()
             let metadata: [String: Any] = [
                 "version": SyncFormatVersion.manifest, "syncType": "single_commit",
                 "syncDate": ISO8601DateFormatter().string(from: Date()), "noteCount": visible.count,
@@ -213,8 +248,8 @@ final class GitHubSyncCoordinator {
         var checkpoint = Checkpoint(includesAnnotations: true, marker: marker,
                                     digests: try fingerprints(visible), blobs: blobs)
         checkpoint.lastHead = try await revision.commit(stillConnected: stillConnected)
+        try checkConnection()
         checkpoint.verifiedAt = Date()
-        guard stillConnected() else { throw Failure.changed }
         defaults.set(try JSONEncoder().encode(checkpoint), forKey: key)
         return (visible.count, merge.copies.count)
     }

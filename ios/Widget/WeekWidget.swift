@@ -227,14 +227,14 @@ struct WeekWidgetEntryView: View {
                         .frame(width: dotSize, height: dotSize)
                         .overlay(
                             dayData.isToday ?
-                                Circle()
-                                .stroke(Color.blue, lineWidth: 2)
+                                Circle().inset(by: -1.5)
+                                .stroke(Color.primary, lineWidth: 1)
                                 : nil
                         )
 
                     Text(dayData.dayName)
                         .font(.system(size: 10))
-                        .foregroundColor(isSundayIndex(index) ? .red : .secondary)
+                        .foregroundColor(isSundayIndex(index) ? .primary : .secondary)
                 }
             }
         }
@@ -270,7 +270,7 @@ struct WeekWidgetEntryView: View {
                         if dayData.noteCount > 0 {
                             Text("\(dayData.noteCount)")
                                 .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.white)
+                                .foregroundColor(Color(UIColor.systemBackground))
                                 .padding(.bottom, 4)
                         }
                     }
@@ -278,7 +278,7 @@ struct WeekWidgetEntryView: View {
                     // Day label
                     Text(dayData.dayName)
                         .font(.system(size: 12, weight: dayData.isToday ? .bold : .regular))
-                        .foregroundColor(dayData.isToday ? .blue : (isSundayIndex(index) ? .red : .secondary))
+                        .foregroundColor(dayData.isToday ? .primary : (isSundayIndex(index) ? .primary : .secondary))
                 }
             }
         }
@@ -311,7 +311,7 @@ struct WeekWidgetEntryView: View {
         }
 
         if dayData.isToday {
-            return Color.blue
+            return Color.primary
         } else {
             return noteIntensityColor(charCount: dayData.charCount)
         }
@@ -319,10 +319,10 @@ struct WeekWidgetEntryView: View {
 
     private func noteIntensityColor(charCount: Int) -> Color {
         switch NoteIntensity(charCount: charCount) {
-        case .empty: Color.gray.opacity(0.3)
-        case .light: Color.green.opacity(0.5)
-        case .medium: Color.green.opacity(0.8)
-        case .dark: Color.green
+        case .empty: Color.primary.opacity(0.75)
+        case .light: Color.primary.opacity(0.78)
+        case .medium: Color.primary.opacity(0.89)
+        case .dark: Color.primary
         }
     }
 }

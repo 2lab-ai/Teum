@@ -1,5 +1,6 @@
 //! One local JSON request on stdin, one public UI snapshot on stdout.
 //! The shell never receives the keychain entry or raw GitHub token.
+mod photos;
 mod sync;
 mod vault;
 use chrono::{DateTime, Local, NaiveDate, SecondsFormat, Timelike, Utc};
@@ -27,6 +28,8 @@ struct Db {
     base: BTreeMap<String, String>,
     #[serde(default)]
     dirty: bool,
+    #[serde(default)]
+    media_ready: bool,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Note {
@@ -36,6 +39,8 @@ struct Note {
     audio: Option<String>,
     #[serde(default)]
     audio_local: bool,
+    #[serde(default)]
+    photos: BTreeMap<String, String>,
 }
 #[derive(Serialize, Deserialize)]
 struct Day {
@@ -101,29 +106,30 @@ fn save(path: &Path, bytes: &[u8]) -> Result<()> {
 fn attachment(home: &Path, name: &str) -> Result<PathBuf> {
     let (id, ext) = name.rsplit_once('.').ok_or("Invalid recording")?;
     if !valid_id(id)
-        || !matches!(
-            ext,
-            "wav"
-                | "m4a"
-                | "mp3"
-                | "aac"
-                | "caf"
-                | "ogg"
-                | "opus"
-                | "webm"
-                | "mp4"
-                | "flac"
-                | "3gp"
-                | "amr"
-                | "oga"
-                | "aiff"
-                | "m4b"
-        )
+        || (!photos::is_photo(ext)
+            && !matches!(
+                ext,
+                "wav"
+                    | "m4a"
+                    | "mp3"
+                    | "aac"
+                    | "caf"
+                    | "ogg"
+                    | "opus"
+                    | "webm"
+                    | "mp4"
+                    | "flac"
+                    | "3gp"
+                    | "amr"
+                    | "oga"
+                    | "aiff"
+                    | "m4b"
+            ))
     {
         return Err("Invalid recording".into());
     }
     let path = home.join("attachments").join(name);
-    if path.is_symlink() {
+    if home.join("attachments").is_symlink() || path.is_symlink() {
         return Err("Invalid recording".into());
     }
     Ok(path)
@@ -139,7 +145,12 @@ impl Note {
     }
 }
 impl Db {
+    #[cfg(test)]
     fn update(&mut self, v: &Value, home: &Path) -> Result<()> {
+        self.apply(v, home, &mut sync::Downloads::new(home))
+    }
+
+    fn apply(&mut self, v: &Value, home: &Path, stage: &mut sync::Downloads<'_>) -> Result<()> {
         let now = Utc::now().timestamp_millis();
         let op = require(v, "op")?;
         match op {
@@ -167,6 +178,7 @@ impl Db {
                         deleted: None,
                         audio: None,
                         audio_local: false,
+                        photos: BTreeMap::new(),
                     }
                 };
                 if let Some(original) = v["ifText"].as_str() {
@@ -198,7 +210,13 @@ impl Db {
                 }
                 if let Some(name) = v["audio"].as_str().filter(|s| !s.is_empty()) {
                     let path = attachment(home, name)?;
-                    if !path.is_file() || fs::metadata(path)?.len() == 0 || note.audio.is_some() {
+                    if name
+                        .rsplit_once('.')
+                        .is_some_and(|(_, ext)| photos::is_photo(ext))
+                        || !path.is_file()
+                        || fs::metadata(path)?.len() == 0
+                        || note.audio.is_some()
+                    {
                         return Err("Invalid or duplicate recording".into());
                     }
                     let rec = name.split('.').next().unwrap().to_uppercase();
@@ -210,6 +228,7 @@ impl Db {
                     note.audio = Some(name.into());
                     note.audio_local = true;
                 }
+                photos::edit(&mut note, v, stage)?;
                 let chars = teum::count(text);
                 if teum::teum_note_visible(
                     chars,
@@ -255,7 +274,7 @@ impl Db {
                 self.ddays.remove(require(v, "dayId")?);
             }
             "state" | "search" => (),
-            "connect" | "sync" | "disconnect" => sync::run(self, v, home)?,
+            "connect" | "sync" | "disconnect" => sync::run(self, v, home, stage)?,
             _ => return Err("Unknown operation".into()),
         }
         Ok(())
@@ -287,6 +306,7 @@ impl Db {
                 continue;
             }
             notes.push(json!({"id":id,"date":n.date,"day":day.to_string(),"text":text,"deletedAt":n.deleted,
+                "photoIds":n.row["mediaAttachmentIds"],"availablePhotos":n.photos.keys().collect::<Vec<_>>(),
                 "audio":n.audio,"mediaCount":n.media_count(),"charCount":teum::count(text)}));
         }
         notes.sort_by_key(|n| std::cmp::Reverse(n["date"].as_i64()));
@@ -334,6 +354,9 @@ fn handle(v: &Value) -> Result<Value> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Db::default(),
         Err(e) => return Err(e.into()),
     };
+    if v["op"] == "photo" {
+        return photos::get(&db, &home, v);
+    }
     let now = Utc::now().timestamp() as f64;
     let old = db.notes.len();
     let mut garbage = vec![];
@@ -342,21 +365,37 @@ fn handle(v: &Value) -> Result<Value> {
             .deleted
             .is_some_and(|stamp| teum::teum_should_purge(stamp as f64 / 1000., now) != 0);
         if expired {
-            garbage.extend(n.audio.clone())
+            garbage.extend(n.audio.clone());
+            garbage.extend(n.photos.values().cloned());
         }
         !expired
     });
-    if v["op"] == "purge" {
-        if let Some(n) = db.notes.get(require(v, "noteId")?) {
-            garbage.extend(n.audio.clone());
+    if matches!(require(v, "op")?, "save" | "purge" | "connect" | "sync") {
+        // Only collect files previously owned by a journal entry. A recorder can
+        // still be writing to another file in this directory.
+        for n in db.notes.values() {
+            garbage.extend(n.photos.values().cloned());
+            if v["op"] == "purge" {
+                garbage.extend(n.audio.clone());
+            }
         }
     }
-    db.update(v, &home)?;
+    let mut stage = sync::Downloads::new(&home);
+    db.apply(v, &home, &mut stage)?;
+    if v["op"] == "save" {
+        stage.install(&db)?;
+    }
     if old != db.notes.len() || !matches!(require(v, "op")?, "state" | "search") {
         save(&path, &serde_json::to_vec(&db)?)?;
     }
+    stage.finish();
+    let used: std::collections::BTreeSet<_> = db
+        .notes
+        .values()
+        .flat_map(|n| n.audio.iter().chain(n.photos.values()))
+        .collect();
     for name in garbage {
-        if !db.notes.values().any(|n| n.audio.as_ref() == Some(&name)) {
+        if !used.contains(&name) {
             if let Ok(p) = attachment(&home, &name) {
                 let _ = fs::remove_file(p);
             }
@@ -368,7 +407,7 @@ fn main() {
     unsafe {
         libc::umask(0o077);
     }
-    let res = serde_json::from_reader(std::io::stdin().lock().take(4_000_000))
+    let res = serde_json::from_reader(std::io::stdin().lock().take(20_000_000))
         .map_err(|_| "Invalid request".into())
         .and_then(|v| handle(&v));
     println!("{}", res.unwrap_or_else(|e| json!({"error":e.to_string()})));

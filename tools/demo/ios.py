@@ -59,7 +59,7 @@ def capture(device, app, bundle, stage):
     frames = sorted(documents.glob("frame-*.png"))
     if (documents / "done").read_text() != "saved":
         raise RuntimeError(f"Capture interrupted after {len(frames)} frames")
-    if len(frames) < 90:
+    if len(frames) < 165:
         raise RuntimeError(f"Incomplete iOS demo ({len(frames)} frames)")
     destination = stage / "frames"
     destination.mkdir()
@@ -72,7 +72,7 @@ def capture(device, app, bundle, stage):
     if len(unique) < 8:
         raise RuntimeError(f"Frozen iOS capture ({len(unique)} distinct frames)")
     print(f"Verified {len(frames)} app frames, {len(unique)} distinct")
-    print("Recorded the home screen, D-Day, new note, calendar and updated year grid")
+    print("Verified clipboard PNGs, text card size, image-only note, calendar, year and GitHub setup")
 
 
 if __name__ == "__main__":

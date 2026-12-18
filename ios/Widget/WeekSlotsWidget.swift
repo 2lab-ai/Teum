@@ -44,7 +44,7 @@ struct WeekSlotsIntent: AppIntent, WidgetConfigurationIntent {
     @Parameter(title: "Show Per-day Info", default: true)
     var showPerDayInfo: Bool
 
-    @Parameter(title: "Color Theme", default: .blue)
+    @Parameter(title: "Color Theme", default: .mono)
     var colorTheme: WeekColorTheme
 
     init() {}
@@ -169,7 +169,7 @@ struct WeekSlotsSmallView: View {
                             .frame(width: 28, height: 28)
                         Text(day.weekdayLetter)
                             .font(.system(size: 9, weight: day.isToday ? .bold : .regular))
-                            .foregroundColor(day.isToday ? .blue : .secondary)
+                            .foregroundColor(day.isToday ? .primary : .secondary)
                     }
                 }
             }
@@ -210,7 +210,7 @@ struct WeekSlotsLargeView: View {
                             .frame(width: 52, height: 52)
                         Text("\(day.weekdayLetter) \(day.dayNumber)")
                             .font(.system(size: 11, weight: day.isToday ? .bold : .regular))
-                            .foregroundColor(day.isToday ? .blue : .secondary)
+                            .foregroundColor(day.isToday ? .primary : .secondary)
                         if entry.configuration.showPerDayInfo {
                             Text(WidgetStrings.localizedWithNumber("widget.week.notes_count", day.notes))
                                 .font(.system(size: 10))
@@ -237,7 +237,7 @@ struct SlotsDayGrid: View {
             if day.isToday {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Color.primary.opacity(0.05))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.blue.opacity(0.4), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.4), lineWidth: 1))
             }
             VStack(spacing: gap) {
                 ForEach(0 ..< 3, id: \.self) { r in
@@ -269,11 +269,12 @@ struct SlotsDayGrid: View {
     }
 
     private func border(for state: WeekSlotsDay.SlotState) -> Color {
-        state == .current ? .blue : .clear
+        state == .current ? colorForTheme() : .clear
     }
 
     private func colorForTheme() -> Color {
         switch theme {
+        case .mono: .primary
         case .blue: .blue
         case .purple: Color(hex: "5856D6")
         case .green: Color(hex: "34C759")

@@ -24,13 +24,14 @@ class MainActivity : Activity() {
         "dark" -> true
         else -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     }
-    internal val dialogTheme get() = if (dark) android.R.style.Theme_Material_Dialog_Alert
-        else android.R.style.Theme_Material_Light_Dialog_Alert
-    internal val paper get() = if (dark) 0xff101011.toInt() else Color.WHITE
-    internal val panel get() = if (dark) 0xff202023.toInt() else 0xfff4f4f5.toInt()
-    internal val ink get() = if (dark) 0xfffafafa.toInt() else 0xff171719.toInt()
-    internal val muted get() = if (dark) 0xffa5a5ac.toInt() else 0xff696970.toInt()
-    internal val rule get() = if (dark) 0xff333338.toInt() else 0xffe8e8eb.toInt()
+    internal val dialogTheme get() = if (dark) R.style.TeumDialogDark else R.style.TeumDialogLight
+    internal val paper get() = if (dark) 0xff101010.toInt() else Color.WHITE
+    internal val panel get() = if (dark) 0xff212121.toInt() else 0xfff5f5f5.toInt()
+    internal val ink get() = if (dark) 0xfff8f8f8.toInt() else 0xff101010.toInt()
+    internal val muted get() = if (dark) 0xffababab.toInt() else 0xff686868.toInt()
+    internal val rule get() = if (dark) 0xff373737.toInt() else 0xffe2e2e2.toInt()
+    internal val elapsed get() = if (dark) 0xff818181.toInt() else 0xffaaaaaa.toInt()
+    internal val sideInset get() = 22 + ((resources.configuration.screenWidthDp - 560) / 2).coerceAtLeast(0)
     internal val danger get() = if (dark) 0xffff8989.toInt() else 0xffbb3333.toInt()
 
     private lateinit var root: LinearLayout
@@ -55,6 +56,7 @@ class MainActivity : Activity() {
     private var renderedAt = LocalDateTime.now()
 
     override fun onCreate(state: Bundle?) {
+        setTheme(if (dark) R.style.TeumDark else R.style.TeumLight)
         super.onCreate(state)
         root = col().apply {
             isFocusableInTouchMode = true
@@ -210,7 +212,7 @@ class MainActivity : Activity() {
         quick = null
         undo = null
         val titles = listOf(t("홈", "Home"), "D-Day", t("노트", "Notes"), t("설정", "Settings"))
-        val side = 20 + ((resources.configuration.screenWidthDp - 660) / 2).coerceAtLeast(0)
+        val side = sideInset
         header = root.add(row().pad(side, 8))
         when {
             tutorial >= 0 -> {
@@ -221,7 +223,14 @@ class MainActivity : Activity() {
                 header.add(actionIcon("back", t("뒤로", "Back")) { open(tab) }, 46, 46)
                 header.fill(label(if (trash) t("휴지통", "Trash") else t("검색", "Search"), 25, ink, true))
             }
-            else -> header.fill(label(titles[tab], 30, ink, true).pad(0, 7))
+            tab == 0 -> {
+                val today = LocalDate.now()
+                header.fill(label(today.year.toString(), 46, ink, true))
+                header.add(label(today.format(java.time.format.DateTimeFormatter.ofPattern(
+                    t("M월 d일 EEEE", "EEE, MMM d"), locale)), 15, muted, true).pad(0, 13)
+                    .tap { showDay(today) }, WRAP)
+            }
+            else -> header.fill(label(titles[tab], 32, ink, true).pad(0, 7))
         }
         scroll = root.add(ScrollView(this).apply { isFillViewport = true }, MATCH, 0, 1f)
         body = col().apply { setPadding(dp(side), dp(8), dp(side), dp(32)) }
@@ -236,7 +245,8 @@ class MainActivity : Activity() {
             else -> settingsPage()
         }
         if (tutorial < 0) {
-            root.add(View(this).apply { setBackgroundColor(rule) }, h = 1)
+            if (tab == 0) homeActions(root)
+            separator(root)
             val nav = root.add(row().pad(8, 5))
             val icons = listOf("home", "day", "notes", "settings")
             titles.forEachIndexed { i, title ->
@@ -245,7 +255,9 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER
                     isSelected = tab == i
                     contentDescription = title
-                }.pad(4, 7)
+                }.pad(4, 4)
+                cell.add(View(this).apply { background = shape(if (tab == i) ink else paper, 2) }, 18, 2)
+                cell.add(View(this), 1, 5)
                 cell.add(icon(icons[i], tone), 23, 23)
                 cell.add(label(title, 12, tone, tab == i), WRAP, top = 4)
                 nav.fill(cell.tap { open(i) })

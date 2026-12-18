@@ -60,7 +60,7 @@ internal fun MainActivity.monthGrid(all: List<Note>) {
             if (day.month != first.month) line.fill(View(this))
             else {
                 val active = day == selected
-                val textColor = if (active) paper else if (day.dayOfWeek == DayOfWeek.SUNDAY || holiday(day)) danger else ink
+                val textColor = if (active) paper else if (day.dayOfWeek == DayOfWeek.SUNDAY || holiday(day)) muted else ink
                 val cell = col().apply {
                     gravity = Gravity.CENTER
                     minimumHeight = dp(46)
@@ -72,7 +72,9 @@ internal fun MainActivity.monthGrid(all: List<Note>) {
                 cell.add(label(day.dayOfMonth.toString(), 14, textColor, active), WRAP)
                 val marker = cell.add(row(), WRAP, 7, top = 2)
                 if (day in count) marker.add(View(this).apply { background = shape(if (active) paper else ink) }, 5, 5)
-                if (day in dates) marker.add(View(this).apply { background = shape(danger) }, 5, 5, left = 2)
+                if (day in dates) marker.add(View(this).apply {
+                    background = shape(if (active) ink else paper, 1, if (active) paper else ink)
+                }, 6, 6, left = 3)
                 line.fill(cell)
             }
         }

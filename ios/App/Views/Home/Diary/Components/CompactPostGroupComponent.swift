@@ -99,11 +99,12 @@ struct CompactPostGroupComponent: View {
         if showDateHeader {
             VStack(spacing: 0) {
                 Text(weekday)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(isSunday ? .red : Color(hex: "#5C5C5C"))
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(.secondary)
                 Text(dayNumber)
-                    .font(.system(size: 34, weight: .bold))
-                    .foregroundColor(isFutureNote ? .blue : .primary)
+                    .font(.system(.title, design: .rounded, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundColor(isFutureNote ? .secondary : .primary)
 
                 // Holiday indicator
                 #if !EXTENSION
@@ -141,8 +142,9 @@ struct CompactPostGroupComponent: View {
         }
         .padding()
         .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(UIColor.secondarySystemGroupedBackground))
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color("backgroundSecondary"))
+                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color("borderColor"), lineWidth: 0.5) }
         )
     }
 }
@@ -274,7 +276,7 @@ private struct CompactNoteRowView: View {
 
                     Spacer()
 
-                    Text("\(group.totalCharCount) characters")
+                    Label(group.totalCharCount.formatted(), systemImage: "textformat")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }

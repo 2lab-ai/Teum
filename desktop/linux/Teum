@@ -37,7 +37,7 @@ def home():
 
 def invoke(request):
     """Called only by the worker, never the UI thread. Do not log note data."""
-    if len(request.encode()) > 4_000_000:
+    if len(request.encode()) > 20_000_000:
         return failure("내용이 너무 커요.")
     try:
         result = subprocess.run(
@@ -270,6 +270,17 @@ class Teum(Gtk.Application):
             self.reply(ident, {"ok": True})
         elif op == "calendar":
             self.export_calendar(ident, request.get("ics"))
+        elif op == "pasteImage":
+            try:
+                pixbuf = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_image()
+                if pixbuf is None:
+                    raise ValueError
+                success, data = pixbuf.save_to_bufferv("png", [], [])
+                if not success or len(data) > 32_000_000:
+                    raise ValueError
+                self.reply(ident, {"image": "data:image/png;base64," + base64.b64encode(data).decode("ascii")})
+            except (GLib.Error, ValueError, TypeError):
+                self.reply(ident, failure("클립보드에 붙여넣을 수 있는 이미지가 없어요."))
         elif op == "copyImage":
             encoded = request.get("png")
             if not isinstance(encoded, str) or len(encoded) > 16_000_000:

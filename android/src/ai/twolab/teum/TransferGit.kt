@@ -24,9 +24,34 @@ private fun JSONObject.sha(): String = getString("sha").also { require(shaPatter
 private val month = DateTimeFormatter.ofPattern("yyyy/MM", Locale.ROOT).withZone(ZoneId.systemDefault())
 private fun Long.ym() = month.format(Instant.ofEpochMilli(this))
 private fun ByteArray.hash() = MessageDigest.getInstance("SHA-256").digest(this).syncHex()
+private class GitHttpError(val status: Int) : IllegalStateException(when (status) {
+    401 -> "GitHub rejected this token. Check the token or its expiration date."
+    403 -> "GitHub denied access. Check repository permissions and API limits."
+    404 -> "Backup not found. Check the repository name and token access."
+    else -> "GitHub HTTP $status"
+})
 private class ChangedHead : IllegalStateException("Remote revision changed while synchronizing. Retrying.")
 private fun ByteArray.json() = JSONObject(String(this, Charsets.UTF_8))
 private fun repoName(path: String) = path.also { require(Regex("[a-zA-Z0-9-]+/mono-backup-[a-zA-Z0-9_.-]+").matches(it)) }
+internal fun ownedBackupName(login: String, source: String): String {
+    val path = source.trim().removePrefix("https://github.com/").trimEnd('/').removeSuffix(".git")
+    val name = repoName(if ('/' in path) path else "$login/$path")
+    require(name.substringBefore('/').equals(login, true)) { "Use the account that owns this backup." }
+    return name
+}
+
+// Unindexed nonempty legacy snapshots are readable. Before any remote deletion can reach
+// a known local note, the backup's index must agree with the complete set of note files.
+internal fun verifyBackupIndex(previous: Set<String>, remote: Set<String>, allowEmpty: Boolean,
+    version: String?, count: Int?, singleCommit: Boolean) {
+    require(allowEmpty || remote.isNotEmpty()) { "No restorable notes" }
+    if (singleCommit || remote.isEmpty() || !remote.containsAll(previous)) {
+        require(version == "3.0" && count == remote.size) {
+            "Incomplete backup. Check the repository before syncing."
+        }
+    }
+}
+
 private fun checkActive() { check(!Thread.currentThread().isInterrupted) { "Cancelled" } }
 
 private fun InputStream.body(size: Int): ByteArray {
@@ -96,7 +121,7 @@ internal class GitApi(private val token: String) {
                 }
             }
             if (method == "PATCH" && c.responseCode in listOf(409, 422)) throw ChangedHead()
-            check(c.responseCode in 200..299) { "GitHub HTTP ${c.responseCode}" }
+            if (c.responseCode !in 200..299) throw GitHttpError(c.responseCode)
             return c.inputStream.use { it.body(c.contentLength) }
         } finally { c.disconnect() }
     }
@@ -109,8 +134,26 @@ internal class GitApi(private val token: String) {
         require(shaPattern.matches(sha))
         return request("$base/git/blobs/$sha", raw = true)
     }
-    fun discover(): List<String> {
+    fun discover(source: String = ""): List<String> {
         val login = get("user").getString("login")
+        fun marked(name: String): Boolean {
+            // A candidate only. Envelope.verify must decrypt the marker before any local or remote change.
+            return try {
+                get("repos/$name/contents/$MARKER").optString("type") == "file"
+            } catch (e: GitHttpError) {
+                if (e.status != 404) throw e
+                false
+            }
+        }
+        if (source.isNotBlank()) {
+            val name = ownedBackupName(login, source)
+            val info = get("repos/$name")
+            val full = repoName(info.getString("full_name"))
+            require(full.equals(name, true) && info.getBoolean("private") && marked(full)) {
+                "Check the private backup repository and Contents permission."
+            }
+            return listOf(full)
+        }
         val found = mutableListOf<String>()
         var page = 1
         while (true) {
@@ -120,10 +163,7 @@ internal class GitApi(private val token: String) {
                 val name = r.getString("full_name")
                 if (!r.getBoolean("private") || !name.startsWith("$login/mono-backup-")) continue
                 repoName(name)
-                val header = runCatching { get("repos/$name/contents/metadata.json") }.getOrNull()
-                    ?: runCatching { get("repos/$name/contents/manifest.json") }.getOrNull() ?: continue
-                val info = runCatching { Base64.decode(header.getString("content"), Base64.DEFAULT).json() }.getOrNull() ?: continue
-                if (info.optString("version", "3.0") == "3.0" && info.optInt("noteCount", -1) >= 0) found.add(name)
+                if (marked(name)) found.add(name)
             }
             if (repos.length() < 100) break
             page++
@@ -315,16 +355,14 @@ private class Restore(private val rev: Revision, private val crypto: Envelope, p
         val paths = rev.files.keys.filter { it.startsWith("notes/") && it.endsWith(".enc") }
         require(paths.all { it.matches(Regex("notes/[0-9]{4}/[0-9]{2}/[^/]+\\.enc")) }) { "Unrecognized backup path" }
         require(paths.size <= 100000)
-        if (paths.isEmpty()) {
-            // An unusable tree or a stale index must not turn a fetch failure into mass deletion.
-            val index = if (rev.files.containsKey("metadata.json")) "metadata.json" else "manifest.json"
-            val info = rev.bytes(index).json()
-            require(allowEmpty && info.getString("version") == "3.0" && info.getInt("noteCount") == 0) { "No restorable notes" }
-        }
-        val seen = mutableSetOf<String>()
+        val remoteIds = paths.mapTo(mutableSetOf()) { it.substringAfterLast('/').dropLast(4).canonicalId() }
+        require(remoteIds.size == paths.size) { "Duplicate backup note" }
+        val index = listOf("metadata.json", "manifest.json").firstOrNull { it in rev.files }
+        val info = index?.let { rev.bytes(it).json() }
+        verifyBackupIndex(base.keys, remoteIds, allowEmpty, info?.optString("version"),
+            info?.optInt("noteCount", -1), info?.optString("syncType") == "single_commit")
         return paths.map { path ->
             val id = path.substringAfterLast('/').dropLast(4).canonicalId()
-            require(seen.add(id))
             blobs.put(path, rev.files.getValue(path))
             val local = localText[id]
             if (local != null && oldBlobs.optString(path) == rev.files.getValue(path)

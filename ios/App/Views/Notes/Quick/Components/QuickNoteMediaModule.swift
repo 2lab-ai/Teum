@@ -1,193 +1,174 @@
-import TeumCore
-import TeumApple
-import PhotosUI
-import SwiftUI
-#if canImport(UIKit)
-    import UIKit
-#endif
-
 #if !EXTENSION
-    /// Media handling module for photos and clipboard
-    struct QuickNoteMediaModule {
-        @ObservedObject var state: QuickNoteState
-        let mediaManager: MediaManager
-        let mediaCacheService: MediaCacheService
+import ImageIO
+import PhotosUI
+import TeumApple
+import TeumCore
+import SwiftUI
+import UniformTypeIdentifiers
 
-        // MARK: - Photo Processing
+/// Photos and native paste both enter the same draft. The import either
+/// produces all requested previews, or leaves the existing draft unchanged.
+enum NoteImageSource {
+    case clipboard([NSItemProvider])
+    case library([PhotosPickerItem])
 
-        func processSelectedPhotos(_ items: [PhotosPickerItem]) async {
-            guard !items.isEmpty else { return }
-
-            await MainActor.run {
-                state.isProcessingMedia = true
+    private func bytes(_ provider: NSItemProvider) async throws -> Data {
+        if let type = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .image) == true }) {
+            let data: Data? = await withCheckedContinuation { continuation in
+                provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
+                    continuation.resume(returning: data)
+                }
             }
+            if let data, CGImageSourceCreateWithData(data as CFData, nil) != nil { return data }
+        }
+        if provider.canLoadObject(ofClass: UIImage.self) {
+            let encoded: Data? = await withCheckedContinuation { continuation in
+                provider.loadObject(ofClass: UIImage.self) { object, _ in
+                    continuation.resume(returning: (object as? UIImage)?.pngData())
+                }
+            }
+            if let encoded { return encoded }
+        }
+        throw CocoaError(.fileReadCorruptFile)
+    }
 
-            for item in items {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let uiImage = UIImage(data: data)
-                {
-                    // Create temporary attachment
-                    let tempURL = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString + ".jpg")
-                    if let jpegData = uiImage.jpegData(compressionQuality: 0.8) {
-                        try? jpegData.write(to: tempURL)
-
-                        let attachment = MediaAttachment(
-                            id: UUID(),
-                            noteId: UUID(), // Will be updated when note is created
-                            type: .image,
-                            originalFileName: tempURL.lastPathComponent,
-                            fileSize: Int64(jpegData.count),
-                            width: Int(uiImage.size.width),
-                            height: Int(uiImage.size.height),
-                            textOverlay: nil,
-                            displayOrder: state.selectedMedia.count,
-                            processingStatus: .completed,
-                            localPath: tempURL.path
-                        )
-
-                        await MainActor.run {
-                            withAnimation {
-                                state.selectedMedia.append(attachment)
-                            }
-                        }
-
-                        // Cache thumbnail
-                        if let thumbnail = mediaCacheService.generateOptimizedThumbnail(from: uiImage) {
-                            mediaCacheService.cacheThumbnail(thumbnail, for: attachment.id.uuidString)
-                        }
+    func stage() async throws -> [MediaAttachment] {
+        var drafts: [MediaAttachment] = []
+        do {
+            switch self {
+            case .clipboard(let providers):
+                for provider in providers {
+                    try Task.checkCancellation()
+                    drafts.append(try Self.makeDraft(try await bytes(provider)))
+                }
+            case .library(let items):
+                for item in items {
+                    try Task.checkCancellation()
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        throw CocoaError(.fileReadCorruptFile)
                     }
+                    drafts.append(try Self.makeDraft(data))
                 }
             }
-
-            await MainActor.run {
-                state.isProcessingMedia = false
-                state.selectedPhotos = []
-            }
-        }
-
-        // MARK: - Clipboard Handling
-
-        func checkPasteboardForMedia() {
-            // Avoid re-processing the same pasteboard contents
-            let currentChangeCount = UIPasteboard.general.changeCount
-            guard currentChangeCount != state.lastPasteboardChangeCount else { return }
-            state.lastPasteboardChangeCount = currentChangeCount
-
-            let service = PasteboardService()
-            guard service.hasImages() else { return }
-            appendImagesFromPasteboard(using: service)
-        }
-
-        /// Explicit paste action (used by context menu)
-        func pasteFromClipboard() {
-            let service = PasteboardService()
-            guard service.hasImages() else { return }
-            appendImagesFromPasteboard(using: service)
-        }
-
-        private func appendImagesFromPasteboard(using service: PasteboardService) {
-            let items = service.extractImages()
-            guard !items.isEmpty else { return }
-
-            for item in items {
-                // Attempt to decode to UIImage for sizing/thumbnail; fallback to skip if unsupported
-                guard let image = UIImage(data: item.data) else {
-                    MonoLogger.general.warning("Clipboard image data could not be decoded; possibly unsupported format")
-                    continue
-                }
-
-                // Save to a temporary file (keep suggested filename when available)
-                let fileName = item.fileName ?? UUID().uuidString + ".jpg"
-                let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-                do {
-                    try item.data.write(to: tempURL)
-                } catch {
-                    MonoLogger.general.error("Failed to write pasted image to temp: \(error.localizedDescription)")
-                    continue
-                }
-
-                let attachment = MediaAttachment(
-                    id: UUID(),
-                    noteId: UUID(), // Will be updated when note is created
-                    type: .image,
-                    originalFileName: fileName,
-                    fileSize: Int64(item.data.count),
-                    width: Int(image.size.width),
-                    height: Int(image.size.height),
-                    textOverlay: nil,
-                    displayOrder: state.selectedMedia.count,
-                    processingStatus: .completed,
-                    localPath: tempURL.path
-                )
-
-                withAnimation { state.selectedMedia.append(attachment) }
-
-                if let thumbnail = mediaCacheService.generateOptimizedThumbnail(from: image) {
-                    mediaCacheService.cacheThumbnail(thumbnail, for: attachment.id.uuidString)
-                }
-            }
-        }
-
-        // MARK: - Media Removal
-
-        func removeMedia(_ attachment: MediaAttachment) {
-            withAnimation {
-                state.selectedMedia.removeAll { $0.id == attachment.id }
-            }
-        }
-
-        // MARK: - Submission
-
-        func submitWithMedia(
-            dayNoteManager: DayNoteManager,
-            onComplete: @escaping () -> Void
-        ) async {
-            if !state.selectedMedia.isEmpty || !state.text.isEmpty {
-                // Create note ID first
-                let noteId = UUID()
-
-                // Process and save media attachments using MediaManager
-                var savedAttachmentIds: [UUID] = []
-
-                for attachment in state.selectedMedia {
-                    // If we have image data from pasteboard or photo picker
-                    if let localPath = attachment.localPath,
-                       let imageData = try? Data(contentsOf: URL(fileURLWithPath: localPath)),
-                       let uiImage = UIImage(data: imageData)
-                    {
-                        // Use MediaManager to properly save the image
-                        // This creates the MediaAttachment record and saves all versions
-                        if let savedAttachment = try? await mediaManager
-                            .addImageAttachment(to: noteId, image: uiImage)
-                        {
-                            savedAttachmentIds.append(savedAttachment.id)
-                        }
-                    }
-                }
-
-                // Create note with media attachment IDs
-                let noteText = state.text.isEmpty ? "" : state.text
-                let newNote = DayNote(
-                    id: noteId,
-                    date: Date(),
-                    text: noteText,
-                    mediaAttachmentIds: savedAttachmentIds.isEmpty ? nil : savedAttachmentIds
-                )
-
-                // Save the note
-                await MainActor.run {
-                    dayNoteManager.saveNote(newNote)
-
-                    // Clear state
-                    state.reset()
-                    onComplete()
-                }
-            } else {
-                await MainActor.run {
-                    onComplete()
-                }
-            }
+            guard !drafts.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+            return drafts
+        } catch {
+            drafts.forEach(Self.remove)
+            throw error
         }
     }
+
+    private static func url(_ id: UUID) -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("TeumPhoto-\(id.uuidString)")
+    }
+
+    private static func makeDraft(_ data: Data) throws -> MediaAttachment {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 240
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let id = UUID()
+        let file = url(id)
+        try data.write(to: file, options: [.atomic, .completeFileProtection])
+        MediaCacheService.shared.cacheThumbnail(UIImage(cgImage: image), for: id.uuidString)
+        return MediaAttachment(
+            id: id, noteId: UUID(), type: .image, originalFileName: file.lastPathComponent,
+            fileSize: Int64(data.count), localPath: file.path
+        )
+    }
+
+    static func draftFile(_ attachment: MediaAttachment) -> URL? {
+        let file = url(attachment.id)
+        return attachment.localPath == file.path ? file : nil
+    }
+
+    static func remove(_ attachment: MediaAttachment) {
+        guard let file = draftFile(attachment) else { return }
+        try? FileManager.default.removeItem(at: file)
+        MediaCacheService.shared.removeFromCache(mediaId: attachment.id.uuidString)
+    }
+
+    /// Only a successfully committed note owns the new media records. On a
+    /// failed write roll back that attempt, retaining the source files for retry.
+    @MainActor
+    static func save(_ note: DayNote, drafts: [MediaAttachment], manager: MediaManager,
+                     notes: DayNoteManager, original: DayNote? = nil) async throws -> DayNote {
+        var updated = note
+        var ids: [UUID] = []
+        var created: [MediaAttachment] = []
+        do {
+            for draft in drafts {
+                if let url = draftFile(draft) {
+                    let image = try await manager.addImageAttachment(
+                        to: note.id, originalData: Data(contentsOf: url, options: .mappedIfSafe), displayOrder: ids.count
+                    )
+                    created.append(image)
+                    ids.append(image.id)
+                } else {
+                    ids.append(draft.id)
+                }
+            }
+            // Never silently drop a reference whose bytes are still downloading.
+            for id in original?.mediaAttachmentIds ?? [] where manager.mediaAttachments[id] == nil && !ids.contains(id) {
+                if original?.mediaAttachments.contains(where: { $0.id == id }) != true { ids.append(id) }
+            }
+            updated.mediaAttachmentIds = ids.isEmpty ? nil : ids
+            updated.mediaAttachments = updated.mediaAttachments.filter { ids.contains($0.id) }
+            guard updated.hasContent, notes.saveNote(updated) else { throw CocoaError(.fileWriteUnknown) }
+        } catch {
+            for item in created { manager.deleteAttachment(item) }
+            throw error
+        }
+        drafts.forEach(remove)
+        return updated
+    }
+}
+
+@MainActor
+struct QuickNoteMediaModule {
+    let state: QuickNoteState
+    let mediaManager: MediaManager
+
+    func append(_ source: NoteImageSource) {
+        guard !state.isProcessingMedia, !state.isSaving else { return }
+        state.isProcessingMedia = true
+        Task {
+            defer { state.isProcessingMedia = false; state.selectedPhotos = [] }
+            do {
+                let images = try await source.stage()
+                withAnimation { state.selectedMedia.append(contentsOf: images) }
+                #if TEUM_CAPTURE && targetEnvironment(simulator)
+                    if case .clipboard = source { NotePasteProbe.didPaste = true }
+                #endif
+            } catch { state.mediaError = "note.imageImportFailed" }
+        }
+    }
+
+    func removeMedia(_ attachment: MediaAttachment) {
+        guard !state.isSaving else { return }
+        NoteImageSource.remove(attachment)
+        withAnimation { state.selectedMedia.removeAll { $0.id == attachment.id } }
+    }
+
+    func submitWithMedia(dayNoteManager: DayNoteManager, onComplete: @escaping () -> Void) async {
+        let text = state.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !state.isSaving, !state.isProcessingMedia, !text.isEmpty || state.hasMediaSelected else { return }
+        state.isSaving = true
+        defer { state.isSaving = false }
+        do {
+            _ = try await NoteImageSource.save(
+                DayNote(text: text), drafts: state.selectedMedia, manager: mediaManager, notes: dayNoteManager
+            )
+            state.text = ""
+            state.selectedMedia.removeAll()
+            state.selectedPhotos.removeAll()
+            onComplete()
+        } catch { state.mediaError = "note.writeFailed" }
+    }
+}
 #endif

@@ -8,7 +8,7 @@
 "extra_description" = "출시 예정 위젯: Mono 캘린더, Mono 할 일, Mono 날씨";
 
 "tab_home" = "홈";
-"tab_dday" = "D-day";
+"tab_dday" = "D-Day";
 "tab_notes" = "노트";
 "tab_settings" = "설정";
 
@@ -63,16 +63,16 @@
 "widget_dday_no_title" = "제목 없음";
 
 /* 튜토리얼 */
-"tutorial_welcome_title" = "Teum에 오신 것을 환영합니다";
-"tutorial_welcome_description" = "당신의 생각, 순간, 추억을 담는 개인 타임캡슐";
-"tutorial_daynotes_title" = "매일 노트";
-"tutorial_daynotes_description" = "트위터 스타일의 타임라인으로 하루 동안의 노트를 작성하세요. 간단한 탭으로 자신을 표현하세요.";
-"tutorial_widgets_title" = "아름다운 위젯";
-"tutorial_widgets_description" = "홈 화면에 아름다운 위젯을 추가하여 노트와 중요한 날짜에 빠르게 접근하세요.";
-"tutorial_dday_title" = "D-Day 추적";
-"tutorial_dday_description" = "커스터마이징 가능한 D-Day 위젯으로 특별한 이벤트까지 카운트다운하고 중요한 마일스톤을 추적하세요.";
-"tutorial_getstarted_title" = "시작해볼까요!";
-"tutorial_getstarted_description" = "여정을 시작할 준비가 되셨나요? 첫 번째 노트를 작성하고 일상의 순간들을 담아보세요.";
+"tutorial_welcome_title" = "한눈에 보는 나의 1년";
+"tutorial_welcome_description" = "점 하나가 하루입니다. 글이나 녹음을 남긴 날은 진한 점으로 표시됩니다.";
+"tutorial_daynotes_title" = "글과 사진, 목소리를 한곳에";
+"tutorial_daynotes_description" = "메모에 사진을 붙여넣거나 한 번 눌러 녹음을 시작하세요. 기록은 기기에 먼저 저장됩니다.";
+"tutorial_widgets_title" = "홈 화면에서 바로 쓰기";
+"tutorial_widgets_description" = "위젯을 눌러 오늘의 남은 시간을 확인하고 메모를 바로 시작하세요.";
+"tutorial_dday_title" = "기억하고 싶은 날";
+"tutorial_dday_description" = "D-Day를 등록하면 홈과 위젯에서 그날까지 남은 날짜를 확인할 수 있습니다.";
+"tutorial_getstarted_title" = "첫 메모를 남겨 보세요";
+"tutorial_getstarted_description" = "오늘 있었던 일 하나를 짧게 적어 보세요.";
 
 /* ============================ */
 /* [DayWidget] */
@@ -458,9 +458,9 @@
 "activity_patterns" = "활동 패턴";
 "time_slot_details" = "시간대 세부정보";
 "streak_calendar" = "연속 캘린더";
-"streak_calendar_title" = "스트릭 캘린더";
-"streak_current" = "현재 스트릭";
-"streak_longest" = "최장 스트릭";
+"streak_calendar_title" = "기록 달력";
+"streak_current" = "연속 기록";
+"streak_longest" = "최장 기록";
 "streak_wrote_note" = "노트 작성함";
 "streak_no_note" = "노트 없음";
 "streak_days_format" = "%d일";
@@ -561,10 +561,11 @@
 "weekday_sun" = "일";
 
 /* D-Day */
-"dday_no_items" = "D-Day가 없습니다!";
-"dday_tap_to_create" = "아래 버튼을 눌러 첫 D-Day를 만들어보세요.";
+"dday_no_items" = "아직 등록한 D-Day가 없어요";
+"dday_tap_to_create" = "기억하고 싶은 날짜를 홈에서 확인하세요.";
 "dday_create_button" = "D-Day 만들기";
 "dday_color_section" = "D-Day 색상";
+"dday_custom_color" = "직접 고른 색상";
 "dday_color_option" = "색상 옵션";
 
 /* Notes Calendar */
@@ -572,10 +573,10 @@
 "calendar_add_note_placeholder" = "이 날의 노트를 추가하세요...";
 
 /* Tutorial */
-"tutorial_customize_title" = "나만의 스타일로";
-"tutorial_customize_description" = "테마와 색상을 내 스타일에 맞게 커스터마이즈하세요. 아름다운 기본 테마를 선택하거나 나만의 테마를 만들 수 있습니다.";
+"tutorial_customize_title" = "화면 밝기 선택";
+"tutorial_customize_description" = "설정에서 밝게, 어둡게 또는 시스템 설정을 선택하세요.";
 "tutorial_sync_title" = "GitHub 백업";
-"tutorial_sync_description" = "노트를 내 비공개 GitHub 저장소에 암호화해 백업합니다. 설정 → GitHub 백업에서 켤 수 있습니다(Plus).";
+"tutorial_sync_description" = "메모를 비공개 GitHub 저장소에 암호화해 보관합니다. 설정에서 GitHub를 열어 기존 백업을 연결할 수 있습니다.";
 
 /* Activity Insights */
 "activity_person_format" = "%@ 타입";
@@ -766,9 +767,9 @@
 "home.today" = "오늘";
 "home.streak" = "%d일 연속 기록";
 "home.voice.streak" = "%d일 연속 녹음";
-"home.voice.done" = "오늘의 목소리를 남겼어요. 한 번 더 녹음하기";
-"home.voice.keep" = "오늘도 한마디 녹음하고 기록을 이어가세요.";
-"home.voice.first" = "눌러서 오늘의 생각을 녹음해 보세요.";
+"home.voice.done" = "오늘도 녹음했어요";
+"home.voice.keep" = "오늘 녹음도 이어가세요";
+"home.voice.first" = "오늘의 목소리를 남겨 보세요";
 "note.copyImage" = "메모를 이미지로 복사";
 "note.imageCopied" = "이미지 %d장을 복사했습니다.";
 "note.imageTooLong" = "한 번에 복사하기에는 메모가 너무 깁니다. 글을 나눠 주세요.";
@@ -776,3 +777,74 @@
 "note.calendar.add" = "캘린더에 추가";
 "note.calendar.title" = "Teum 메모";
 "note.calendar.missing" = "이 기기에서 메모를 찾을 수 없어요.";
+
+"home.more" = "더 보기";
+"home.daysLeft" = "남은 날";
+"home.daysLogged" = "기록한 날";
+"home.dailyStreak" = "연속 기록";
+"home.loggedKey" = "기록";
+"home.record" = "녹음하기";
+"home.write" = "빠른 메모";
+"note.pasteImage" = "사진 붙여넣기";
+"note.addPhoto" = "사진 추가";
+"note.removePhoto" = "사진 빼기";
+"note.imageImportFailed" = "사진을 읽지 못했습니다. 다시 복사해 주세요.";
+"note.writeFailed" = "메모를 저장하지 못했습니다. 작성 중인 내용은 남아 있습니다.";
+"note.send" = "노트 저장";
+"note.new" = "새 노트";
+"note.edit" = "노트 편집";
+"note.discard" = "변경한 내용을 버릴까요?";
+"note.keepEditing" = "계속 편집";
+"note.discardAction" = "버리기";
+"note.record" = "녹음";
+"note.stop" = "정지하고 저장";
+
+/* Voice notes */
+"Recording Error" = "녹음 오류";
+"Recording failed" = "녹음하지 못했습니다. 마이크와 기기 저장 공간을 확인해 주세요.";
+"Playback failed" = "녹음을 재생하지 못했습니다.";
+"Microphone Access Required" = "마이크 접근 권한 필요";
+"Open Settings" = "설정 열기";
+"Start recording" = "녹음 시작";
+"Stop recording" = "녹음 정지";
+"Play" = "재생";
+"Pause" = "일시 정지";
+"OK" = "확인";
+
+/* Verified GitHub connection */
+"Connect or restore a backup" = "백업 연결 또는 복원";
+"Use a device link" = "다른 기기에서 연결 파일 받기";
+"Back" = "뒤로";
+"Done" = "완료";
+"Verifying backup…" = "백업 확인 중…";
+"Disconnect this device?" = "이 기기의 연결을 해제할까요?";
+"Disconnect" = "연결 해제";
+"Cancel" = "취소";
+"Local notes and the private backup will be kept." = "이 기기의 메모와 비공개 백업은 그대로 유지됩니다.";
+"Personal access token" = "개인 액세스 토큰";
+"Verify and replace token" = "확인 후 토큰 교체";
+"Find my backups" = "내 백업 찾기";
+"Create a token on GitHub" = "GitHub에서 토큰 만들기";
+"GitHub account" = "GitHub 계정";
+"Allow Contents read and write on your private backup. Creating a repository also requires Administration write access. Searching never creates a repository." = "기존 비공개 저장소에 Contents 읽기·쓰기 권한을 허용하세요. 새로 만들려면 Administration 쓰기 권한도 필요합니다. 백업을 찾을 때는 저장소가 생성되지 않습니다.";
+"No accessible backup found. Check access to your private mono-backup-* repositories." = "접근 가능한 백업이 없습니다. 비공개 mono-backup-* 저장소의 접근 권한을 확인하세요.";
+"Backups that could not be verified" = "확인할 수 없는 백업";
+"Search again" = "다시 찾기";
+"New private backup" = "새 비공개 백업 만들기";
+"20 recovery words" = "복구 문구 20단어";
+"Verify and merge notes" = "문구 확인 후 메모 합치기";
+"Check the 20 words and their order." = "복구 문구 20단어와 순서를 확인하세요.";
+"Use the original recovery words. This combines the notes on this device with the selected backup." = "처음 백업할 때 받은 복구 문구를 입력하세요. 이 기기의 메모와 선택한 백업의 메모를 합칩니다.";
+"I saved all 20 words in order" = "20단어를 순서대로 보관했습니다";
+"Create and sync" = "만들고 동기화하기";
+"Recovery words" = "복구 문구";
+"Keep these words somewhere safe, separate from the token. Teum cannot recover a lost key." = "복구 문구는 토큰과 분리해 안전하게 보관하세요. 문구를 분실하면 Teum에서도 복구할 수 없습니다.";
+"Copy on this device for 60 seconds" = "이 기기에만 60초 동안 복사";
+"Synced notes" = "동기화된 메모";
+"Pending changes" = "전송 대기";
+"Last sync" = "최근 동기화";
+"Sync now" = "지금 동기화";
+"Private backup" = "비공개 백업";
+"Link another device" = "다른 기기 연결";
+"Replace token" = "토큰 교체";
+"The recovery words do not unlock this backup." = "선택한 백업과 복구 문구가 일치하지 않습니다.";

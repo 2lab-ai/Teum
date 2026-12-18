@@ -15,21 +15,22 @@ internal fun MainActivity.notePage() {
         search = Filters(); pageLimit = 40; render()
     }, 46, 46)
     header.add(actionIcon("add", t("노트 추가", "New note")) { editNote() }, 46, 46)
-    val input = body.add(row().apply { background = shape(panel) }.pad(4, 4))
-    val compose = field(t("지금 떠오른 생각", "What's on your mind?"), draft, 5).apply {
-        setPadding(dp(4), dp(12), dp(4), dp(12))
-    }
-    quick = compose
     fun append(list: List<Attachment>) {
         photos += list
         render()
     }
+    val input = body.add(row().apply { background = shape(panel, 22) }.pad(5))
+    val compose = field(t("지금 떠오른 생각", "Quick note"), draft, 5, ::append).apply {
+        setPadding(dp(4), dp(12), dp(4), dp(12))
+    }
+    quick = compose
     input.add(actionIcon("photo", t("사진 추가", "Add photos")) {
         media.photos(::append)
     }.apply {
         setOnLongClickListener { media.paste(::append); true }
-    }, 46, 46)
-    input.fill(compose)
+    }, 44, 46)
+    input.add(actionIcon("paste", t("사진 붙여넣기", "Paste image")) { media.paste(::append) }, 44, 46)
+    input.fill(compose, 3)
     val trailing = input.add(row(), 46, 46, left = 4)
     var showingSend: Boolean? = null
     fun update() {
@@ -54,14 +55,14 @@ internal fun MainActivity.notePage() {
         Media.delete(this, it)
         render()
     })
-    val modes = body.add(row().apply { background = shape(panel, 12) }.pad(4), top = 14)
+    val modes = body.add(row().apply { background = shape(panel, 24) }.pad(4), top = 16)
     listOf(t("목록", "List"), t("달력", "Calendar"), t("연간", "Year")).forEachIndexed { i, title ->
         val active = if (!calendar) i == 0 else if (yearly) i == 2 else i == 1
-        modes.fill(label(title, 14, if (active) ink else muted, active).apply {
+        modes.fill(label(title, 14, if (active) paper else muted, active).apply {
             gravity = Gravity.CENTER
             minHeight = dp(38)
             isSelected = active
-            if (active) background = shape(paper, 9)
+            if (active) background = shape(ink, 21)
         }.tap { calendar = i > 0; yearly = i == 2; pageLimit = 40; render() })
     }
     val all = store.visible()
@@ -130,7 +131,7 @@ internal fun MainActivity.noteList(parent: LinearLayout, notes: List<Note>) {
         }
         val box = parent.add(card(), top = 8)
         group.forEachIndexed { index, note ->
-            if (index > 0) box.add(View(this).apply { setBackgroundColor(rule) }, h = 1, top = 10)
+            if (index > 0) separator(box, top = 12)
             val entry = box.add(col().tap { editNote(note) })
             val meta = entry.add(row())
             val clock = note.date.local().format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -183,7 +184,10 @@ internal fun MainActivity.editNote(note: Note? = null, pending: Note? = null) {
     val form = col().pad(18, 10)
     val whenLabel = form.add(label(dayText(date), 14, muted, true).pad(2, 13))
     whenLabel.tap { pickDate(date) { date = it; whenLabel.text = dayText(it) } }
-    val input = form.add(field(t("노트 작성", "Write a note"), (pending ?: note)?.text.orEmpty(), 12).apply {
+    lateinit var pasteFiles: (List<Attachment>) -> Unit
+    val input = form.add(field(t("노트 작성", "Write a note"), (pending ?: note)?.text.orEmpty(), 12) {
+        pasteFiles(it)
+    }.apply {
         minLines = 5
         gravity = Gravity.TOP or Gravity.START
     })
@@ -219,7 +223,9 @@ internal fun MainActivity.editNote(note: Note? = null, pending: Note? = null) {
         created += list
         draw()
     }
+    pasteFiles = ::addFiles
     options.add(actionIcon("photo", t("사진", "Photos")) { media.photos(::addFiles) }, 48, 48)
+    options.add(actionIcon("paste", t("사진 붙여넣기", "Paste image")) { media.paste(::addFiles) }, 48, 48)
     options.add(actionIcon("mic", t("녹음", "Record")) { media.record { audio ->
         addFiles(listOf(audio))
         media.transcribe(audio) { text ->
@@ -231,11 +237,10 @@ internal fun MainActivity.editNote(note: Note? = null, pending: Note? = null) {
         }
     } }, 48, 48)
     options.fill(label(t("더 보기", "More"), 14, ink, true).apply { gravity = Gravity.END }.pad(6, 13).tap {
-        alert().setItems(arrayOf(t("음성 파일", "Audio file"), t("받아쓰기", "Dictate"), t("사진 붙여넣기", "Paste image"))) { _, i ->
+        alert().setItems(arrayOf(t("음성 파일", "Audio file"), t("받아쓰기", "Dictate"))) { _, i ->
             when (i) {
                 0 -> media.audio { addFiles(listOf(it)) }
                 1 -> media.dictate { input.append(it) }
-                2 -> media.paste(::addFiles)
             }
         }.show()
     })

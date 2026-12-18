@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
   <title>Teum · 틈</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
@@ -23,6 +23,9 @@
     <symbol id="mic" viewBox="0 0 20 20">
       <rect x="7" y="2" width="6" height="10" rx="3"/><path d="M4 9a6 6 0 0 0 12 0M10 15v3"/>
     </symbol>
+    <symbol id="image" viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="14" rx="3"/><circle cx="7" cy="8" r="1.3"/><path d="m4 16 4-4 2 2 4-5 4 5"/></symbol>
+    <symbol id="wave" viewBox="0 0 20 20"><path d="M2 9v2M6 5v10M10 2v16M14 6v8M18 8v4"/></symbol>
+    <symbol id="pen" viewBox="0 0 20 20"><path d="M10 4H4Q2 4 2 6V16Q2 18 4 18H14Q16 18 16 16V10M8 9l7-7 3 3-7 7-4 1z"/></symbol>
     <symbol id="send" viewBox="0 0 20 20"><path d="M10 17V3M4 9l6-6 6 6"/></symbol>
     <symbol id="play" viewBox="0 0 20 20"><path d="M5 3v14l11-7z"/></symbol>
     <symbol id="bin" viewBox="0 0 20 20">
@@ -53,7 +56,7 @@
         <button id="menu" aria-label="설정" title="설정"><i></i><i></i><i></i></button>
       </header>
       <div class="row toolbar">
-        <h1 id="heading"></h1>
+        <h1><span id="yearHeading"></span><span id="heading"></span></h1>
         <nav aria-label="화면 전환">
           <button data-tab="home">오늘</button>
           <button data-tab="notes">메모</button>
@@ -63,24 +66,24 @@
       </div>
       <main>
         <section id="home">
-          <div class="summary">
-            <div class="card day">
-              <div class="row"><span id="progress"></span><span id="clock"></span></div>
-              <div id="slots" role="img"></div>
-              <div class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-            </div>
-            <div class="card stats">
-              <button data-tab="calendar">
-                <span class="row"><svg><use href="#flame"/></svg>연속 기록</span>
-                <strong id="streak"></strong>
-              </button>
-              <button data-tab="dday" id="nearest"></button>
+          <div class="year">
+            <div id="yearGrid" role="group" aria-label="일 년의 기록"></div>
+            <div class="row legend">
+              <span id="yearStats"></span>
+              <span class="key"><i></i>기록<i></i>오늘<i></i>D-Day</span>
             </div>
           </div>
-          <div class="card year">
-            <div class="row"><h2 id="yearHeading"></h2><span id="voiceStreak"></span><span id="remaining"></span></div>
-            <div id="yearGrid" role="group" aria-label="일 년의 기록"></div>
-            <div class="row"><span id="yearStats"></span><span class="legend">● 기록　<span>◯ 오늘</span>　<b>◆ D-Day</b></span></div>
+          <div class="metrics">
+            <button data-tab="calendar"><strong id="remaining"></strong>남은 날</button>
+            <button data-tab="notes"><strong id="logged"></strong>기록한 날</button>
+            <button data-tab="calendar"><strong id="streak"></strong>연속 기록</button>
+            <button data-tab="dday" id="nearest"></button>
+          </div>
+          <div class="row timeline">
+            <span id="clock"></span><div id="slots" role="img"></div><span id="progress"></span>
+            <button data-action="voice" class="voice record" title="녹음 시작">
+              <svg><use href="#wave"/></svg><span id="voiceStreak"></span>
+            </button>
           </div>
           <div class="row subtitle"><h2 id="todayCount"></h2><button data-tab="notes">전체 보기<svg><use href="#next"/></svg></button></div>
           <div id="latest"></div>
@@ -149,7 +152,10 @@
         </section>
       </main>
       <div id="composer" class="row">
+        <svg class="nib"><use href="#pen"/></svg>
         <textarea id="quick" rows="1" placeholder="지금 떠오르는 생각을 적어보세요" aria-label="새 메모"></textarea>
+        <div class="pictures" id="quickImages"></div>
+        <button id="pasteQuick" class="icon" title="이미지 붙여넣기" aria-label="이미지 붙여넣기"><svg><use href="#image"/></svg></button>
         <button id="save" class="primary icon" aria-label="메모 저장" title="메모 저장 (Enter)"><svg><use href="#send"/></svg></button>
       </div>
       <div id="toast" role="status" hidden></div>
@@ -159,7 +165,9 @@
   <dialog id="editor">
     <div class="row"><h2 id="editTitle"></h2><button class="icon" data-action="cancel"><svg><use href="#x"/></svg><span class="sr">닫기</span></button></div>
     <textarea id="text" rows="6" aria-label="메모 내용" placeholder="메모를 입력하세요"></textarea>
+    <div class="pictures" id="editImages"></div>
     <div class="row" id="shareActions">
+      <button id="pasteEdit" class="secondary" title="이미지 붙여넣기"><svg><use href="#image"/></svg>붙여넣기</button>
       <button class="secondary" id="shareNote" title="X 및 Threads에 붙여넣을 이미지 복사">이미지 복사</button>
       <button class="secondary" id="noteCalendar" title="일정 파일을 저장하고 캘린더 앱에서 열기">캘린더에 추가</button>
       <span id="shareStatus" role="status"></span>
@@ -171,6 +179,10 @@
       <button id="commit" class="primary">저장</button>
     </div>
     <p id="editError" role="alert" hidden></p>
+  </dialog>
+  <dialog id="preview" aria-label="첨부 이미지">
+    <form method="dialog" class="row"><button>닫기</button></form>
+    <img id="previewImage" alt="첨부 이미지">
   </dialog>
   <dialog id="confirm">
     <h2 id="question"></h2>

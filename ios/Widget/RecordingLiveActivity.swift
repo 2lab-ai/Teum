@@ -13,7 +13,7 @@ struct RecordingLiveActivity: Widget {
                 take.badge.font(.title2)
                 VStack(alignment: .leading, spacing: 2) {
                     take.title
-                    take.timer.font(.system(.title2, design: .rounded).weight(.medium))
+                    take.timer.font(.system(.title2, design: .default).weight(.medium))
                 }
                 Spacer(minLength: 4)
                 take.write
@@ -22,7 +22,7 @@ struct RecordingLiveActivity: Widget {
             .foregroundStyle(.white)
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
-            .activityBackgroundTint(Color(white: 0.085))
+            .activityBackgroundTint(Color(white: 0.055))
             .activitySystemActionForegroundColor(.white)
             .widgetURL(DeepLink.quickNote(template: nil).url)
         } dynamicIsland: { context in
@@ -35,7 +35,7 @@ struct RecordingLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    take.timer.font(.system(.title3, design: .rounded).weight(.semibold))
+                    take.timer.font(.system(.title3, design: .default).weight(.semibold))
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     HStack {
@@ -67,15 +67,7 @@ private struct Take {
     let context: ActivityViewContext<RecordingActivityAttributes>
     var phase: RecordingActivityAttributes.Phase { context.state.phase }
 
-    var color: Color {
-        if context.isStale { return .orange }
-        switch phase {
-        case .recording: return .red
-        case .paused, .failed, .notSaved: return .orange
-        case .saving: return .cyan
-        case .saved: return .mint
-        }
-    }
+    var color: Color { context.isStale ? .white.opacity(0.7) : .white }
 
     private var symbol: String {
         if context.isStale { return "exclamationmark.circle.fill" }
@@ -116,8 +108,8 @@ private struct Take {
                 Image(systemName: "stop.fill")
                     .font(.body.weight(.bold))
                     .frame(width: 44, height: 44)
-                    .background(Color.red, in: Circle())
-                    .foregroundStyle(.white)
+                    .background(Color.white, in: Circle())
+                    .foregroundStyle(.black)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(WidgetStrings.localized("live.recording.stop"))

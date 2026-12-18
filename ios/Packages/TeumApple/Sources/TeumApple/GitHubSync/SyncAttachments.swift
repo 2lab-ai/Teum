@@ -38,19 +38,23 @@ struct SyncAttachments {
                 else { throw Failure.invalidAttachment }
                 item.textOverlay = value.isEmpty ? nil : value
                 store.addMediaAttachment(item)
+                guard media.mediaAttachments[id]?.textOverlay == item.textOverlay else { throw Failure.invalidAttachment }
             }
         }
     }
 
     /// Conflict versions need distinct attachment IDs in the iOS metadata stores.
-    func copyFiles(in notes: [DayNote], copies: [UUID: UUID]) async throws -> [DayNote] {
+    func copyFiles(in notes: [DayNote], copies: [UUID: UUID],
+                   checkConnection: () throws -> Void) async throws -> [DayNote] {
         guard !copies.isEmpty else { return notes }
         var result = notes
         for i in notes.indices where copies[notes[i].id] != nil {
+            try checkConnection()
             let note = notes[i]
             if let ids = note.audioRecordingIds {
                 result[i].audioRecordingIds = try ids.map { id in
-                    guard let prior = audio.loadRecordings(ids: [id]).first else { throw Failure.invalidAttachment }
+                    guard let prior = audio.loadRecordings(ids: [id]).first,
+                          prior.noteId == copies[note.id] else { throw Failure.invalidAttachment }
                     let uid = UUID()
                     let name = "recording_\(uid).\(try fileExtension(prior.fileName))"
                     let folder = StorageLocation.recordings()
@@ -67,7 +71,8 @@ struct SyncAttachments {
             if let ids = note.mediaAttachmentIds {
                 var cloned = [MediaAttachment]()
                 for id in ids {
-                    guard let original = media.mediaAttachments[id],
+                    try checkConnection()
+                    guard let original = media.mediaAttachments[id], original.noteId == copies[note.id],
                           let url = media.getMediaURL(for: original, version: .original) else { throw Failure.invalidAttachment }
                     let uid = UUID()
                     let item = MediaAttachment(
@@ -110,7 +115,26 @@ struct SyncAttachments {
     }
 
     func transfer(notes: [DayNote], uploads: Set<UUID>, transcripts: [UUID: String],
-                  mediaMetadata: [UUID: [String: Any]], publishing: Bool, revision: inout GitHubRevision) async throws {
+                  mediaMetadata: [UUID: [String: Any]], publishing: Bool, revision: inout GitHubRevision,
+                  checkConnection: () throws -> Void) async throws {
+        try checkConnection()
+        // Validate ownership before any download can overwrite a different
+        // note's metadata. Conflict copies have already received fresh IDs.
+        var voices = Set<UUID>(), images = Set<UUID>()
+        for note in notes {
+            for id in note.audioRecordingIds ?? [] {
+                guard voices.insert(id).inserted else { throw Failure.invalidAttachment }
+                if let existing = audio.loadRecordings(ids: [id]).first, existing.noteId != note.id {
+                    throw Failure.invalidAttachment
+                }
+            }
+            for id in note.mediaAttachmentIds ?? [] {
+                guard images.insert(id).inserted else { throw Failure.invalidAttachment }
+                if let existing = media.mediaAttachments[id], existing.noteId != note.id {
+                    throw Failure.invalidAttachment
+                }
+            }
+        }
         let manifestPath = ".2lab-manifest.json"
         var previous = MediaSyncManifest()
         if revision.files[manifestPath] != nil, publishing || notes.contains(where: \.hasMediaAttachments) {
@@ -121,31 +145,44 @@ struct SyncAttachments {
         var audioIndex = [String: String]()
         for path in revision.files.keys where path.hasPrefix("audio/") && path.hasSuffix(".json") {
             let key = path.split(separator: "/").suffix(2).joined(separator: "/").lowercased()
-            audioIndex[key] = path
+            guard audioIndex.updateValue(path, forKey: key) == nil else { throw Failure.invalidAttachment }
         }
         for note in notes {
-            try Task.checkCancellation()
+            try checkConnection()
             for id in note.audioRecordingIds ?? [] {
+                try checkConnection()
                 let index = "\(note.id)/\(id).json".lowercased()
                 let existing = audio.loadRecordings(ids: [id]).first
                 let url = existing.map { StorageLocation.recordings().appendingPathComponent($0.fileName) }
                 if let existing, let url, FileManager.default.fileExists(atPath: url.path) {
-                    if uploads.contains(note.id), audioIndex[index] == nil {
+                    if audioIndex[index] == nil {
+                        guard publishing else { throw Failure.invalidAttachment }
                         try await uploadAudio(existing, noteID: note.id, file: url, revision: &revision)
                     }
                 } else {
                     guard let path = audioIndex[index] else { throw Failure.invalidAttachment }
-                    try await fetchAudio(id, note: note, path: path, transcript: transcripts[id], revision: revision)
+                    let text = existing == nil ? transcripts[id] : (existing?.transcription ?? "")
+                    try await fetchAudio(id, note: note, path: path, transcript: text,
+                                         revision: revision, checkConnection: checkConnection)
                 }
             }
             for id in note.mediaAttachmentIds ?? [] {
-                let entry = previous.entriesForNote(note.id)?.first { $0.attachmentId == id && $0.version == "original" }
+                try checkConnection()
+                let entries = previous.entriesForNote(note.id)?.filter { $0.attachmentId == id && $0.version == "original" } ?? []
+                guard entries.count <= 1 else { throw Failure.invalidAttachment }
+                let entry = entries.first
                 let local = media.mediaAttachments[id]
                 let localURL = local.flatMap { media.getMediaURL(for: $0, version: .original) }
+                    .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
                 if let entry, revision.files[entry.remotePath] != nil {
+                    guard entry.remotePath.hasPrefix("media/") else { throw Failure.invalidAttachment }
                     if localURL == nil {
-                        try await fetchMedia(entry, note: note, attributes: mediaMetadata[id] ?? [:],
-                                             overlay: previous.textOverlay(for: id), revision: revision)
+                        // Repair a missing original without discarding an unsent local caption.
+                        var attributes = mediaMetadata[id] ?? [:]
+                        if let local { attributes["textOverlay"] = local.textOverlay ?? "" }
+                        try await fetchMedia(entry, note: note, attributes: attributes,
+                                             overlay: previous.textOverlay(for: id), revision: revision,
+                                             checkConnection: checkConnection)
                     }
                     current.addMediaEntry(noteId: note.id, attachmentId: id, version: .original,
                                           hash: entry.hash, remotePath: entry.remotePath,
@@ -163,14 +200,18 @@ struct SyncAttachments {
                     current.addMediaEntry(noteId: note.id, attachmentId: id, version: .original,
                                           hash: hash, remotePath: path, originalFileName: "\(id)_original.\(ext)",
                                           fileSize: Int64(bytes.count))
-                } else if localURL == nil {
+                } else {
                     throw Failure.invalidAttachment
                 }
-                if let overlay = previous.textOverlay(for: id), local == nil || local?.textOverlay == overlay {
+                // Keep legacy-only annotations readable until their note is
+                // republished with captions inside its encrypted payload.
+                if !uploads.contains(note.id), mediaMetadata[id] == nil,
+                   let overlay = previous.textOverlay(for: id), local == nil || local?.textOverlay == overlay {
                     current.addTextOverlay(attachmentId: id, text: overlay)
                 }
             }
         }
+        try checkConnection()
         if publishing { try await revision.put(manifestPath, current.save()) }
     }
 
@@ -202,7 +243,8 @@ struct SyncAttachments {
         try await revision.put(metaPath, JSONEncoder().encode(meta))
     }
 
-    private func fetchAudio(_ id: UUID, note: DayNote, path: String, transcript: String?, revision: GitHubRevision) async throws {
+    private func fetchAudio(_ id: UUID, note: DayNote, path: String, transcript: String?,
+                            revision: GitHubRevision, checkConnection: () throws -> Void) async throws {
         let meta = try JSONDecoder().decode(AudioRecordingBackup.self, from: await revision.data(path))
         guard UUID(uuidString: meta.id) == id, UUID(uuidString: meta.noteId) == note.id,
               !meta.fileName.contains("/"), !meta.fileName.contains("\\") else { throw Failure.invalidAttachment }
@@ -211,13 +253,14 @@ struct SyncAttachments {
         let hash = GitHubSyncCoordinator.hash(bytes)
         guard !bytes.isEmpty, bytes.count == meta.fileSize,
               meta.sha256Hash?.lowercased() == hash || meta.sha256Hash?.isEmpty != false else { throw Failure.invalidAttachment }
+        try checkConnection()
         let name = "recording_\(UUID()).\(try fileExtension(meta.fileName))"
         let target = StorageLocation.recordings().appendingPathComponent(name)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try bytes.write(to: target, options: .atomic)
         let recording = AudioRecording(
             id: id, noteId: note.id, fileName: name, duration: meta.duration, fileSize: Int64(bytes.count),
-            createdAt: meta.createdAt, transcription: transcript ?? meta.transcription,
+            createdAt: meta.createdAt, transcription: transcript == "" ? nil : (transcript ?? meta.transcription),
             transcriptionLanguage: meta.transcriptionLanguage, sha256Hash: hash
         )
         audio.saveRecording(recording)
@@ -228,7 +271,7 @@ struct SyncAttachments {
     }
 
     private func fetchMedia(_ entry: MediaSyncManifest.MediaEntry, note: DayNote, attributes: [String: Any], overlay: String?,
-                            revision: GitHubRevision) async throws {
+                            revision: GitHubRevision, checkConnection: () throws -> Void) async throws {
         guard entry.remotePath.hasPrefix("media/") else { throw Failure.invalidAttachment }
         let bytes = try codec.open(await revision.data(entry.remotePath))
         guard !bytes.isEmpty, bytes.count == entry.fileSize,
@@ -244,7 +287,12 @@ struct SyncAttachments {
             createdAt: (attributes["createdAt"] as? String).flatMap(clock.date(from:)) ?? note.date,
             textOverlay: attributes["textOverlay"] as? String ?? overlay
         )
-        _ = try await media.processAndStore(media: item, data: bytes)
+        try checkConnection()
+        let stored = try await media.processAndStore(media: item, data: bytes)
+        try checkConnection()
+        guard stored.id == item.id, media.mediaAttachments[stored.id]?.noteId == note.id,
+              let url = media.getMediaURL(for: stored, version: .original),
+              FileManager.default.fileExists(atPath: url.path) else { throw Failure.invalidAttachment }
     }
 }
 #endif

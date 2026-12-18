@@ -35,7 +35,8 @@ struct ContentView: View {
     var body: some View {
         ZStack(alignment: .top) {
             TabView(selection: $selectedTab) {
-                HomeView()
+                HomeView(record: startRecording, write: { openQuickNote(nil) },
+                         openDay: openDay, openDate: openDDay)
                     .tabItem {
                         Label {
                             Text(NSLocalizedString("tab_home", comment: ""))
@@ -80,7 +81,7 @@ struct ContentView: View {
                         Label {
                             Text(NSLocalizedString("tab_settings", comment: ""))
                         } icon: {
-                            Image(systemName: "gear")
+                            Image(systemName: "gearshape")
                         }
                     }
                     .tag(3)
@@ -130,22 +131,17 @@ struct ContentView: View {
             guard let link = DeepLink(url: url) else { return }
             switch link {
             case let .dday(id):
-                selectedTab = 1
-                deepLinkDDayID = id
+                openDDay(id)
             case let .note(id):
                 deepLinkDayNoteDate = nil
                 selectedTab = 2
                 deepLinkNoteID = id
             case let .day(day):
-                selectedTab = 2
-                deepLinkDayNoteDate = TimeGrid.onThisDevice.date(of: day)
+                openDay(TimeGrid.onThisDevice.date(of: day))
             case .week:
-                selectedTab = 2
-                deepLinkDayNoteDate = Date()
+                openDay(Date())
             case let .quickNote(template):
-                selectedTab = 2
-                shouldOpenQuickNote = true
-                quickNoteTemplate = template
+                openQuickNote(template)
             case .voiceNote:
                 startRecording()
             }
@@ -168,6 +164,23 @@ struct ContentView: View {
         guard scenePhase == .active, recordingRequest.pending else { return }
         recordingRequest.pending = false
         startRecording()
+    }
+
+    private func openDay(_ day: Date) {
+        deepLinkNoteID = nil
+        deepLinkDayNoteDate = day
+        selectedTab = 2
+    }
+
+    private func openDDay(_ id: UUID) {
+        deepLinkDDayID = id
+        selectedTab = 1
+    }
+
+    private func openQuickNote(_ template: String?) {
+        quickNoteTemplate = template
+        shouldOpenQuickNote = true
+        selectedTab = 2
     }
 
     private func startRecording() {

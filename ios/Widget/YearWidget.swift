@@ -149,6 +149,7 @@ struct YearWidgetEntryView: View {
                 }
 
                 HStack(alignment: .top, spacing: 4) {
+                    let showDDays = showDDayRingFromSettings()
                     // Month indicators column
                     if showMonthIndicatorsFromSettings() {
                         VStack(spacing: spacing) {
@@ -177,7 +178,7 @@ struct YearWidgetEntryView: View {
                                     dayDot(
                                         index: index,
                                         filledCount: entry.filledDots,
-                                        dotSize: dotSize
+                                        showDDays: showDDays, dotSize: dotSize
                                     )
                                 } else {
                                     Circle()
@@ -210,7 +211,7 @@ struct YearWidgetEntryView: View {
     }
 
     @ViewBuilder
-    private func dayDot(index: Int, filledCount: Int, dotSize: CGFloat) -> some View {
+    private func dayDot(index: Int, filledCount: Int, showDDays: Bool, dotSize: CGFloat) -> some View {
         let grid = TimeGrid.onThisDevice
         let thisDay = grid.adding(days: index, to: CalendarDate(year: grid.day(of: entry.date).year, month: 1, day: 1)!)
 
@@ -229,17 +230,21 @@ struct YearWidgetEntryView: View {
             isSaturday: isSaturday,
             isHoliday: isHoliday
         )
-        // Bold green ring for notes
         let hasNote = entry.days.withNotes.contains(thisDay)
-        let ringColor = hasNote ? Color.green : .clear
-
-        // Simplified: Only show dot with D-Day color and bold green ring for notes
-        // Draw fill first, then stroke so ring is visible
+        let isMarker = showDDays && entry.days.ddays[thisDay] != nil
         ZStack {
             Circle()
                 .fill(baseColor)
-            if ringColor != .clear {
-                Circle().stroke(ringColor, lineWidth: 2)
+                .scaleEffect(hasNote ? 1 : 0.84)
+            if hasNote {
+                Circle()
+                    .fill(Color.primary)
+                    .scaleEffect(ddayColor == nil ? 1 : 0.66)
+            }
+            if isMarker {
+                RoundedRectangle(cornerRadius: dotSize * 0.15)
+                    .stroke(Color.primary, lineWidth: 1)
+                    .scaleEffect(1.15)
             }
         }
         .frame(width: dotSize, height: dotSize)
@@ -256,9 +261,9 @@ struct YearWidgetEntryView: View {
             if showFirstDayLabelsFromSettings(), thisDay.day == 1 {
                 Text("1")
                     .font(.system(size: dotSize * 0.4, weight: .bold))
-                    .foregroundColor(.white)
+                    .foregroundColor(Color(UIColor.systemBackground))
                     .frame(width: dotSize * 0.6, height: dotSize * 0.6)
-                    .background(Circle().fill(Color.red.opacity(0.8)))
+                    .background(Circle().fill(Color.primary))
                     .offset(x: dotSize * 0.35, y: -dotSize * 0.35)
             }
         }
@@ -284,24 +289,8 @@ struct YearWidgetEntryView: View {
     }
 
     private func getCircleColor(isFilled: Bool, isSunday: Bool, isSaturday: Bool, isHoliday: Bool = false) -> Color {
-        // In tinted mode, use primary color variations
-        if renderingMode == .accented {
-            if isFilled {
-                return Color.primary
-            } else {
-                return Color.primary.opacity(0.2)
-            }
-        }
-
-        if isFilled {
-            if isSunday || isHoliday {
-                return Color.primary.opacity(0.8)
-            } else if isSaturday {
-                return Color.primary.opacity(0.9)
-            }
-            return Color.primary
-        }
-
+        if isFilled { return Color.primary.opacity(0.36) }
+        if renderingMode == .accented { return Color.primary.opacity(0.14) }
         let (sundayColor, saturdayColor) = getSundaySaturdayColors()
 
         // Holidays get same color as Sunday

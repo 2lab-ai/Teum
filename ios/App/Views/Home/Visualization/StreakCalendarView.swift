@@ -13,7 +13,6 @@ struct StreakCalendarView: View {
     @EnvironmentObject var streakManager: StreakManager
     @EnvironmentObject var languageManager: LanguageManager
     @Environment(\.dismiss) var dismiss
-    @Environment(\.colorScheme) var colorScheme
 
     @State private var selectedMonth = Date()
     @State private var calendarData: [Date: Int] = [:]
@@ -61,15 +60,17 @@ struct StreakCalendarView: View {
                         }
                     }
                     .padding()
-                    .background(Color(UIColor.secondarySystemBackground))
-                    .cornerRadius(12)
+                    .frame(maxWidth: 600)
+                    .background(Color("backgroundSecondary"))
+                    .cornerRadius(18)
                     .padding(.horizontal)
 
                     // Month Navigation
                     HStack {
                         Button(action: previousMonth) {
                             Image(systemName: "chevron.left")
-                                .font(.title2)
+                                .font(.title3.weight(.medium))
+                                .frame(width: 44, height: 44)
                                 .foregroundColor(.primary)
                         }
 
@@ -83,11 +84,12 @@ struct StreakCalendarView: View {
 
                         Button(action: nextMonth) {
                             Image(systemName: "chevron.right")
-                                .font(.title2)
+                                .font(.title3.weight(.medium))
+                                .frame(width: 44, height: 44)
                                 .foregroundColor(.primary)
                         }
                     }
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, 16)
 
                     // Calendar Grid
                     CalendarGridView(
@@ -100,7 +102,7 @@ struct StreakCalendarView: View {
                     HStack(spacing: 20) {
                         HStack(spacing: 4) {
                             Circle()
-                                .fill(Color.green)
+                                .fill(Color.primary)
                                 .frame(width: 12, height: 12)
                             Text(NSLocalizedString("streak_wrote_note", comment: ""))
                                 .font(.caption)
@@ -119,6 +121,8 @@ struct StreakCalendarView: View {
                     .padding(.horizontal)
                 }
                 .padding(.vertical)
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
             }
             .navigationTitle(NSLocalizedString("streak_calendar_title", comment: ""))
             .navigationBarTitleDisplayMode(.inline)
@@ -165,7 +169,7 @@ struct StreakCalendarView: View {
     private func monthYearString(from date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = languageManager.appLocale
-        formatter.dateFormat = "MMMM yyyy"
+        formatter.setLocalizedDateFormatFromTemplate("yMMMM")
         return formatter.string(from: date)
     }
 }
@@ -188,8 +192,8 @@ struct CalendarGridView: View {
         VStack(spacing: 12) {
             // Day headers
             HStack(spacing: 0) {
-                ForEach(daysOfWeek, id: \.self) { day in
-                    Text(day)
+                ForEach(daysOfWeek.indices, id: \.self) { index in
+                    Text(daysOfWeek[index])
                         .font(.caption)
                         .fontWeight(.semibold)
                         .foregroundColor(.secondary)
@@ -200,8 +204,8 @@ struct CalendarGridView: View {
             // Calendar days
             let days = generateCalendarDays()
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 7), spacing: 12) {
-                ForEach(days, id: \.self) { date in
-                    if let date {
+                ForEach(days.indices, id: \.self) { index in
+                    if let date = days[index] {
                         StreakDayCell(date: date, hasNote: (calendarData[date] ?? 0) > 0)
                     } else {
                         Color.clear
@@ -236,7 +240,6 @@ struct StreakDayCell: View {
     let date: Date
     let hasNote: Bool
 
-    @Environment(\.colorScheme) var colorScheme
 
     private var isToday: Bool {
         TimeGrid.onThisDevice.isSameDay(date, Date())
@@ -250,11 +253,11 @@ struct StreakDayCell: View {
         ZStack {
             Circle()
                 .fill(backgroundColor)
-                .frame(width: 40, height: 40)
+                .frame(width: 34, height: 34)
 
             if isToday {
                 Circle()
-                    .stroke(Color.blue, lineWidth: 2)
+                    .stroke(Color.primary, lineWidth: 2)
                     .frame(width: 40, height: 40)
             }
 
@@ -266,7 +269,7 @@ struct StreakDayCell: View {
 
     private var backgroundColor: Color {
         if hasNote {
-            Color.green.opacity(colorScheme == .dark ? 0.8 : 1.0)
+            Color.primary
         } else if isFuture {
             Color.gray.opacity(0.1)
         } else {
@@ -276,7 +279,7 @@ struct StreakDayCell: View {
 
     private var textColor: Color {
         if hasNote {
-            .white
+            Color("backgroundPrimary")
         } else if isFuture {
             .secondary
         } else {
@@ -296,10 +299,10 @@ struct MilestoneBadge: View {
         VStack(spacing: 4) {
             ZStack {
                 Circle()
-                    .fill(badgeColor)
+                    .fill(Color.primary.opacity(0.07))
                     .frame(width: 60, height: 60)
 
-                Text(badgeEmoji)
+                Image(systemName: "rosette")
                     .font(.system(size: 28))
             }
 
@@ -311,34 +314,6 @@ struct MilestoneBadge: View {
             Text(dateString)
                 .font(.caption2)
                 .foregroundColor(.secondary)
-        }
-    }
-
-    private var badgeEmoji: String {
-        switch days {
-        case 7: "🌟"
-        case 30: "🏆"
-        case 50: "💪"
-        case 100: "💯"
-        case 200: "🎯"
-        case 365: "👑"
-        case 500: "🚀"
-        case 1000: "🌈"
-        default: "⭐"
-        }
-    }
-
-    private var badgeColor: Color {
-        switch days {
-        case 7: .yellow.opacity(0.3)
-        case 30: .orange.opacity(0.3)
-        case 50: .purple.opacity(0.3)
-        case 100: .red.opacity(0.3)
-        case 200: .blue.opacity(0.3)
-        case 365: .indigo.opacity(0.3)
-        case 500: .pink.opacity(0.3)
-        case 1000: .green.opacity(0.3)
-        default: .gray.opacity(0.3)
         }
     }
 

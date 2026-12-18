@@ -40,6 +40,7 @@
             guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition else {
                 throw SpeechRecognitionError.recognizerNotAvailable
             }
+            authorizationStatus = SFSpeechRecognizer.authorizationStatus()
             if authorizationStatus != .authorized {
                 guard await requestAuthorization() else { throw SpeechRecognitionError.notAuthorized }
             }
@@ -75,7 +76,18 @@
                         continuation.finish(throwing: error)
                     }
                 }
-                defer { task.cancel() }
+                // A missing Speech callback must not block the queue of later notes.
+                // Apply this timeout to each 45-second request independently.
+                let watchdog = Task {
+                    do {
+                        try await Task.sleep(for: .seconds(120))
+                        continuation.finish(throwing: SpeechRecognitionError.timeout)
+                    } catch { /* Normal cancellation after the final result. */ }
+                }
+                defer {
+                    watchdog.cancel()
+                    task.cancel()
+                }
                 request.append(buffer)
                 request.endAudio()
                 do {

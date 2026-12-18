@@ -1,6 +1,11 @@
 import XCTest
 
 #if canImport(UIKit)
+    import UIKit
+    import TeumApple
+    import TeumCore
+
+    @MainActor
     final class MediaManagerTests: XCTestCase {
         func testAddImageAttachmentWritesFiles() async throws {
             let tmp = FileManager.default.temporaryDirectory
@@ -32,6 +37,43 @@ import XCTest
             let list = manager.getAttachments(for: noteId)
             XCTAssertEqual(list.count, 1)
             XCTAssertEqual(list.first?.id, attachment.id)
+        }
+
+        func testPastePreservesPNGAndDisplayOrderAfterReload() async throws {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let manager = MediaManager(fileManager: .default, documentsDirectory: directory)
+            let bytes = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 12)).pngData { _ in }
+            let note = UUID()
+            let second = try await manager.addImageAttachment(to: note, originalData: bytes, displayOrder: 1)
+            let first = try await manager.addImageAttachment(to: note, originalData: bytes, displayOrder: 0)
+            let reopened = MediaManager(fileManager: .default, documentsDirectory: directory)
+            XCTAssertEqual(reopened.getAttachments(for: note).map(\.id), [first.id, second.id])
+            let url = try XCTUnwrap(reopened.getMediaFilePath(for: first.id))
+            XCTAssertEqual(url.pathExtension, "png")
+            XCTAssertEqual(try Data(contentsOf: url), bytes)
+        }
+
+        func testInvalidImageAndIndexFailureLeaveNoFiles() async throws {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let manager = MediaManager(fileManager: .default, documentsDirectory: directory)
+            let bytes = UIGraphicsImageRenderer(size: CGSize(width: 12, height: 12)).pngData { _ in }
+            try FileManager.default.createDirectory(
+                at: directory.appendingPathComponent("mediaAttachments.json"), withIntermediateDirectories: true
+            )
+            for data in [Data([1, 2, 3]), bytes] {
+                do {
+                    _ = try await manager.addImageAttachment(to: UUID(), originalData: data, displayOrder: 0)
+                    XCTFail("Saving should have failed")
+                } catch {
+                    XCTAssertTrue(manager.mediaAttachments.isEmpty)
+                    for subdir in ["Original", "Thumbnails", "Optimized"] {
+                        let url = directory.appendingPathComponent("Media/\(subdir)")
+                        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: url.path).isEmpty)
+                    }
+                }
+            }
         }
     }
 #endif

@@ -7,16 +7,20 @@ import SwiftUI
         let recordingPhase: RecordingPhase
         let recordingTime: TimeInterval
         let onStop: () -> Void
-        @State private var isAnimating = false
+        @ObservedObject private var audioService = AudioRecordingService.shared
 
         var body: some View {
             HStack(spacing: 8) {
-                Circle()
-                    .fill(Color.red)
-                    .frame(width: 16, height: 16)
-                    .scaleEffect(isAnimating ? 1.2 : 1.0)
-                    .animation(.easeInOut(duration: 0.5).repeatForever(autoreverses: true), value: isAnimating)
-                    .padding(.horizontal, 4)
+                if audioService.state == .recording {
+                    Image(systemName: "waveform.circle.fill")
+                        .symbolEffect(.variableColor.iterative, options: .repeating)
+                        .foregroundStyle(Color.primary)
+                        .font(.title3)
+                } else if audioService.state == .paused {
+                    Image(systemName: "pause.circle.fill")
+                        .foregroundStyle(Color.secondary)
+                        .font(.title3)
+                }
 
                 QuickNoteWaveformView(recordingPhase: recordingPhase)
                     .transition(.asymmetric(
@@ -32,25 +36,20 @@ import SwiftUI
                 ZStack {
                     if recordingPhase == .finishingEnd {
                         ProgressView()
-                            .progressViewStyle(CircularProgressViewStyle(tint: .red))
+                            .progressViewStyle(CircularProgressViewStyle(tint: .primary))
                             .scaleEffect(0.8)
-                            .frame(width: 24, height: 24)
+                            .frame(width: 44, height: 44)
                     } else {
                         Button(action: onStop) {
                             Image(systemName: "stop.circle.fill")
-                                .foregroundColor(.red)
+                                .foregroundColor(.primary)
                                 .font(.system(size: 24))
                         }
+                        .accessibilityLabel(Text("note.stop"))
                         .disabled(recordingPhase == .finishingEnd)
                     }
                 }
-                .frame(width: 24, height: 24) // Fixed frame to prevent layout shift
-            }
-            .onAppear {
-                isAnimating = true
-            }
-            .onDisappear {
-                isAnimating = false
+                .frame(width: 44, height: 44) // Fixed frame to prevent layout shift
             }
         }
 

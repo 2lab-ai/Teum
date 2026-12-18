@@ -11,7 +11,7 @@ import android.os.Looper
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
-// The OS owns background timing. While visible, check on resume, network recovery and every minute.
+// The OS owns background timing. While visible, check on resume, network recovery and every ten seconds, backing off after errors.
 internal class TransferWatch(private val a: Activity, private val refresh: () -> Unit) {
     private val context = a.applicationContext
     private val prefs = context.getSharedPreferences("teum-sync", Context.MODE_PRIVATE)
@@ -40,6 +40,8 @@ internal class TransferWatch(private val a: Activity, private val refresh: () ->
             "revision" -> redraw()
             "pending" -> if (enabled() && prefs.contains("pending")) enqueue(1300)
         }
+        if (active && a is MainActivity && a.tab == 3 && a.editorBack == null &&
+            key in listOf("repo", "auto", "pending", "error")) refresh()
     }
 
     private fun redraw() {

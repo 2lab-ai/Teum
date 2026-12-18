@@ -21,6 +21,11 @@ import SwiftUI
                 } message: {
                     Text(NSLocalizedString("permission_microphone_required", comment: ""))
                 }
+                .alert("Recording Error", isPresented: $state.showingRecordingError) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(AudioRecordingError.recordingFailed.localizedDescription)
+                }
                 .onAppear { audioService.checkPermission() }
                 .onChange(of: shouldStartRecording, initial: true) { _, requested in
                     guard requested else { return }

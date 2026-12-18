@@ -7,6 +7,7 @@ import java.time.ZoneId
 
 // Run on a host JVM with the same classpath as PlatformProbe.
 fun main(args: Array<String>) {
+    testBackupValidation()
     testSync()
     val csv = "Date,Time,Text,Character Count,Audio Count,Media Count\r\n" +
         "\"2026-01-02\",\"00:00:01\",\"가, \"\"나\"\"\n다\",8,0,0\r\n" +
@@ -94,6 +95,27 @@ private fun bridgePlan(base: Map<String, String>, local: Map<String, String>, re
         fun value(key: String) = Regex("\"$key\":\"([^\"]+)\"").find(match.value)?.groupValues?.get(1)
         SyncAction(requireNotNull(value("id")), requireNotNull(value("kind")), value("copy"))
     }.toList()
+}
+
+private fun testBackupValidation() {
+    val expected = "user/mono-backup-2026"
+    for (input in listOf("mono-backup-2026", expected, "https://github.com/$expected/",
+        " https://github.com/$expected.git ")) check(ownedBackupName("user", input) == expected)
+    for (invalid in listOf("", "user/notes", "other/mono-backup-2026", "$expected?query",
+        "$expected/../private", "https://example.org/$expected", "https://github.com@host/$expected"))
+        check(runCatching { ownedBackupName("user", invalid) }.isFailure)
+
+    val prior = setOf("a", "b")
+    val missing = setOf("a")
+    verifyBackupIndex(emptySet(), prior, true, null, null, false)
+    verifyBackupIndex(prior, missing, true, "3.0", 1, false)
+    verifyBackupIndex(prior, emptySet(), true, "3.0", 0, true)
+    check(runCatching { verifyBackupIndex(prior, missing, true, null, null, false) }.isFailure)
+    check(runCatching { verifyBackupIndex(prior, missing, true, "3.0", 2, false) }.isFailure)
+    check(runCatching { verifyBackupIndex(prior, prior, true, "3.0", 3, true) }.isFailure)
+    check(runCatching { verifyBackupIndex(prior, emptySet(), true, null, null, false) }.isFailure)
+    check(runCatching { verifyBackupIndex(prior, emptySet(), false, "3.0", 0, true) }.isFailure)
+    println("PASS GitHub backup selection, owner and path checks, partial trees and empty restore guard")
 }
 
 private fun testSync() {
