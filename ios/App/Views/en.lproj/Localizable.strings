@@ -1,0 +1,777 @@
+/*
+  Localizable.strings
+  Mono
+
+*/
+"title" = "Mono Widget";
+"description" = "Simple Mono Widget";
+"extra_description" = "Upcoming widgets: Mono Calendar, Mono Todo, Mono Weather";
+
+"tab_home" = "Home";
+"tab_dday" = "D-day";
+"tab_notes" = "Notes";
+"tab_settings" = "Settings";
+
+/* Search & Export */
+"search_notes" = "Search Notes";
+"search_placeholder" = "Search notes...";
+"search_no_results" = "No results found";
+"search_adjust_filters" = "Try adjusting your search or filters";
+"search_statistics" = "Statistics";
+"search_filter_options" = "Filter Options";
+"search_date_range" = "Date Range";
+"search_character_count" = "Character Count";
+"search_weekdays" = "Days of Week";
+"search_apply_filters" = "Apply";
+"search_clear_all" = "Clear All";
+
+/* Export */
+"export_options" = "Export Options";
+"export_summary" = "Export Summary";
+"export_format" = "Export Format";
+"export_include_statistics" = "Include Statistics";
+"export_button" = "Export";
+"export_error" = "Export Error";
+"export_notes_count" = "%d notes will be exported";
+
+"settings_title" = "Settings";
+"settings_language" = "Language";
+"settings_select_language" = "Select Language";
+"settings_language_change_notice" = "Language change will take full effect after restarting the app";
+"View Tutorial" = "View Tutorial";
+
+"label_save" = "Save";
+"label_delete" = "Delete";
+"label_add_dday" = "Add D-day";
+"label_edit_dday" = "Edit D-day";
+"label_title" = "Title";
+"label_date" = "Date";
+
+/* ============================ */
+/* [CalendarWidget] */
+"widget_calendar_displayname" = "Calendar Widget";
+"widget_calendar_description" = "Shows today's events.";
+"widget_calendar_today" = "Today";
+"widget_calendar_more" = "+ %d more";
+
+/* ============================ */
+/* [DDayWidget] */
+"widget_dday_displayname" = "D-Day Widget";
+"widget_dday_description" = "Displays the selected D-day (past or future).";
+"widget_dday_sample" = "Sample D-Day";
+"widget_dday_none" = "No D-day";
+"widget_dday_no_title" = "No Title";
+
+/* Tutorial */
+"tutorial_welcome_title" = "Welcome to Teum";
+"tutorial_welcome_description" = "Your personal time capsule for thoughts, moments, and memories";
+"tutorial_daynotes_title" = "Daily Notes";
+"tutorial_daynotes_description" = "Write notes throughout your day in a Twitter-style timeline. Express yourself with simple taps.";
+"tutorial_widgets_title" = "Beautiful Widgets";
+"tutorial_widgets_description" = "Add beautiful widgets to your home screen for quick access to your notes and important dates.";
+"tutorial_dday_title" = "D-Day Tracking";
+"tutorial_dday_description" = "Count down to special events and track important milestones with customizable D-Day widgets.";
+"tutorial_getstarted_title" = "Let's Get Started!";
+"tutorial_getstarted_description" = "Ready to start your journey? Create your first note and begin capturing your daily moments.";
+
+/* ============================ */
+/* [DayWidget] */
+"widget_day_displayname" = "Day";
+"widget_day_description" = "Shows how much of the day has passed in dots.";
+"widget.day.recent_notes" = "Recent Notes";
+"widget.day.audio" = "Audio";
+"widget.day.more_notes" = "+ %d more";
+"widget.day.note_count_single" = "📝 %d note";
+"widget.day.note_count_plural" = "📝 %d notes";
+
+/* ============================ */
+/* [StepsWidget] */
+"widget_steps_displayname" = "Steps Widget";
+"widget_steps_description" = "Displays today's step count.";
+"widget_steps_title" = "Steps";
+"widget_steps_goal" = "Goal: %d";
+
+/* ============================ */
+/* [YearWidget] */
+"widget_year_displayname" = "Year";
+"widget_year_description" = "Displays year progress in daily dots.";
+"widget.year.title" = "%d Year";
+"widget.year.record_today" = "Record today's moments";
+
+/* ============================ */
+/* [MonoWidget.swift] */
+"widget_mono_time" = "Time:";
+"widget_mono_favorite_emoji" = "Favorite Emoji:";
+
+
+"show_tutorial" = "Show Tutorial One";
+"dday_no_dday_title" = "No D-day";
+"dday_no_dday_description" = "No D-day that are ongoing.\nAdd a D-day to show in widget.";
+
+
+/* Time Units */
+"time_unit_minutes" = "minutes";
+"time_unit_hours" = "hours";
+"time_unit_days" = "days";
+"time_just_now" = "Just now";
+"time_minutes_ago" = "%d minutes ago";
+"time_hours_ago" = "%d hours ago";
+"time_days_ago" = "%d days ago";
+"time_scheduled_minutes" = "Scheduled in %d minutes";
+"time_scheduled_hours" = "Scheduled in %d hours";
+"time_scheduled_days" = "Scheduled in %d days";
+
+/* Quick Note */
+"quick_note_placeholder" = "Add a quick note...";
+
+/* Home View */
+"home_welcome_title" = "Welcome to Teum";
+"home_welcome_subtitle" = "Track your time, memories, and important moments";
+"home_start_tutorial" = "Start Tutorial";
+"home_how_to_add_widgets" = "How to Add Widgets";
+"home_weekly_summary" = "Weekly Summary";
+
+/* D-Day */
+"dday_create" = "Create D-Day";
+"dday_available_within_7days" = "Available when D-Day is within 7 days";
+"dday_not_available_too_far" = "Not available (D-Day too far)";
+"dday_live_activities_disabled" = "Live Activities are disabled. Enable them in Settings > Teum > Live Activities";
+
+/* Notes */
+"notes_no_notes_yet" = "No notes yet";
+"notes_tap_plus_create" = "Tap the + button to create your first note";
+"notes_deleted" = "Note deleted";
+"notes_undo" = "Undo";
+
+/* Note Actions */
+"pin_action" = "Pin";
+"edit_action" = "Edit";
+"share_action" = "Share";
+
+/* Common Actions */
+"action_continue" = "Continue";
+"action_skip" = "Skip";
+"action_previous" = "Previous";
+"action_add_widget" = "Add Widget";
+
+/* Permissions */
+"permission_microphone_required" = "Please enable microphone access in Settings to record voice notes.";
+
+/* Settings */
+"settings_cloud_backup" = "Cloud Backup";
+"settings_github_sync_enabled" = "GitHub Sync Enabled";
+"settings_language_korean" = "한국어";
+"settings_language_english" = "English";
+
+/* Reminders */
+
+/* Settings Sections */
+"settings_section_theme" = "Theme";
+"settings_section_week_widget" = "Week Widget";
+"settings_section_year_widget" = "Full Year Widget Option";
+"settings_section_calendar" = "Calendar";
+"settings_section_voice_recording" = "Voice Recording";
+"settings_section_note_display" = "Note Display";
+"settings_section_help_support" = "Help & Support";
+"settings_section_github" = "GitHub";
+"settings_section_data_management" = "Data Management";
+
+/* ============================ */
+/* [Talk Alarm — Recording & Execution] */
+
+/* [Talk Alarm — Pre-Roll / Call UI] */
+
+/* [Talk Alarm — Execution Flow] */
+
+/* ============================ */
+/* [Talk Alarm — Settings] */
+"label_coming_soon" = "Coming Soon";
+
+
+
+/* [Brain Games — Test View] */
+"brain_games.kind.multiplication" = "Multiplication";
+"brain_games.kind.eight_queens" = "8 Queens";
+"brain_games.kind.color_queens" = "Color Queens";
+"brain_games.kind.go_tsumego" = "Go Tsumego";
+"notes_mode" = "Mode";
+
+/* ============================ */
+/* [Brain Games — Common] */
+"brain_games.difficulty" = "Difficulty";
+"brain_games.new" = "New";
+"brain_games.new_game" = "New Game";
+"brain_games.undo" = "Undo";
+"brain_games.hint" = "Hint";
+"brain_games.reset" = "Reset";
+"brain_games.hints_remaining" = "%d hints";
+"brain_games.moves_count" = "%d moves";
+"brain_games.puzzle_complete" = "Puzzle Complete!";
+"brain_games.congrats_moves" = "Congratulations! You solved the puzzle in %d moves.";
+"brain_games.color_queens" = "Color Queens";
+"brain_games.go_tsumego" = "Go Tsumego";
+"brain_games.tsumego.player_black" = "Black: Player";
+"brain_games.tsumego.ai_white" = "White: AI";
+"brain_games.tsumego.moves_remaining" = "Moves left: %d";
+"brain_games.tsumego.alive" = "You lived!";
+"brain_games.tsumego.dead" = "You died.";
+"brain_games.tsumego.illegal" = "Illegal move";
+"brain_games.tsumego.stone_at" = "%@ stone at row %d, column %d";
+"brain_games.tsumego.black" = "Black";
+"brain_games.tsumego.white" = "White";
+"brain_games.tsumego.cell" = "Cell row %d, column %d";
+"loading" = "Loading…";
+"brain_games.how_to_play" = "How to play";
+"brain_games.howto.goal" = "Your goal is to have exactly one ♛ in each row, column, and color region.";
+"brain_games.howto.taps" = "Tap once to place X and tap twice for ♛. Use X to mark where ♛ cannot be placed.";
+"brain_games.howto.no_touch" = "Two ♛ cannot touch horizontally or vertically.";
+"brain_games.howto.diagonal" = "Diagonal conflicts only count for adjacent cells (king step).";
+"brain_games.howto.drag_marks" = "Hold and move to draw X marks continuously";
+"brain_games.howto.two_finger_queen" = "Two-finger tap to place/remove a queen";
+"brain_games.howto.preplaced" = "Blue ♛ are pre-placed and cannot be moved";
+"brain_games.hint_count" = "Hint (%d)";
+
+/* [Brain Games — Settings] */
+
+/* [Talk Alarm — Settings & Test] */
+"time_am" = "AM";
+"time_pm" = "PM";
+
+
+/* [General — Difficulty literals] */
+"Easy" = "Easy";
+"Medium" = "Medium";
+"Hard" = "Hard";
+"Expert" = "Expert";
+
+/* ============================ */
+/* [Widget Live] */
+"widget.live.target" = "Target: %@";
+"widget.live.completed" = "Completed!";
+"widget.dday.reached" = "🎉 D-Day Reached! 🎉";
+"widget.week.characters_this_week" = "%d characters this week";
+"notifications_section_title" = "Notifications";
+"notifications_permission_needed" = "Talk Alarm needs notification permission to ring and show alerts";
+"notifications_enable_button" = "Enable Notifications";
+"notifications_permission_denied" = "Notifications are disabled for Teum. Please enable in Settings.";
+"notifications_open_settings" = "Open Settings";
+"notifications_permission_enabled" = "Notifications are enabled";
+"settings_section_about" = "About";
+
+/* Theme Settings */
+"settings_appearance" = "Appearance";
+"settings_theme_system" = "System";
+"settings_theme_light" = "Light";
+"settings_theme_dark" = "Dark";
+"settings_theme_style" = "Theme Style";
+"settings_theme_mono" = "Mono";
+"settings_theme_github" = "GitHub";
+"settings_theme_ocean" = "Ocean";
+"settings_theme_sunset" = "Sunset";
+"settings_theme_forest" = "Forest";
+
+/* Widget Settings */
+"settings_show_triangle_today" = "Show Triangle on Today";
+"settings_overlay_dday_rings" = "Overlay D-Day Rings";
+"settings_show_month_indicators" = "Show Month Indicators";
+"settings_show_weekend_separators" = "Show Weekend Separators";
+"settings_show_first_day_labels" = "Show First Day Labels";
+"settings_saturday_left" = "Saturday (Left)";
+"settings_sunday_right" = "Sunday (Right)";
+"settings_week_starts_monday" = "Week Starts on Monday";
+"settings_week_starts_description" = "Choose whether your week starts on Monday or Sunday";
+"settings_sunday_color_option" = "Sunday Color Option";
+"settings_line_style" = "Line Style";
+"settings_line_solid" = "Solid";
+"settings_line_dotted" = "Dotted";
+"settings_separator_color" = "Separator Color";
+
+/* Calendar Settings */
+"settings_holiday_country" = "Holiday Country";
+"settings_holiday_description" = "Select which country's holidays to display in red";
+
+/* Voice Recording Settings */
+"settings_phone_diary" = "Talk Alarm";
+"settings_phone_diary_desc" = "Voice diary with phone calls";
+"settings_transcription" = "Transcription Settings";
+"settings_whisper_api" = "OpenAI Whisper API";
+
+/* Note Display Settings */
+"settings_compact_group" = "Compact Group";
+"settings_character_limit" = "Character Limit";
+"settings_time_gap_minutes" = "Time Gap (minutes)";
+"settings_compact_group_desc" = "Notes shorter than %d characters posted within %d minutes will be grouped together as one card";
+
+/* Privacy Settings */
+"settings_privacy_policy" = "Privacy Policy";
+
+/* GitHub Settings */
+"settings_manage_github_ids" = "Manage GitHub IDs";
+
+/* Data Management */
+"settings_export_notes" = "Export Notes";
+"settings_import_notes" = "Import Notes";
+"settings_deleted_notes" = "Deleted Notes";
+
+/* Export/Import */
+"export_notes_count" = "Exporting %d notes";
+"export_summary" = "Summary";
+"export_format" = "Export Format";
+"export_include_statistics" = "Include Statistics";
+"export_button" = "Export";
+"export_options" = "Export Options";
+"export_error" = "Export Error";
+"export_including_deleted" = "Including %d deleted note(s)";
+"export_format_description" = "Add summary statistics about your notes at the end of the export";
+"export_format_markdown_desc" = "Human-readable format with formatting, ideal for viewing and editing";
+"export_format_csv_desc" = "Spreadsheet format for data analysis in Excel or Numbers";
+"export_format_json_desc" = "Structured data format for developers and advanced users";
+"export_format_pdf_desc" = "Portable document format for sharing and printing";
+"export_format_zip_desc" = "Complete backup with all notes, audio recordings, and media files in a single archive";
+"import_notes_title" = "Import Notes";
+"import_options" = "Import Options";
+"import_select_file" = "Select File";
+"import_duplicate_handling" = "Duplicate Handling";
+"import_preserve_ids" = "Preserve Original IDs";
+"import_validate_references" = "Validate References";
+"import_deleted_notes" = "Import Deleted Notes";
+"import_results" = "Import Results";
+"import_skip" = "Skip";
+"import_replace" = "Replace";
+"import_create_new" = "Create New";
+"import_merge" = "Merge";
+"import_time" = "Time: %.2fs";
+"import_progress_title" = "Importing Notes";
+"import_format" = "Format";
+"import_unknown_error" = "An unknown error occurred";
+
+/* About Settings */
+"settings_email" = "Email";
+
+/* Common Button Labels */
+"button_cancel" = "Cancel";
+"button_save" = "Save";
+"button_done" = "Done";
+"button_delete" = "Delete";
+"button_ok" = "OK";
+"button_retry" = "Retry";
+"button_close" = "Close";
+"button_add" = "Add";
+"button_import" = "Import";
+"button_activate" = "Activate";
+"button_previous" = "Previous";
+"button_skip" = "Skip";
+
+/* Talk Alarm */
+"smart_wake_title" = "Smart Wake";
+
+/* Database Migration */
+"migration_title" = "Database Upgrade";
+"migration_description" = "Upgrading your data for better performance";
+"migration_failed" = "Migration Failed";
+"migration_start" = "Start Upgrade";
+"migration_info" = "This one-time upgrade will improve app performance and enable new features.";
+
+/* GitHub Sync */
+"github_sync_tutorial" = "GitHub Sync Tutorial";
+"github_quick_setup" = "Quick Setup Guide";
+"github_resolve_conflicts" = "Resolve Conflicts";
+"github_ids" = "GitHub IDs";
+"github_backup_management" = "Backup Management";
+"github_sync_history" = "Sync History";
+"github_storage_details" = "Storage Details";
+"github_never_synced" = "Never synced";
+
+/* Media Management */
+"media_select" = "Select Media";
+"media_reorder" = "Reorder Media";
+"media_paste_clipboard" = "Paste from Clipboard";
+"media_font_size" = "Font Size";
+"media_text_color" = "Text Color";
+"media_tap_to_select" = "Tap to Select Photos or Videos";
+
+/* Notes & Calendar */
+"notes_calendar" = "Calendar";
+"notes_calendar_view" = "Notes - Calendar";
+"notes_deleted_title" = "Deleted Notes";
+"notes_filter_options" = "Filter Options";
+"notes_import_source" = "Import Source";
+"notes_trash" = "Trash";
+"notes_recording" = "Recording...";
+
+/* VIP/Premium Features */
+"vip_title" = "Mono Plus";
+"vip_subscription" = "Plus Subscription";
+"vip_activation" = "Plus Activation";
+"vip_active" = "Active";
+"vip_reset_purchases" = "Reset Mock Purchases";
+"vip_status" = "Plus Status";
+
+/* VIP Header */
+"settings.vip.title" = "Mono Plus";
+"settings.vip.unlock_potential" = "GitHub Backup";
+"settings.vip.header_description" = "Back up your notes to your own private GitHub repository. Writing, viewing and exporting stay free.";
+"settings.vip.current_plan" = "Current Plan";
+
+/* VIP Pricing */
+"settings.vip.choose_plan" = "Choose Your Plan";
+"settings.vip.best_value" = "BEST VALUE";
+"settings.vip.plan.monthly" = "Monthly";
+"settings.vip.plan.annual" = "Annual";
+"settings.vip.plan.lifetime" = "Lifetime";
+"settings.vip.billed_monthly" = "Billed monthly";
+"settings.vip.billed_yearly" = "Billed yearly";
+"settings.vip.onetime_purchase" = "One-time purchase";
+"settings.vip.per_month" = "%@/month";
+"settings.vip.select_plan" = "Select a Plan";
+"settings.vip.get_lifetime" = "Get Lifetime Access";
+"settings.vip.start_trial" = "Start Free Trial";
+"settings.vip.subscribe" = "Subscribe";
+"settings.vip.get_lifetime_mock" = "Get Lifetime Access (Mock)";
+"settings.vip.start_trial_mock" = "Start Free Trial (Mock)";
+"settings.vip.default_price" = "$4.99";
+
+/* VIP Purchase Flow */
+"settings.vip.processing" = "Processing...";
+"settings.vip.get_access" = "Get VIP Access";
+"settings.vip.restore_purchase" = "Restore Purchase";
+"settings.vip.restore" = "Restore";
+"settings.vip.agreement_text" = "By purchasing, you agree to our";
+"settings.vip.terms_of_service" = "Terms of Service";
+"settings.vip.privacy_policy" = "Privacy Policy";
+"settings.vip.error" = "Error";
+"settings.vip.purchase_error" = "Purchase Error";
+"settings.vip.loading_pricing" = "Loading pricing...";
+"settings.vip.unable_load_plans" = "Unable to load subscription plans";
+"settings.vip.check_connection" = "Please check your internet connection and try again";
+"settings.vip.retry" = "Retry";
+"settings.vip.subscription_terms" = "Auto-renewable subscriptions. Cancel anytime in Settings.";
+
+/* VIP Features */
+"settings.vip.features_title" = "Plus Features";
+"settings.vip.save_percent" = "Save %d%%";
+"settings.vip.free_trial_format" = "%@ free trial";
+"settings.vip.feature.github_sync" = "GitHub Backup";
+"settings.vip.feature.github_sync_desc" = "Backup notes to private repository";
+
+/* Activity & Visualization */
+"activity_patterns" = "Activity Patterns";
+"time_slot_details" = "Time Slot Details";
+"streak_calendar" = "Streak Calendar";
+"streak_calendar_title" = "Streak Calendar";
+"streak_current" = "Current Streak";
+"streak_longest" = "Longest Streak";
+"streak_wrote_note" = "Wrote note";
+"streak_no_note" = "No note";
+"streak_days_format" = "%d days";
+"weekdays_short" = "S,M,T,W,T,F,S";
+
+/* Settings & About */
+"settings_developer" = "Developer";
+"settings_homepage" = "Homepage";
+"settings_version" = "Version";
+"settings_reset_all" = "Reset All Settings";
+"settings_open" = "Open Settings";
+"settings_whisper_transcription" = "Whisper Transcription";
+"settings_build_configuration" = "Build Configuration";
+
+/* Widget Setup */
+"widget_setup_title" = "Add Widgets to Home Screen";
+"widget_setup_subtitle" = "Follow these simple steps to add Teum widgets";
+"widget_setup_nav_title" = "Widget Setup";
+"widget_step1_title" = "Long press on home screen";
+"widget_step1_description" = "Press and hold on an empty area of your home screen until the apps start wiggling";
+"widget_step2_title" = "Tap the + button";
+"widget_step2_description" = "Look for the plus (+) button in the top left corner and tap it";
+"widget_step3_title" = "Search for Teum";
+"widget_step3_description" = "Type 'Teum' in the search bar or scroll to find our widgets";
+"widget_step4_title" = "Choose your widget";
+"widget_step4_description" = "Select from Year, Day, D-Day, or other available widgets";
+"widget_step5_title" = "Add to home screen";
+"widget_step5_description" = "Tap 'Add Widget' and place it where you want";
+"widget_tip1" = "You can add multiple widgets";
+"widget_tip2" = "Long press widgets to edit them";
+"widget_tip3" = "Stack widgets for a cleaner look";
+"widget_add_instruction" = "Long press on home screen and tap + to add widgets";
+"widget_setup_later" = "Set Up Later in Settings";
+
+/* Test/Debug Menu */
+"test_menu_title" = "Test Menu";
+"test_debug" = "Debug";
+"test_release" = "Release";
+"test_phone_diary" = "Talk Alarm Test";
+
+/* D-Day Live Activity */
+
+/* Quick Notes */
+"quick_note_grateful" = "Grateful for...";
+"quick_note_grateful_prompt" = "Today I'm grateful for ";
+"quick_note_accomplished" = "Accomplished";
+"quick_note_accomplished_prompt" = "Today I accomplished ";
+"quick_note_learned" = "Learned";
+"quick_note_learned_prompt" = "Today I learned ";
+"quick_note_feeling" = "Feeling";
+"quick_note_feeling_prompt" = "Right now I'm feeling ";
+"quick_note_tap_write" = "Tap to write...";
+
+/* Common Actions - Extended */
+"action_copy" = "Copy";
+"action_edit" = "Edit";
+"action_delete" = "Delete";
+"action_copy_group" = "Copy Group";
+"action_copy_individual" = "Copy Individual";
+"action_next" = "Next";
+"action_get_started" = "Get Started";
+
+/* Transcription Status */
+"transcription_pending" = "Pending";
+"transcription_processing" = "Transcribing";
+"transcription_completed" = "Transcribed";
+"transcription_failed" = "Failed";
+
+/* Time Visualization */
+"time_range_last_week" = "Last Week";
+"time_range_last_month" = "Last Month";
+"time_range_last_3_months" = "Last 3 Months";
+"time_range_picker" = "Time Range";
+"activity_patterns_title" = "Activity Patterns";
+"activity_weekly_rhythm" = "Your Weekly Rhythm";
+"activity_tap_details" = "Tap any hour to see details";
+"activity_level" = "Activity Level";
+"activity_less" = "Less";
+"activity_more" = "More";
+"activity_your_patterns" = "Your Patterns";
+"activity_power_hours" = "Power Hours";
+"activity_steady_rhythm" = "Steady Rhythm";
+"activity_variable_schedule" = "Variable Schedule";
+
+/* Time Periods */
+"time_period_morning" = "Morning";
+"time_period_afternoon" = "Afternoon";
+"time_period_evening" = "Evening";
+"time_period_night" = "Night";
+
+/* Weekdays */
+"weekday_mon" = "Mon";
+"weekday_tue" = "Tue";
+"weekday_wed" = "Wed";
+"weekday_thu" = "Thu";
+"weekday_fri" = "Fri";
+"weekday_sat" = "Sat";
+"weekday_sun" = "Sun";
+
+/* D-Day */
+"dday_no_items" = "No D-Days yet!";
+"dday_tap_to_create" = "Tap the button below to create your first D-Day.";
+"dday_create_button" = "Create D-Day";
+"dday_color_section" = "D-Day Color";
+"dday_color_option" = "Color Option";
+
+/* Notes Calendar */
+"calendar_today" = "Today";
+"calendar_add_note_placeholder" = "Add a note for this day...";
+
+/* Tutorial */
+"tutorial_customize_title" = "Make It Yours";
+"tutorial_customize_description" = "Customize themes and colors to match your style. Choose from beautiful pre-made themes or create your own.";
+"tutorial_sync_title" = "GitHub Backup";
+"tutorial_sync_description" = "Back up your notes, encrypted, to your own private GitHub repository. Turn it on in Settings → GitHub backup (Plus).";
+
+/* Activity Insights */
+"activity_person_format" = "%@ Person";
+"activity_most_active_format" = "Your most active time is during the %@";
+"activity_peak_at_format" = "Peak activity at %@. Schedule important tasks here";
+"activity_consistent_patterns" = "Your activity patterns are consistent throughout the week";
+"activity_variable_patterns" = "Your patterns vary significantly. Consider more routine";
+
+/* ============================ */
+/* [WeekProgressWidget] */
+"widget.week.displayname" = "Week Progress";
+"widget.week.description" = "Track your weekly progress and combat time blindness";
+"widget.week.configuration_title" = "Week Progress Configuration";
+"widget.week.configuration_description" = "Configure your week progress widget";
+"widget.week.week_number" = "Week %d";
+"widget.week.progress_done" = "%d%% Done";
+"widget.week.notes_count" = "%d notes";
+"widget.week.hours_remaining" = "%d hours remaining";
+"widget.week.days_hours_remaining" = "%d days, %h hours remaining";
+"widget.week.week_of_year" = "Week %w of %y";
+"widget.week.this_weeks_notes" = "This week's notes: %d";
+"widget.week.hours_left_in_week" = "%d hours left in this week";
+"widget.week.days_hours_left" = "%d days, %h hours left";
+
+/* ============================ */
+/* [QuickNoteWidget] */
+"widget.quicknote.display_name" = "Quick Note";
+"widget.quicknote.description" = "Quickly capture your thoughts";
+"widget.quicknote.title" = "Quick Note";
+"widget.quicknote.tap_to_write" = "Tap to write...";
+"widget.quicknote.tap_to_start" = "Tap to start writing";
+"widget.quicknote.chars_count" = "%d chars";
+"widget.quicknote.last_note" = "Last Note";
+"widget.quicknote.write_now" = "Write Now";
+"widget.quicknote.template.grateful" = "Grateful";
+"widget.quicknote.template.done" = "Done";
+"widget.quicknote.template.learned" = "Learned";
+"widget.quicknote.template.feeling" = "Feeling";
+"widget.quicknote.template.grateful.full" = "What I'm grateful for";
+"widget.quicknote.template.done.full" = "What I accomplished";
+"widget.quicknote.template.learned.full" = "What I learned today";
+"widget.quicknote.template.feeling.full" = "How I'm feeling";
+
+/* ============================ */
+/* [Additional UI Strings] */
+"tab_calendar" = "Calendar";
+"tab_home" = "Home";
+"navigation_notes_calendar" = "Notes - Calendar";
+"navigation_test_menu" = "Test Menu";
+"navigation_backup_management" = "Backup Management";
+"navigation_github_ids" = "GitHub IDs";
+"navigation_resolve_conflicts" = "Resolve Conflicts";
+"navigation_sync_history" = "Sync History";
+"navigation_storage_details" = "Storage Details";
+"navigation_github_sync_tutorial" = "GitHub Sync Tutorial";
+"navigation_quick_setup_guide" = "Quick Setup Guide";
+"navigation_time_slot_details" = "Time Slot Details";
+
+/* Test Menu */
+"vip_activation" = "Plus Activation";
+"vip_active" = "Active";
+"vip_status" = "Plus Status";
+"build_configuration" = "Build Configuration";
+"build_debug" = "Debug";
+"build_release" = "Release";
+"vip_activation_description" = "This will activate VIP features for testing purposes.";
+"vip_activation_success" = "VIP features have been activated successfully.";
+"button_activate" = "Activate";
+"button_refresh" = "Refresh";
+"button_apply" = "Apply";
+
+/* Phone Diary */
+"app_name_mono_diary" = "Mono Diary";
+"vip" = "Plus";
+"basic" = "Basic";
+"vip_upgrade" = "Plus Upgrade";
+"smart_wake" = "Smart Wake";
+"settings_talk_alarm" = "Talk Alarm";
+"settings_talk_alarm_desc" = "A voice-note request at set times";
+"test_now" = "Test Now";
+"receive_simulator_call" = "Receive Simulator Call";
+"works_locally_without_voip" = "Works locally without VoIP server";
+"receive_real_call_callkit" = "Receive Real Call (CallKit)";
+"works_only_physical_device_vip" = "Works only on physical device • Plus Feature";
+"receive_call_in_1_minute" = "Receive call in 1 minute";
+"instant_notification_test" = "Instant notification test";
+"check_permission_status" = "Check permission status";
+"inactive" = "Inactive";
+"environment" = "Environment";
+"simulator" = "Simulator";
+"physical_device" = "Physical Device";
+"waiting_for_voip_token" = "Waiting for VoIP token...";
+"only_generated_on_physical_devices" = "Only generated on physical devices";
+"copy_token" = "Copy Token";
+"check_recording_files" = "Check Recording Files";
+"category" = "Category";
+"mode" = "Mode";
+"diary_reminders_description" = "Diary reminders notify you to write your diary at the set time every day";
+"morning_alarms_description" = "Morning alarms require solving a simple brain game to turn off";
+"vip_rings_description" = "Plus: Rings like a real phone call with full screen display";
+"brain_game" = "Brain Game";
+
+/* Filter Options */
+"last_week" = "Last Week";
+"last_month" = "Last Month";
+"last_year" = "Last Year";
+"short_less_50" = "Short (<50)";
+"medium_50_150" = "Medium (50-150)";
+"long_more_150" = "Long (>150)";
+"clear_all" = "Clear All";
+"select_all" = "Select All";
+"apply" = "Apply";
+
+/* Media & Whisper */
+"paste_from_clipboard" = "Paste from Clipboard";
+"delete" = "Delete";
+"api_key_configured" = "API Key Configured";
+"about_whisper" = "About Whisper";
+"multiple_languages" = "Multiple languages";
+"technical_terminology" = "Technical terminology";
+"accents_and_dialects" = "Accents and dialects";
+/* Media Gallery */
+"media_not_available" = "Media Not Available";
+"media_unable_to_load" = "Unable to load this media";
+"sample_image_text" = "Sample Image";
+"close" = "Close";
+
+/* Talk Alarm (R4 W4.9) */
+"talk_alarm.notification_title" = "Talk Alarm";
+"talk_alarm.question.morning" = "What is the one most important thing today? Tap to say it.";
+"talk_alarm.question.evening" = "How was your day? Tap to tell it.";
+"talk_alarm.question_label.morning" = "Morning: the most important thing today";
+"talk_alarm.question_label.evening" = "Evening: how today went";
+"talk_alarm.settings_description" = "At the set time you get a notification. Tap it and a voice note starts right away.";
+"talk_alarm.notifications_off" = "Notifications are off, so alarms cannot ring. Tap to open Settings.";
+"talk_alarm.scheduling_failed" = "Could not schedule the notification: %@";
+"talk_alarm.add" = "Add Alarm";
+"talk_alarm.limit" = "You can have up to %d alarms";
+"talk_alarm.new" = "New Alarm";
+"talk_alarm.edit" = "Edit Alarm";
+"talk_alarm.time" = "Time";
+"talk_alarm.weekdays" = "Days";
+"talk_alarm.every_day" = "Every day";
+"talk_alarm.question" = "Question";
+"talk_alarm.game" = "Mini-game";
+"talk_alarm.game.none" = "None";
+"talk_alarm.game_description" = "With a mini-game, recording starts once you solve it.";
+"talk_alarm.difficulty.easy" = "Easy";
+"talk_alarm.difficulty.medium" = "Medium";
+"talk_alarm.difficulty.hard" = "Hard";
+"talk_alarm.challenge_title" = "Solve this to start recording";
+"talk_alarm.challenge_wrong" = "Not quite. Try again.";
+
+/* Note store (R4 W4.11) */
+"notes.storage_error.title" = "Notes cannot be read";
+"notes.storage_error.message" = "The stored notes could not be read, so new changes were not saved. The notes on this device are untouched. You can restore them in Settings → GitHub backup.\n\n%@";
+
+/* D-Day store (R4 W4.14) */
+"dday.storage_error.title" = "D-Days cannot be read";
+"dday.storage_error.message" = "The stored D-Days could not be read, so new changes were not saved. The D-Days on this device are untouched. D-Days are not part of the GitHub backup, so they cannot be restored. To start over, delete the stored D-Days.\n\n%@";
+"dday.storage_error.discard" = "Delete stored D-Days";
+
+/* GitHub device connection */
+"github.link.send" = "Link another device";
+"github.link.receive" = "Use a connection from another device";
+"github.link.warning" = "The file and code together unlock your GitHub token and recovery phrase. Only transfer them between your own trusted devices. Keep the code separate.";
+"github.link.expiry" = "Teum accepts a link for 10 minutes. Delete the file once you’ve connected.";
+"github.link.sendHelp" = "Save the encrypted file to Files and transfer it to your other device. Enter the code shown here on that device.";
+"github.link.create" = "Create a new link";
+"github.link.save" = "Save encrypted file";
+"github.link.receiveHelp" = "Choose the .teum-link file from your other device, then enter the code shown on its screen.";
+"github.link.choose" = "Choose a connection file";
+"github.link.code" = "26-character code";
+"github.link.verify" = "Check file and code";
+"github.link.confirmHelp" = "Confirm this is your backup. Teum will merge local and remote notes, save the connection on this device and sync future changes automatically.";
+"github.link.confirm" = "Connect and sync";
+"github.link.expired" = "This code expired. Create another link.";
+"github.link.fileError" = "Couldn’t read or save this file. Try again in Files.";
+"github.link.invalid" = "The code or file is incorrect, or the link expired. Check both or create a new link.";
+"github.link.failed" = "Couldn’t connect to the private backup. Check the account, token, recovery phrase and network, then try again.";
+"github.link.scanFailed" = "Couldn’t check your backups. Check your token and network connection, then try again.";
+"github.link.selectBackup" = "Select a backup to sync with this device.";
+"github.link.seedError" = "Check the 20 words of your recovery phrase.";
+
+"home.remaining" = "Days left this year · %d";
+"home.logged" = "Days logged · %d";
+"home.today" = "Today";
+"home.streak" = "Daily streak · %d";
+"home.voice.streak" = "Voice streak · %d";
+"home.voice.done" = "You recorded today. Tap to record again.";
+"home.voice.keep" = "Record a thought to keep your streak going.";
+"home.voice.first" = "Tap to record a thought about today.";
+"note.copyImage" = "Copy note as an image";
+"note.imageCopied" = "Images copied · %d";
+"note.imageTooLong" = "This note is too long to copy at once. Split it into shorter notes.";
+
+"note.calendar.add" = "Add to Calendar";
+"note.calendar.title" = "Teum note";
+"note.calendar.missing" = "Note not found on this device.";

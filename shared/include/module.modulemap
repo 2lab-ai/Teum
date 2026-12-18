@@ -1,0 +1,4 @@
+module TeumNative {
+  header "teum.h"
+  export *
+}

@@ -14,3 +14,15 @@
 *.pyc
 *.o
 *.teum-link
+/.worktrees/
+.env
+.env.*
+*.pem
+*.p8
+*.key
+*.cer
+*.pfx
+*.provisionprofile
+*.xcuserstate
+*.xcarchive
+local.properties

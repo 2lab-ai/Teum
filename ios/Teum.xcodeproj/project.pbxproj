@@ -1,0 +1,833 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		DD2DA4002D837E4B003EFFE1 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DD2DA3FF2D837E4B003EFFE1 /* WidgetKit.framework */; };
+		DD2DA4022D837E4B003EFFE1 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DD2DA4012D837E4B003EFFE1 /* SwiftUI.framework */; };
+		DD2DA4132D837E4C003EFFE1 /* WidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DD2DA3FD2D837E4B003EFFE1 /* WidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DDB100E42E60283B00B92405 /* FluidIsland in Frameworks */ = {isa = PBXBuildFile; productRef = DDB100E32E60283B00B92405 /* FluidIsland */; };
+		DDB10C132E6064D000B92405 /* BrainGames in Frameworks */ = {isa = PBXBuildFile; productRef = DDB10C122E6064D000B92405 /* BrainGames */; };
+		DDB1FCAF2E5A130600B92405 /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DDB1FCAE2E5A130600B92405 /* StoreKit.framework */; };
+		7E0A00122F00000000000001 /* TeumApple in Frameworks */ = {isa = PBXBuildFile; productRef = 7E0A00112F00000000000001 /* TeumApple */; };
+		7E0A00132F00000000000001 /* TeumApple in Frameworks */ = {isa = PBXBuildFile; productRef = 7E0A00112F00000000000001 /* TeumApple */; };
+		DDE78153A4B14CF38B5FC0E2 /* TeumCore in Frameworks */ = {isa = PBXBuildFile; productRef = DDE78152A4B14CF38B5FC0E2 /* TeumCore */; };
+		DDE78156A4B14CF38B5FC0E2 /* TeumCore in Frameworks */ = {isa = PBXBuildFile; productRef = DDE78152A4B14CF38B5FC0E2 /* TeumCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		DD2DA4112D837E4C003EFFE1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DD2DA3A22D837AC7003EFFE1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DD2DA3FC2D837E4B003EFFE1;
+			remoteInfo = WidgetExtension;
+		};
+		7E0A00012F00000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DD2DA3A22D837AC7003EFFE1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DD2DA3A92D837AC7003EFFE1;
+			remoteInfo = Mono;
+		};
+		7E0A00032F00000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DD2DA3A22D837AC7003EFFE1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DD2DA3A92D837AC7003EFFE1;
+			remoteInfo = Mono;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		DD2DA4182D837E4C003EFFE1 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				DD2DA4132D837E4C003EFFE1 /* WidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		DD2DA3AA2D837AC7003EFFE1 /* Mono.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Mono.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DD2DA3BA2D837AC8003EFFE1 /* MonoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MonoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DD2DA3C42D837AC8003EFFE1 /* MonoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MonoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DD2DA3FD2D837E4B003EFFE1 /* WidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		DD2DA3FF2D837E4B003EFFE1 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		DD2DA4012D837E4B003EFFE1 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		DD2DA4482D83AD4E003EFFE1 /* WidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WidgetExtension.entitlements; sourceTree = "<group>"; };
+		DDB1FBA62E58BED800B92405 /* Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Tests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DDB1FC5B2E58BEFB00B92405 /* UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DDB1FCAE2E5A130600B92405 /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = System/Library/Frameworks/StoreKit.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		DD2DA4142D837E4C003EFFE1 /* Exceptions for "Widget" folder in "WidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = DD2DA3FC2D837E4B003EFFE1 /* WidgetExtension */;
+		};
+		DDE8FE9B2D925BCE00C23706 /* Exceptions for "App" folder in "Mono" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = DD2DA3A92D837AC7003EFFE1 /* Mono */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		DD2DA3AC2D837AC7003EFFE1 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				DDE8FE9B2D925BCE00C23706 /* Exceptions for "App" folder in "Mono" target */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		DD2DA4032D837E4B003EFFE1 /* Widget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				DD2DA4142D837E4C003EFFE1 /* Exceptions for "Widget" folder in "WidgetExtension" target */,
+			);
+			path = Widget;
+			sourceTree = "<group>";
+		};
+		DDB1FBA72E58BED800B92405 /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		DDB1FC5C2E58BEFB00B92405 /* UITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		DD2DA3A72D837AC7003EFFE1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DDB100E42E60283B00B92405 /* FluidIsland in Frameworks */,
+				DDE78153A4B14CF38B5FC0E2 /* TeumCore in Frameworks */,
+				7E0A00122F00000000000001 /* TeumApple in Frameworks */,
+				DDB10C132E6064D000B92405 /* BrainGames in Frameworks */,
+				DDB1FCAF2E5A130600B92405 /* StoreKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD2DA3FA2D837E4B003EFFE1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DD2DA4022D837E4B003EFFE1 /* SwiftUI.framework in Frameworks */,
+				DD2DA4002D837E4B003EFFE1 /* WidgetKit.framework in Frameworks */,
+				DDE78156A4B14CF38B5FC0E2 /* TeumCore in Frameworks */,
+				7E0A00132F00000000000001 /* TeumApple in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DDB1FBA32E58BED800B92405 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DDB1FC582E58BEFB00B92405 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		DD2DA3A12D837AC7003EFFE1 = {
+			isa = PBXGroup;
+			children = (
+				DD2DA4482D83AD4E003EFFE1 /* WidgetExtension.entitlements */,
+				DD2DA3AC2D837AC7003EFFE1 /* App */,
+				DD2DA4032D837E4B003EFFE1 /* Widget */,
+				DDB1FBA72E58BED800B92405 /* Tests */,
+				DDB1FC5C2E58BEFB00B92405 /* UITests */,
+				DD2DA3FE2D837E4B003EFFE1 /* Frameworks */,
+				DD2DA3AB2D837AC7003EFFE1 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		DD2DA3AB2D837AC7003EFFE1 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				DD2DA3AA2D837AC7003EFFE1 /* Mono.app */,
+				DD2DA3BA2D837AC8003EFFE1 /* MonoTests.xctest */,
+				DD2DA3C42D837AC8003EFFE1 /* MonoUITests.xctest */,
+				DD2DA3FD2D837E4B003EFFE1 /* WidgetExtension.appex */,
+				DDB1FBA62E58BED800B92405 /* Tests.xctest */,
+				DDB1FC5B2E58BEFB00B92405 /* UITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		DD2DA3FE2D837E4B003EFFE1 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				DDB1FCAE2E5A130600B92405 /* StoreKit.framework */,
+				DD2DA3FF2D837E4B003EFFE1 /* WidgetKit.framework */,
+				DD2DA4012D837E4B003EFFE1 /* SwiftUI.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DD2DA3A92D837AC7003EFFE1 /* Mono */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DD2DA3CE2D837AC8003EFFE1 /* Build configuration list for PBXNativeTarget "Mono" */;
+			buildPhases = (
+				DD2DA3A62D837AC7003EFFE1 /* Sources */,
+				DD2DA3A72D837AC7003EFFE1 /* Frameworks */,
+				DD2DA3A82D837AC7003EFFE1 /* Resources */,
+				DD2DA4182D837E4C003EFFE1 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DD2DA4122D837E4C003EFFE1 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				DD2DA3AC2D837AC7003EFFE1 /* App */,
+			);
+			name = Mono;
+			packageProductDependencies = (
+				DDE78152A4B14CF38B5FC0E2 /* TeumCore */,
+				7E0A00112F00000000000001 /* TeumApple */,
+				DDB100E32E60283B00B92405 /* FluidIsland */,
+				DDB10C122E6064D000B92405 /* BrainGames */,
+			);
+			productName = Mono;
+			productReference = DD2DA3AA2D837AC7003EFFE1 /* Mono.app */;
+			productType = "com.apple.product-type.application";
+		};
+		DD2DA3FC2D837E4B003EFFE1 /* WidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DD2DA4152D837E4C003EFFE1 /* Build configuration list for PBXNativeTarget "WidgetExtension" */;
+			buildPhases = (
+				DD2DA3F92D837E4B003EFFE1 /* Sources */,
+				DD2DA3FA2D837E4B003EFFE1 /* Frameworks */,
+				DD2DA3FB2D837E4B003EFFE1 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				DD2DA4032D837E4B003EFFE1 /* Widget */,
+			);
+			name = WidgetExtension;
+			packageProductDependencies = (
+				DDE78152A4B14CF38B5FC0E2 /* TeumCore */,
+				7E0A00112F00000000000001 /* TeumApple */,
+			);
+			productName = WidgetExtension;
+			productReference = DD2DA3FD2D837E4B003EFFE1 /* WidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		DDB1FBA52E58BED800B92405 /* Tests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DDB1FBAA2E58BED800B92405 /* Build configuration list for PBXNativeTarget "Tests" */;
+			buildPhases = (
+				DDB1FBA22E58BED800B92405 /* Sources */,
+				DDB1FBA32E58BED800B92405 /* Frameworks */,
+				DDB1FBA42E58BED800B92405 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7E0A00022F00000000000001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				DDB1FBA72E58BED800B92405 /* Tests */,
+			);
+			name = Tests;
+			packageProductDependencies = (
+			);
+			productName = Tests;
+			productReference = DDB1FBA62E58BED800B92405 /* Tests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		DDB1FC5A2E58BEFB00B92405 /* UITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DDB1FC612E58BEFB00B92405 /* Build configuration list for PBXNativeTarget "UITests" */;
+			buildPhases = (
+				DDB1FC572E58BEFB00B92405 /* Sources */,
+				DDB1FC582E58BEFB00B92405 /* Frameworks */,
+				DDB1FC592E58BEFB00B92405 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7E0A00042F00000000000001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				DDB1FC5C2E58BEFB00B92405 /* UITests */,
+			);
+			name = UITests;
+			packageProductDependencies = (
+			);
+			productName = UITests;
+			productReference = DDB1FC5B2E58BEFB00B92405 /* UITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		DD2DA3A22D837AC7003EFFE1 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				CLASSPREFIX = "";
+				LastSwiftUpdateCheck = 1640;
+				LastUpgradeCheck = 1640;
+				TargetAttributes = {
+					DD2DA3A92D837AC7003EFFE1 = {
+						CreatedOnToolsVersion = 16.2;
+					};
+					DD2DA3FC2D837E4B003EFFE1 = {
+						CreatedOnToolsVersion = 16.2;
+					};
+					DDB1FBA52E58BED800B92405 = {
+						CreatedOnToolsVersion = 16.4;
+					};
+					DDB1FC5A2E58BEFB00B92405 = {
+						CreatedOnToolsVersion = 16.4;
+					};
+				};
+			};
+			buildConfigurationList = DD2DA3A52D837AC7003EFFE1 /* Build configuration list for PBXProject "Mono" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				ko,
+			);
+			mainGroup = DD2DA3A12D837AC7003EFFE1;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				DDE78151A4B14CF38B5FC0E2 /* XCLocalSwiftPackageReference "Packages/TeumCore" */,
+				7E0A00102F00000000000001 /* XCLocalSwiftPackageReference "Packages/TeumApple" */,
+				DDB1FF982E5C1ECE00B92405 /* XCLocalSwiftPackageReference "Packages/BrainGames" */,
+				DDB100E22E60283B00B92405 /* XCLocalSwiftPackageReference "Packages/FluidIsland" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = DD2DA3AB2D837AC7003EFFE1 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DD2DA3A92D837AC7003EFFE1 /* Mono */,
+				DD2DA3FC2D837E4B003EFFE1 /* WidgetExtension */,
+				DDB1FBA52E58BED800B92405 /* Tests */,
+				DDB1FC5A2E58BEFB00B92405 /* UITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		DD2DA3A82D837AC7003EFFE1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD2DA3FB2D837E4B003EFFE1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DDB1FBA42E58BED800B92405 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DDB1FC592E58BEFB00B92405 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		DD2DA3A62D837AC7003EFFE1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD2DA3F92D837E4B003EFFE1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DDB1FBA22E58BED800B92405 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DDB1FC572E58BEFB00B92405 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DD2DA4122D837E4C003EFFE1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DD2DA3FC2D837E4B003EFFE1 /* WidgetExtension */;
+			targetProxy = DD2DA4112D837E4C003EFFE1 /* PBXContainerItemProxy */;
+		};
+		7E0A00022F00000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DD2DA3A92D837AC7003EFFE1 /* Mono */;
+			targetProxy = 7E0A00012F00000000000001 /* PBXContainerItemProxy */;
+		};
+		7E0A00042F00000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DD2DA3A92D837AC7003EFFE1 /* Mono */;
+			targetProxy = 7E0A00032F00000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		DD2DA3CC2D837AC8003EFFE1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.5;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		DD2DA3CD2D837AC8003EFFE1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.5;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		DD2DA3CF2D837AC8003EFFE1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = App/Teum.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "\"App/Preview Content\"";
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = study.labforadvanced.Mono;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		DD2DA3D02D837AC8003EFFE1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = App/TeumRelease.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "\"App/Preview Content\"";
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = study.labforadvanced.Mono;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		DD2DA4162D837E4C003EFFE1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = WidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Widget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Widget;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = study.labforadvanced.Mono.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) EXTENSION";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		DD2DA4172D837E4C003EFFE1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = WidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Widget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Widget;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = study.labforadvanced.Mono.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) EXTENSION";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		DDB1FBAB2E58BED800B92405 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = study.labforadvanced.Tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mono.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Mono";
+			};
+			name = Debug;
+		};
+		DDB1FBAC2E58BED800B92405 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = study.labforadvanced.Tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mono.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Mono";
+			};
+			name = Release;
+		};
+		DDB1FC622E58BEFB00B92405 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = study.labforadvanced.UITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = Mono;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		DDB1FC632E58BEFB00B92405 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = study.labforadvanced.UITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = Mono;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		DD2DA3A52D837AC7003EFFE1 /* Build configuration list for PBXProject "Mono" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DD2DA3CC2D837AC8003EFFE1 /* Debug */,
+				DD2DA3CD2D837AC8003EFFE1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DD2DA3CE2D837AC8003EFFE1 /* Build configuration list for PBXNativeTarget "Mono" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DD2DA3CF2D837AC8003EFFE1 /* Debug */,
+				DD2DA3D02D837AC8003EFFE1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DD2DA4152D837E4C003EFFE1 /* Build configuration list for PBXNativeTarget "WidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DD2DA4162D837E4C003EFFE1 /* Debug */,
+				DD2DA4172D837E4C003EFFE1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DDB1FBAA2E58BED800B92405 /* Build configuration list for PBXNativeTarget "Tests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DDB1FBAB2E58BED800B92405 /* Debug */,
+				DDB1FBAC2E58BED800B92405 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DDB1FC612E58BEFB00B92405 /* Build configuration list for PBXNativeTarget "UITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DDB1FC622E58BEFB00B92405 /* Debug */,
+				DDB1FC632E58BEFB00B92405 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		DDB100E22E60283B00B92405 /* XCLocalSwiftPackageReference "Packages/FluidIsland" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/FluidIsland;
+		};
+		DDB1FF982E5C1ECE00B92405 /* XCLocalSwiftPackageReference "Packages/BrainGames" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/BrainGames;
+		};
+		DDE78151A4B14CF38B5FC0E2 /* XCLocalSwiftPackageReference "Packages/TeumCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TeumCore;
+		};
+		7E0A00102F00000000000001 /* XCLocalSwiftPackageReference "Packages/TeumApple" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TeumApple;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		DDB100E32E60283B00B92405 /* FluidIsland */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DDB100E22E60283B00B92405 /* XCLocalSwiftPackageReference "Packages/FluidIsland" */;
+			productName = FluidIsland;
+		};
+		DDB10C122E6064D000B92405 /* BrainGames */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DDB1FF982E5C1ECE00B92405 /* XCLocalSwiftPackageReference "Packages/BrainGames" */;
+			productName = BrainGames;
+		};
+		DDE78152A4B14CF38B5FC0E2 /* TeumCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DDE78151A4B14CF38B5FC0E2 /* XCLocalSwiftPackageReference "Packages/TeumCore" */;
+			productName = TeumCore;
+		};
+		7E0A00112F00000000000001 /* TeumApple */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7E0A00102F00000000000001 /* XCLocalSwiftPackageReference "Packages/TeumApple" */;
+			productName = TeumApple;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = DD2DA3A22D837AC7003EFFE1 /* Project object */;
+}

@@ -1,0 +1,67 @@
+# Teum · 틈
+
+**오늘 하루를 점 하나와 목소리로 남깁니다.** 연간 화면에서 올해의 365개 또는 366개 점, 남은 날, 기록한 날과 다음 D-Day를 확인하세요. 글을 쓴 날과 녹음을 이어 간 날을 따로 셉니다. 계정 없이 기기에 먼저 저장하며, 원하면 본인의 비공개 GitHub 저장소로 다른 기기와 동기화합니다.
+
+[제품 사양](.prd/01-spec.md) · [기기 연결과 동기화](.prd/03-backup-contract.md) · [검증 방법](.prd/04-verification.md) · [모바일](.prd/08-mobile.md) · [아일랜드](.prd/09-islands.md)
+
+## 한 번 눌러 녹음하기
+
+| 기기 | 시작 방법 | 기기 내 전사 조건 |
+|---|---|---|
+| iPhone | 단축어에서 Teum 녹음 시작 동작을 선택해 홈 화면이나 동작 버튼에 연결합니다. 다이내믹 아일랜드 지원 기기에서는 진행 상태를 보고 저장할 수 있습니다. | 해당 언어를 지원하는 Apple 기기 내 음성 인식 |
+| Android | 설정에서 **홈 화면에 바로 녹음 추가**를 누르거나 빠른 설정에 Teum 녹음 타일을 추가합니다. 녹음 중에는 알림에서 저장할 수 있습니다. | Android 13 이상 및 사용 가능한 기기 내 인식기와 언어 모델 |
+| macOS · Linux | 화면 상단 패널의 마이크를 누르고, 다시 눌러 저장합니다. | macOS는 한국어 기기 내 인식, Linux는 [Vosk 설치 및 모델 설정](desktop/linux/README.md) |
+
+처음에는 마이크와 필요한 음성 인식 권한을 허용합니다. 일반 녹음에는 앱이 정한 종료 시간이 없습니다. 저장 공간, 운영체제와 오디오 장치 상태에 따라 중단될 수 있습니다. 저장 후 전사를 시작하며, 지원하지 않는 기기에서도 음성은 남습니다. 긴 녹음은 변환에 시간이 걸리고 GitHub 백업의 파일 크기 제한을 넘을 수 있습니다.
+
+## 메모 공유와 일정 연결
+
+- 메모의 이미지 복사를 누르고 Threads 또는 X의 작성 화면에서 붙여넣습니다. 대상 앱이 지원하는 형식과 여러 장 붙여넣기 여부에 따라 결과가 달라질 수 있습니다. 게시 여부는 사용자가 결정합니다.
+- iOS와 Android에서 메모의 캘린더 추가를 누르고 시스템 일정 편집기에서 캘린더와 시간을 선택해 저장합니다. 노트 본문을 넘기지 않고 메모로 연결되는 링크를 넣습니다. 링크를 열 기기에도 그 노트가 있어야 합니다. 일부 일정 앱에서는 링크가 일반 텍스트로 보일 수 있습니다.
+- macOS와 Linux에서는 일정 파일을 저장해 캘린더 앱에서 가져옵니다. 노트 링크는 Teum이 설치된 모바일 기기에서 열 수 있습니다. 이후 일정 변경을 메모에 반영하는 양방향 캘린더 동기화는 지원하지 않습니다.
+
+## 다른 기기에서 이어 쓰기
+
+1. iOS나 Android에서 설정의 GitHub 백업을 연다. 첫 기기에서 GitHub 토큰으로 내 비공개 백업을 선택하거나 만든다. 기존 백업을 열 때는 20단어 복구 문구가 필요하다. iOS의 Plus 이용 조건은 유지된다.
+2. 연결된 모바일에서 다른 기기 연결을 선택하고 `.teum-link` 파일을 만든다. 새 기기의 Teum에서 이 파일을 열고 별도로 표시한 코드를 10분 안에 입력한다. 기기당 한 번만 승인한다.
+3. 각 기기의 메모를 합친 뒤 변경을 자동 전송한다. 동시 수정은 별도 사본을 남긴다. 전송을 바로 확인하려면 지금 동기화를 사용한다. 전체 교체는 기기 데이터를 바꾸므로 새 기기를 연결할 때 사용할 필요가 없다.
+
+앱이 활성 상태이거나 데스크톱 패널을 열어 둔 동안 약 10초마다 원격 변경을 확인합니다. 변경이 없으면 GitHub가 제공한 ETag를 다시 사용합니다. 로컬 수정 후 약 1.3초 뒤 전송을 시도합니다. 통신 상태, GitHub 요청 제한, 운영체제의 백그라운드 실행 정책에 따라 반영이 늦어질 수 있습니다.
+
+**연결 파일과 코드를 따로 다룬다.** 둘을 함께 가지면 토큰과 복구 문구를 얻을 수 있다. 본인 기기에만 전달하고 사용 뒤 폐기한다. 앱의 시간 제한이나 연결 해제로 유출된 토큰을 폐기할 수 없다. 비공개 저장소에서도 파일 경로와 일부 메타데이터가 보인다. 알람·D-Day·기기 설정은 로컬에 둔다.
+
+## 빌드
+
+Apple Silicon Mac의 저장소 루트에서 실행한다. 소스에 서명 키나 개인 계정 정보를 포함하지 않는다.
+
+```sh
+cargo fetch --locked
+cargo fetch --locked --manifest-path desktop/engine/Cargo.toml
+make -j3 all
+make verify-packages
+```
+
+| 명령 | 생성 경로 | 실행 조건 |
+|---|---|---|
+| `make mobile` | 아래 두 모바일 결과물 | iOS와 Android를 함께 생성 |
+| `make ios` | `build/ios/Mono.app` | iPhoneOS arm64, WidgetExtension 포함. 설치 전 Xcode에서 앱과 확장에 서명 및 App Group 설정 필요 |
+| `make android` | `build/android/Teum-debug.apk` | Android API 26 이상, arm64-v8a와 x86_64. 개발용 서명 |
+| `make desktop` | `build/desktop/Teum.app` | macOS 13 이상, Apple Silicon. 로컬 임시 서명, 배포 공증 없음 |
+| `make desktop` | `build/desktop/Teum-linux-x86_64/Teum` | 같은 폴더의 엔진과 UI를 유지한다. [Linux 실행 환경](desktop/linux/README.md) |
+
+- Apple 도구는 Xcode 27.2, Swift 6.4.2에서 확인했다. Xcode로 직접 열 때는 먼저 `make apple-core`로 Rust XCFramework를 생성한다. SwiftPM 매니페스트 실행이 제한되는 환경에서는 `TEUM_IOS_BUILD=direct make ios`로 기기 SDK를 사용한다.
+- Rust는 Cargo와 Clippy, rustfmt, `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `aarch64-linux-android`, `x86_64-linux-android`, `x86_64-unknown-linux-gnu` 타깃이 필요하다. Rust 소스와 vendor 디렉터리를 포함한 Homebrew 도구 체인은 `tools/rust-build.sh`에서 모바일 표준 라이브러리를 빌드할 수 있다. Linux 교차 빌드는 rustup stable과 Zig를 사용한다.
+- Android는 JDK 21, Kotlin 컴파일러, Kotlin 표준 라이브러리 2.2, SDK 36, Build Tools 36.0.0, NDK 27.1.12297006을 사용한다. 필요하면 `JAVA_HOME`, `KOTLIN_HOME`, `KOTLIN_STDLIB`, `ANDROID_HOME`, `ANDROID_NDK_HOME`을 지정한다. 개발용 키가 없으면 `build/android` 아래에 생성한다.
+- 테스트는 Node.js와 Python 3을 사용한다. `make check`, `make swift-test`, `make desktop-test`로 각각 공통 코드·언어 간 교환, Swift 패키지, 데스크톱 엔진을 검사한다. `shasum -a 256 -c .prd/mobile/sources.sha256`으로 소스 파일을 대조할 수 있다.
+
+## 실행 범위
+
+`shared/`의 Rust 코어가 날짜·글자 수·목록 규칙·백업 암호화·기기 연결·동기화 판정을 맡는다. `ios/`와 `android/`는 각 운영체제의 권한과 화면·미디어 기능을 쓴다. `desktop/ui/`는 두 운영체제가 함께 사용하는 화면이고 `desktop/engine/`은 로컬 데이터와 동기화를 관리한다. 데스크톱은 사진 참조를 보존하고 지원하는 첫 녹음을 재생한다.
+
+실제 기기 간 전송과 마이크, 오프라인 전사, 외부 앱 붙여넣기와 캘린더 연결은 [기기 검증 절차](.prd/04-verification.md)에 따라 확인합니다.
+
+## 기여와 라이선스
+
+Teum 소스는 [MIT 라이선스](LICENSE)로 제공합니다. 포함된 코드와 데이터는 [제3자 고지](THIRD_PARTY_NOTICES.md)와 [데스크톱 패널 고지](desktop/NOTICE)를 확인하세요.
+
+[기여 방법](CONTRIBUTING.md) · [보안 문제 신고](SECURITY.md)

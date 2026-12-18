@@ -1,0 +1,5 @@
+module TeumNative [system] {
+    header "../../../../../shared/include/teum.h"
+    link "teum"
+    export *
+}

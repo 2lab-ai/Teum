@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Teum</string>
+    <key>CFBundleDisplayName</key><string>Teum</string>
+    <key>CFBundleIdentifier</key><string>ai.twolab.teum.desktop</string>
+    <key>CFBundleExecutable</key><string>Teum</string>
+    <key>CFBundleIconFile</key><string>Teum.icns</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSSpeechRecognitionUsageDescription</key><string>녹음한 음성 메모를 이 Mac에서 한국어 텍스트로 변환합니다.</string>
+    <key>NSMicrophoneUsageDescription</key><string>음성 메모를 녹음하고 이 Mac에 저장합니다.</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict>
+</plist>

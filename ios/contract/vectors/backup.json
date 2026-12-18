@@ -1,0 +1,251 @@
+{
+  "format": "teum-backup",
+  "spec": ".prd/03-backup-contract.md §3",
+  "wordList": {
+    "count": 2048,
+    "sha256": "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
+  },
+  "pbkdf2Index8": [
+    {
+      "passwordUtf8": "password",
+      "saltUtf8": "salt",
+      "iterations": 1,
+      "keyByteCount": 32,
+      "outputHex": "5e75d555a4685f98a33c7e45a15fe5af035350cd7fa8d98ee44b0322d6a5ef1c"
+    },
+    {
+      "passwordUtf8": "password",
+      "saltUtf8": "salt",
+      "iterations": 2,
+      "keyByteCount": 64,
+      "outputHex": "b414afd9667f73feb2b65118845be119ea58e66e9fab2f3fd71d51070f468f5c3600b64f28a684de791841df4614af1fac1c356c8f1dd6abad5aa2508fab8852"
+    }
+  ],
+  "keys": {
+    "A": {
+      "seedWords": [
+        "abandon",
+        "ability",
+        "able",
+        "about",
+        "above",
+        "absent",
+        "absorb",
+        "abstract",
+        "absurd",
+        "abuse",
+        "access",
+        "accident",
+        "account",
+        "accuse",
+        "achieve",
+        "acid",
+        "acoustic",
+        "acquire",
+        "across",
+        "act"
+      ],
+      "sha256": "9630cdb1f5962a956d5678dde3fb104f5f9f42cf82f4724af1f75601b78a6cfd"
+    },
+    "B": {
+      "seedWords": [
+        "work",
+        "world",
+        "worry",
+        "worth",
+        "wrap",
+        "wreck",
+        "wrestle",
+        "wrist",
+        "write",
+        "wrong",
+        "yard",
+        "year",
+        "yellow",
+        "you",
+        "young",
+        "youth",
+        "zebra",
+        "zero",
+        "zone",
+        "zoo"
+      ],
+      "sha256": "6a7bdddc9fd01f616fb0d91fe6f651ae5ba3eaaec8beabfd02c16216650e3283"
+    }
+  },
+  "envelopes": [
+    {
+      "name": "empty payload",
+      "key": "A",
+      "nonceHex": "000102030405060708090a0b",
+      "payloadHex": "",
+      "fileHex": "000102030405060708090a0b0ea891e6a11db1f08986a024ea4de93a07f3b24c50ebb287b33af5b67b52c22a353e5ad41afb008c9dac62e6e7f11ae4"
+    },
+    {
+      "name": "ascii",
+      "key": "A",
+      "nonceHex": "0102030405060708090a0b0c",
+      "payloadHex": "68656c6c6f207465756d",
+      "fileHex": "0102030405060708090a0b0ccb6cb2ea60770f1770851536e04303898b0baae6d5c6aefa79e0c8b0eae9b4dcf84df6f752b38d437b80483893cc1438585c0805532b9a3a02c8"
+    },
+    {
+      "name": "note payload",
+      "key": "B",
+      "nonceHex": "02030405060708090a0b0c0d",
+      "payloadHex": "7b0a2020226464617973223a205b5d2c0a202022686173417564696f436f6e74656e74223a2066616c73652c0a2020226861734d65646961436f6e74656e74223a2066616c73652c0a20202276657273696f6e223a2022322e30222c0a20202274696d657374616d70223a2022323032362d31312d31345430333a30303a30302e3030305a222c0a2020226e6f746573223a205b0a202020207b0a202020202020226964223a202230463846414435422d443943422d343639462d413136352d373038363737323839353045222c0a2020202020202264617465223a2022323032362d30332d30315430353a33303a30302e3030305a222c0a2020202020202274657874223a2022ec98a4eb8a9820eab080ec9ea520eca491ec9a94ed959c20ed959c20eab080eca78020f09f8eaf222c0a2020202020202263686172436f756e74223a2031360a202020207d0a20205d0a7d",
+      "fileHex": "02030405060708090a0b0c0d1b7871460ca92c8159e6a1d38f143f0f1738d14db2ef60c3544f8fea8893d6036232b648c073ece32736d4bf0f4ddc20064766f019e776f594ad3c0e0f2e112387de4fd84a0128d771fa4ef338f4b4f03fb659c32466e0e4b4a3b3f2f5eb6d4cb75b8af42a75d5e80bbfac5144c432b740f4ade0964b9c63c9353857875232af0c84766101726518e2974c395a418b063563526175e3adf6b7dceedfd4b0a64e9118f813b6171e42b1f72a02081b614ee455d67d53b5926a5bc8cb00900c48e472e47d8bdfd4200b228fe6c46f52d1103ab1c63c071d66c42b6c00aad01176996963322c0e1f17687c08b3a9fb82ca3d9541088b6721943c905f9cdf576a7c2db0bbf44c714b18a0fbf29365a073ffdc7dd4b5e29e2d5b9e244ca388eb82d77bcd86408f579e0bf222378aa3a026d3dfcfe8f746b85545a0e0045aae3e79e5e65f5e718c60b503dbf60063053c650a2a2c15e9e6bf6b1b52c24b585a91e6177780c20fe7ee7885329ed334422458a139bdc0229cff031ae0ffd15dee0ac0789fe4783f"
+    }
+  ],
+  "notePayload": {
+    "payloadHex": "7b0a2020226464617973223a205b5d2c0a202022686173417564696f436f6e74656e74223a2066616c73652c0a2020226861734d65646961436f6e74656e74223a2066616c73652c0a20202276657273696f6e223a2022322e30222c0a20202274696d657374616d70223a2022323032362d31312d31345430333a30303a30302e3030305a222c0a2020226e6f746573223a205b0a202020207b0a202020202020226964223a202230463846414435422d443943422d343639462d413136352d373038363737323839353045222c0a2020202020202264617465223a2022323032362d30332d30315430353a33303a30302e3030305a222c0a2020202020202274657874223a2022ec98a4eb8a9820eab080ec9ea520eca491ec9a94ed959c20ed959c20eab080eca78020f09f8eaf222c0a2020202020202263686172436f756e74223a2031360a202020207d0a20205d0a7d",
+    "notes": [
+      {
+        "id": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+        "date": "2026-03-01T05:30:00.000Z",
+        "text": "오늘 가장 중요한 한 가지 🎯"
+      }
+    ]
+  },
+  "seeds": {
+    "valid": [
+      [
+        "abandon",
+        "ability",
+        "able",
+        "about",
+        "above",
+        "absent",
+        "absorb",
+        "abstract",
+        "absurd",
+        "abuse",
+        "access",
+        "accident",
+        "account",
+        "accuse",
+        "achieve",
+        "acid",
+        "acoustic",
+        "acquire",
+        "across",
+        "act"
+      ],
+      [
+        "work",
+        "world",
+        "worry",
+        "worth",
+        "wrap",
+        "wreck",
+        "wrestle",
+        "wrist",
+        "write",
+        "wrong",
+        "yard",
+        "year",
+        "yellow",
+        "you",
+        "young",
+        "youth",
+        "zebra",
+        "zero",
+        "zone",
+        "zoo"
+      ]
+    ],
+    "invalid": [
+      [
+        "abandon",
+        "ability",
+        "able",
+        "about",
+        "above",
+        "absent",
+        "absorb",
+        "abstract",
+        "absurd",
+        "abuse",
+        "access",
+        "accident",
+        "account",
+        "accuse",
+        "achieve",
+        "acid",
+        "acoustic",
+        "acquire",
+        "across"
+      ],
+      [
+        "abandon",
+        "ability",
+        "able",
+        "about",
+        "above",
+        "absent",
+        "absorb",
+        "abstract",
+        "absurd",
+        "abuse",
+        "access",
+        "accident",
+        "account",
+        "accuse",
+        "achieve",
+        "acid",
+        "acoustic",
+        "acquire",
+        "across",
+        "act",
+        "zoo"
+      ],
+      [
+        "abandon",
+        "ability",
+        "able",
+        "about",
+        "above",
+        "absent",
+        "absorb",
+        "abstract",
+        "absurd",
+        "abuse",
+        "access",
+        "accident",
+        "account",
+        "accuse",
+        "achieve",
+        "acid",
+        "acoustic",
+        "acquire",
+        "across",
+        "teum"
+      ],
+      [
+        "abandon",
+        "ability",
+        "able",
+        "about",
+        "above",
+        "absent",
+        "absorb",
+        "abstract",
+        "absurd",
+        "abuse",
+        "access",
+        "accident",
+        "account",
+        "accuse",
+        "achieve",
+        "acid",
+        "acoustic",
+        "acquire",
+        "across",
+        "act",
+        "action",
+        "actor",
+        "actress",
+        "actual"
+      ]
+    ]
+  }
+}

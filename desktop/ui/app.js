@@ -1,0 +1,798 @@
+'use strict';
+
+// Only the two native shells handle files, credentials, networking and sound.
+// Keep editor drafts outside the state snapshot so an incoming sync is safe.
+const $ = id => document.getElementById(id);
+const all = selector => [...document.querySelectorAll(selector)];
+const icon = id => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
+const escapeHTML = value => String(value).replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const pad = n => String(n).padStart(2, '0');
+const dayOf = d => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-');
+const dayDate = day => new Date(day + 'T12:00:00');
+const today = () => dayOf(new Date());
+const clock = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+const dateLabel = day => dayDate(day).toLocaleDateString('ko-KR', {
+  ...(day.slice(0, 4) === today().slice(0, 4) ? {} : { year: 'numeric' }),
+  month: 'long', day: 'numeric', weekday: 'short'
+});
+const empty = label => '<p class="empty">' + label + '</p>';
+const pending = new Map();
+let requestId = 0;
+function native(op, args = {}) {
+  return new Promise((resolve, reject) => {
+    const bridge = window.webkit?.messageHandlers?.teum;
+    if (!bridge) return reject(new Error('Teum 앱에서 열어 주세요.'));
+    const id = ++requestId;
+    pending.set(id, { resolve, reject });
+    try {
+      bridge.postMessage(JSON.stringify({ ...args, op, id }));
+    } catch (error) {
+      pending.delete(id);
+      reject(error);
+    }
+  });
+}
+window.teumReply = (id, result) => {
+  const job = pending.get(id);
+  if (!job) return;
+  pending.delete(id);
+  if (!result || result.error || result.ok === false) {
+    job.reject(new Error(result?.error || '요청을 처리할 수 없어요.'));
+  } else job.resolve(result);
+};
+let toastTimer;
+function notify(message) {
+  const box = $('toast');
+  clearTimeout(toastTimer);
+  box.textContent = message;
+  box.hidden = false;
+  toastTimer = setTimeout(() => { box.hidden = true; }, 3600);
+}
+function report(error) {
+  if ($('editor').open) {
+    $('editError').textContent = error.message;
+    $('editError').hidden = false;
+  } else notify(error.message);
+}
+const run = task => task.catch(report);
+
+// The same quadratic outline and interrupted reveal as NotchShape and
+// IslandMotion. Grow the backing window once. Shrink it only after settling.
+const island = $('island'), panel = $('panel'), compact = $('compact');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let opened = false, pinned = false, frame, hoverTimer, size;
+let pose = { width: 240, height: 38, reveal: 0 };
+function draw({ width: w, height: h, reveal: r }) {
+  pose = { width: w, height: h, reveal: r };
+  const a = 6 + 13 * r, b = 14 + 10 * r;
+  island.style.width = w + 'px';
+  island.style.height = h + 'px';
+  $('silhouette').firstElementChild.setAttribute('d',
+    'M0 0 Q' + a + ' 0 ' + a + ' ' + a + ' V' + (h-b) +
+    ' Q' + a + ' ' + h + ' ' + (a+b) + ' ' + h + ' H' + (w-a-b) +
+    ' Q' + (w-a) + ' ' + h + ' ' + (w-a) + ' ' + (h-b) + ' V' + a +
+    ' Q' + (w-a) + ' 0 ' + w + ' 0 Z');
+  compact.style.opacity = Math.max(0, 1 - 4 * r);
+  panel.style.opacity = Math.min(1, Math.max(0, (r - .45) / .49));
+  panel.style.setProperty('--scale', 1 - .058 * (1-r) * Math.cos(Math.PI * r));
+  panel.style.clipPath = 'inset(0 ' + (size.open.width - w) / 2 + 'px ' +
+    (size.open.height - h) + 'px round 0 0 ' + b + 'px ' + b + 'px)';
+}
+function resize({width, height}) {
+  run(native('window', { action: 'resize', width, height: height + 6 }));
+}
+function setupScreen() {
+  cancelAnimationFrame(frame);
+  const { notchWidth = 0, topInset = 0, maxWidth = 662, maxHeight = 460 } = window.teumHost || {};
+  const head = Math.max(38, topInset);
+  size = {
+    closed: { width: Math.min(240 + notchWidth, maxWidth), height: head, reveal: 0 },
+    open: { width: Math.min(662, maxWidth), height: Math.min(460, maxHeight) - 6, reveal: 1 }
+  };
+  document.documentElement.style.setProperty('--head', head + 'px');
+  compact.style.width = size.closed.width + 'px';
+  panel.style.width = size.open.width + 'px';
+  panel.style.height = size.open.height + 'px';
+  compact.hidden = opened;
+  panel.hidden = !opened;
+  const end = opened ? size.open : size.closed;
+  draw(end);
+  if (window.teumHost) resize(end);
+}
+function present(open, pin = true) {
+  clearTimeout(hoverTimer);
+  if (!open && document.querySelector('dialog[open]')) return;
+  pinned = open && pin;
+  if (open === opened) return;
+  opened = open;
+  if (!open) document.activeElement.blur();
+  cancelAnimationFrame(frame);
+  const start = pose, end = open ? size.open : size.closed;
+  const duration = Math.max(65, Math.round((open ? 225 : 175) * Math.sqrt(Math.abs(end.reveal - start.reveal))));
+  const began = performance.now();
+  compact.hidden = panel.hidden = false;
+  compact.inert = open;
+  panel.inert = !open;
+  $('expand').setAttribute('aria-expanded', String(open));
+  if (open) {
+    resize(end);
+    run(refresh(true));
+  }
+  function tick(now) {
+    const t = reduced.matches ? 1 : Math.min(1, Math.max(0, now - began) / duration);
+    const c = (1-t) ** 3, lag = c * t * 1.65;
+    draw({
+      width: end.width + (start.width - end.width) * (open ? c : c + lag),
+      height: end.height + (start.height - end.height) * (open ? c + lag * .4 : c),
+      reveal: end.reveal + (start.reveal - end.reveal) * c
+    });
+    if (t < 1) frame = requestAnimationFrame(tick);
+    else {
+      compact.hidden = open;
+      panel.hidden = !open;
+      if (!open) resize(end);
+    }
+  }
+  tick(began);
+}
+window.addEventListener('teumHostChanged', setupScreen);
+island.addEventListener('mouseenter', () => {
+  clearTimeout(hoverTimer);
+  if (!opened) hoverTimer = setTimeout(() => present(true, false), 300);
+});
+island.addEventListener('mouseleave', () => {
+  clearTimeout(hoverTimer);
+  if (!pinned && opened) hoverTimer = setTimeout(() => {
+    if (!pinned && !document.activeElement.matches('input,textarea')) present(false);
+  }, 500);
+});
+island.addEventListener('mousedown', () => { if (opened) pinned = true; });
+window.addEventListener('blur', () => {
+  if (!document.activeElement.matches('input,textarea') && tab !== 'settings') present(false);
+});
+$('expand').onclick = () => present(true);
+compact.querySelector('.voice').onmouseenter = () => clearTimeout(hoverTimer);
+$('collapse').onclick = () => present(false);
+
+let state, tab = 'home', previous = 'home', selected = today(), dayId;
+let syncing = false, syncTimer, lastSynced, syncError, queryTimer, queryVersion = 0;
+const visibleNotes = () => state.notes.filter(n => n.deletedAt == null);
+function renderConnection() {
+  const linked = !!state.repo;
+  $('pair').hidden = linked;
+  $('connected').hidden = !linked;
+  $('syncNow').hidden = !linked;
+  $('repository').textContent = state.repo || '';
+  const status = syncing ? '동기화 중…' : syncError || (state.pending ? '전송 대기 중' :
+    lastSynced ? '마지막 동기화 ' + clock(lastSynced) : '연결됨');
+  $('syncStatus').textContent = status;
+  $('syncNow').title = status;
+  $('syncNow').classList.toggle('busy', syncing);
+  $('syncNow').classList.toggle('failed', !!syncError);
+  for (const button of all('#settings form button, #connected button, #syncNow')) button.disabled = syncing;
+  $('pair').querySelector('button').textContent = syncing ? '연결 중…' : '연결하고 동기화';
+}
+function apply(snapshot) {
+  if (!Array.isArray(snapshot.notes) || !snapshot.stats) throw new Error('메모를 불러오지 못했어요.');
+  state = snapshot;
+  renderConnection();
+  displayClock();
+  render();
+}
+async function refresh(onOpen = false) {
+  apply(await native('state'));
+  if (onOpen && state.repo) {
+    nextCheck = Date.now() + 10000;
+    await synchronize();
+  }
+}
+async function synchronize(op = 'sync', args = {}) {
+  if (syncing || (op === 'sync' && !state?.repo)) return;
+  clearTimeout(syncTimer);
+  syncing = true;
+  syncError = null;
+  renderConnection();
+  try {
+    const result = await native(op, args);
+    lastSynced = result.repo ? new Date() : null;
+    apply(result);
+    if (op !== 'sync') notify(result.repo ? '기기를 연결했어요.' : '연결을 해제했어요.');
+  } catch (error) {
+    syncError = error.message;
+    throw error;
+  } finally {
+    syncing = false;
+    renderConnection();
+  }
+}
+async function change(op, data) {
+  apply(await native(op, data));
+  if (state.repo && ['save','trash','restore','purge'].includes(op)) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => run(synchronize()), 1300);
+  }
+}
+$('syncNow').onclick = () => run(synchronize());
+$('pair').onsubmit = event => {
+  event.preventDefault();
+  run((async () => {
+    const file = $('packet').files[0];
+    if (!file || file.size > 65536 || !file.name.endsWith('.teum-link')) throw new Error('.teum-link 파일을 선택하세요.');
+    const code = $('code').value.replace(/[\s-]/g, '');
+    if (!/^[a-z0-9]{26}$/i.test(code)) throw new Error('연결 코드 26자리를 확인해 주세요.');
+    const packet = await file.text();
+    $('code').value = '';
+    await synchronize('connect', { packet, code });
+    $('pair').reset();
+  })());
+};
+// A closed panel saves network and keychain work. Opening it already forces a refresh.
+let nextCheck = 0;
+setInterval(() => {
+  if (!state?.repo || syncing || Date.now() < nextCheck) return;
+  nextCheck = Date.now() + (syncError ? 60000 : opened ? 10000 : 300000);
+  run(synchronize('sync', { probe: true }));
+}, 10000);
+
+function displayClock() {
+  const now = new Date();
+  const pct = Math.floor((now.getHours() * 60 + now.getMinutes()) * 100 / 1440);
+  $('miniTime').textContent = $('clock').textContent = clock(now);
+  if (!recording) $('miniProgress').textContent = pct + '%';
+  $('progress').innerHTML = pct + '<small>%</small>';
+  $('meter').innerHTML = Array.from({length: 12}, (_, i) => i < Math.floor(pct * .12)
+    ? '<i class="lit"></i>' : '<i></i>').join('');
+}
+let minute = new Date().getMinutes(), lastDay = today();
+setInterval(() => {
+  const next = new Date().getMinutes();
+  if (minute === next && today() === lastDay) return;
+  if (lastDay !== today() && selected === lastDay) selected = today();
+  lastDay = today();
+  minute = next;
+  displayClock();
+  if (minute % 15 === 0 || !state) run(refresh());
+}, 10000);
+
+function noteRow(n, deleted = false) {
+  const id = escapeHTML(n.id);
+  const preview = escapeHTML(n.text.trim() || (n.audio ? '음성 메모' : '첨부 메모'));
+  const time = deleted ? escapeHTML(n.day) : clock(new Date(n.date));
+  const content = '<time>' + time + '</time><span class="truncate">' + preview + '</span>';
+  if (deleted) return '<div class="row item"><div class="row entry">' + content + '</div>' +
+    '<button data-restore="' + id + '">복원</button><button class="danger" data-purge="' + id + '">영구 삭제</button></div>';
+  return '<div class="row item"><button class="entry" data-edit="' + id + '">' + content + '</button>' +
+    (n.audio ? '<button class="icon" data-play="' + id + '" aria-label="녹음 재생">' + icon('play') + '</button>' : '') +
+    '<span class="meta">' + (n.mediaCount ? '첨부 ' + n.mediaCount + ' · ' : '') + n.charCount + '자</span></div>';
+}
+function renderYear() {
+  const day = today(), year = Number(day.slice(0,4));
+  const notes = new Set(visibleNotes().map(n => n.day));
+  const days = new Map(state.ddays.map(d => [d.day,d.title]));
+  const start = Date.UTC(year,0,1), length = (Date.UTC(year+1,0,1) - start) / 86400000;
+  const elapsed = (Date.parse(day + 'T00:00:00Z') - start) / 86400000;
+  // Grid by weekday. A leap year that begins on Saturday occupies 54 columns.
+  const offset = new Date(start).getUTCDay();
+  const grid = $('yearGrid');
+  grid.style.gridTemplateColumns = 'repeat(' + Math.ceil((offset + length)/7) + ',minmax(0,1fr))';
+  let total = 0;
+  grid.innerHTML = '<i></i>'.repeat(offset) + Array.from({length}, (_,i) => {
+    const date = new Date(start + i * 86400000).toISOString().slice(0,10);
+    const logged = notes.has(date);
+    if (logged) total++;
+    const label = date + (logged ? ' · 기록 있음' : '') + (days.has(date) ? ' · ' + days.get(date) : '');
+    const cls = [date < day ? 'past' : date === day ? 'today' : '', logged ? 'written' : '',
+      days.has(date) ? 'special' : ''].join(' ');
+    return '<button data-date="' + date + '" title="' + escapeHTML(label) + '" aria-label="' +
+      escapeHTML(label) + '" tabindex="' + (date === day ? 0 : -1) + '" class="' + cls + '"></button>';
+  }).join('');
+  $('yearHeading').textContent = year + '년';
+  $('remaining').textContent = (length - elapsed - 1) + '일 남음';
+  $('yearStats').textContent = length + '일 중 ' + total + '일 기록';
+  $('voiceStreak').textContent = '연속 녹음 ' + state.stats.voiceStreak + '일';
+}
+$('yearGrid').onkeydown = event => {
+  const move = {ArrowLeft:-7,ArrowRight:7,ArrowDown:1,ArrowUp:-1}[event.key];
+  if (!move) return;
+  event.preventDefault();
+  const days = all('#yearGrid button');
+  const next = days[days.indexOf(event.target) + move];
+  if (next) { event.target.tabIndex = -1; next.tabIndex = 0; next.focus(); }
+};
+function renderHome() {
+  renderYear();
+  const notes = visibleNotes().filter(n => n.day === today());
+  const counts = new Array(96).fill(0);
+  for (const note of notes) {
+    const d = new Date(note.date);
+    counts[4 * d.getHours() + Math.floor(d.getMinutes() / 15)]++;
+  }
+  const slot = state.stats.slot;
+  $('slots').setAttribute('aria-label', '하루 96칸 중 ' + slot + '칸 경과, 메모 ' + notes.length + '개');
+  $('slots').innerHTML = counts.map((n, i) => {
+    const label = pad(Math.floor(i / 4)) + ':' + pad(i % 4 * 15) + (n ? ' · 메모 ' + n + '개' : '');
+    return '<i class="' + (i < slot ? 'past' : i === slot ? 'now' : '') + (n ? ' written' : '') +
+      '" title="' + label + '"></i>';
+  }).join('');
+  $('streak').textContent = state.stats.current + '일';
+  const next = state.ddays.find(d => d.day >= today()) || state.ddays[state.ddays.length - 1];
+  $('nearest').innerHTML = next ? '<span class="truncate">' + escapeHTML(next.title) + '</span><strong>' +
+    escapeHTML(next.label) + '</strong>' : '<span>D-Day</span><span class="row">' + icon('plus') + '기념일 추가</span>';
+  $('todayCount').textContent = '오늘의 메모 ' + notes.length;
+  $('latest').innerHTML = notes.length ? notes.slice(0, 2).map(n => noteRow(n)).join('') :
+    empty('첫 메모를 한 줄 남겨 보세요.') + '<div class="prompts">' +
+    ['감사한 일','해낸 일','배운 것','지금 기분'].map(t => '<button data-prompt="' + t + '">' + t + '</button>').join('') + '</div>';
+}
+async function search() {
+  const version = ++queryVersion;
+  const query = $('query').value.trim();
+  const results = query ? (await native('search', {query})).notes.filter(n => n.deletedAt == null) : visibleNotes();
+  if (version !== queryVersion || query !== $('query').value.trim()) return;
+  let day;
+  $('results').innerHTML = results.map(n => {
+    const heading = n.day !== day ? '<h2>' + dateLabel(n.day) + '</h2>' : '';
+    day = n.day;
+    return heading + noteRow(n);
+  }).join('') || empty(query ? '일치하는 메모가 없어요.' : '아직 메모가 없어요.');
+}
+$('query').oninput = () => {
+  clearTimeout(queryTimer);
+  queryTimer = setTimeout(() => run(search()), 130);
+};
+
+function renderCalendar() {
+  const date = dayDate(selected);
+  const year = date.getFullYear(), month = date.getMonth();
+  const offset = new Date(year, month, 1).getDay();
+  const length = new Date(year, month + 1, 0).getDate();
+  const notes = visibleNotes();
+  const marked = new Set(notes.map(n => n.day));
+  $('month').textContent = year + '년 ' + (month + 1) + '월';
+  $('dates').innerHTML = [...'일월화수목금토'].map(w => '<span>' + w + '</span>').join('') +
+    '<i></i>'.repeat(offset) + Array.from({length}, (_, i) => {
+      const day = dayOf(new Date(year, month, i + 1));
+      return '<button data-date="' + day + '" aria-pressed="' + (day === selected) + '" class="' +
+        (day === today() ? 'today ' : '') + (marked.has(day) ? 'hasNote' : '') + '">' + (i + 1) + '</button>';
+    }).join('');
+  $('record').innerHTML = '<span>연속 ' + state.stats.current + '일</span><span>최장 ' + state.stats.longest + '일</span>';
+  $('chosen').textContent = dateLabel(selected);
+  $('onDay').innerHTML = notes.filter(n => n.day === selected).map(n => noteRow(n)).join('') || empty('이날 남긴 메모가 없어요.');
+  $('quick').placeholder = dateLabel(selected) + '에 메모 남기기';
+}
+function renderDays() {
+  $('days').innerHTML = state.ddays.map(d => '<button class="dayItem" data-day="' + escapeHTML(d.id) +
+    '" aria-pressed="' + (dayId === d.id) + '"><span class="truncate">' + escapeHTML(d.title) +
+    '<small>' + escapeHTML(d.day) + '</small></span><b>' + escapeHTML(d.label) + '</b></button>').join('') ||
+    empty('기억하고 싶은 날을 추가하세요.');
+  $('dayHeading').textContent = dayId ? 'D-Day 수정' : 'D-Day 추가';
+  $('dayCalendar').hidden = $('deleteDay').hidden = !dayId;
+  $('dayForm').querySelector('[data-action="resetDay"]').hidden = !dayId;
+}
+function selectDay(day) {
+  dayId = day?.id;
+  $('dayDate').value = day?.day || today();
+  $('dayTitle').value = day?.title || '';
+  renderDays();
+}
+$('dayForm').onsubmit = event => {
+  event.preventDefault();
+  const button = $('dayForm').querySelector('[type=submit]');
+  if (button.disabled) return;
+  button.disabled = true;
+  const data = { dayId, day: $('dayDate').value, title: $('dayTitle').value };
+  run(change('dday', data).then(() => {
+    selectDay();
+    notify('기념일을 저장했어요.');
+  }).finally(() => { button.disabled = false; }));
+};
+
+function render() {
+  $('heading').textContent = {home: dateLabel(today()), notes: '메모', calendar: '달력',
+    dday: 'D-Day', settings: '설정', trash: '휴지통'}[tab];
+  if (!state) return;
+  if (tab === 'home') renderHome();
+  if (tab === 'notes') run(search());
+  if (tab === 'calendar') renderCalendar();
+  if (tab === 'dday') renderDays();
+  if (tab === 'trash') $('deleted').innerHTML = state.notes.filter(n => n.deletedAt != null)
+    .map(n => noteRow(n, true)).join('') || empty('휴지통이 비어 있어요.');
+}
+function navigate(name) {
+  if (tab !== 'settings') previous = tab;
+  if (tab === 'settings' && name !== tab) $('pair').reset();
+  tab = name;
+  for (const section of all('main section')) {
+    section.hidden = section.id !== tab;
+    section.classList.toggle('show', !section.hidden);
+  }
+  const nav = document.querySelector('nav');
+  const index = all('nav button').findIndex(b => b.dataset.tab === name);
+  nav.classList.toggle('off', index < 0);
+  nav.style.setProperty('--active', index * 100 + '%');
+  for (const button of all('nav button')) {
+    if (button.dataset.tab === name) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  $('menu').classList.toggle('active', tab === 'settings');
+  $('composer').hidden = !['home','notes','calendar'].includes(tab);
+  $('quick').placeholder = '지금 떠오르는 생각을 적어보세요';
+  document.querySelector('main').scrollTop = 0;
+  render();
+}
+$('menu').onclick = () => navigate(tab === 'settings' ? previous : 'settings');
+
+function confirmAction(title, body, action) {
+  const dialog = $('confirm');
+  $('question').textContent = title;
+  $('explanation').textContent = body;
+  dialog.querySelector('[value=yes]').textContent = action;
+  dialog.returnValue = 'no';
+  dialog.showModal();
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'yes'), {once: true});
+  });
+}
+function newTimestamp() {
+  const now = new Date();
+  if (tab === 'calendar' && selected !== today()) {
+    const chosen = dayDate(selected);
+    now.setFullYear(chosen.getFullYear(), chosen.getMonth(), chosen.getDate());
+  }
+  return now.getTime();
+}
+async function quickSave() {
+  const field = $('quick');
+  if (field.readOnly || !field.value.trim()) return field.focus();
+  field.readOnly = true;
+  $('save').disabled = true;
+  try {
+    await change('save', {text: field.value, date: newTimestamp()});
+    field.value = '';
+    notify('메모를 저장했어요.');
+  } finally {
+    field.readOnly = false;
+    $('save').disabled = false;
+    field.focus();
+  }
+}
+$('save').onclick = () => run(quickSave());
+
+let editing, recording, recordTimer, recordStarted, unsaved, saving = false;
+const transcribing = new Set();
+const editor = $('editor');
+const record = (action, name) => native('record', {action, name});
+function openEditor(note) {
+  editing = note;
+  $('shareStatus').textContent = '';
+  const d = new Date(note.date);
+  $('editTitle').textContent = dateLabel(note.day) + ' · ' + clock(d);
+  $('deleteNote').hidden = !note.id;
+  $('editError').hidden = true;
+  $('text').value = note.text;
+  $('charCount').textContent = note.id ? note.charCount + '자' : '';
+  $('audio').hidden = !note.audio;
+  $('commit').disabled = false;
+  if (note.audio) displayAudio();
+  editor.showModal();
+  $('text').focus();
+}
+function displayAudio() {
+  const active = transcribing.has(editing.audio);
+  $('audio').innerHTML = '<span>' + (active ? '기기에서 전사 중…' : '음성 메모') + '</span>' +
+    (!active && !recording ? '<button data-action="transcribe">기기 전사</button>' : '') +
+    '<button data-action="play">' + icon('play') + '재생</button><button data-action="silence">정지</button>';
+}
+function voiceStatus(mode) {
+  recording = mode;
+  compact.classList.toggle('recording', !!mode);
+  for (const button of all('.voice')) {
+    button.classList.toggle('live', mode === 'active');
+    button.disabled = mode === 'starting' || mode === 'stopping';
+    button.title = mode === 'retry' ? '저장 재시도' : mode ? '정지하고 저장' : '녹음 시작';
+    button.setAttribute('aria-label', button.title);
+  }
+  if (!mode) {
+    $('voiceTime').textContent = '';
+    displayClock();
+  } else {
+    $('voiceTime').textContent = $('miniProgress').textContent =
+      mode === 'active' ? '00:00' : mode === 'retry' ? '재시도' : '…';
+  }
+}
+async function transcribe(note, manual = false) {
+  if (!note?.audio || transcribing.has(note.audio)) return;
+  transcribing.add(note.audio);
+  if (editor.open && editing.id === note.id) displayAudio();
+  try {
+    const {text} = await record('transcribe',note.audio);
+    if (!text?.trim()) throw new Error('인식한 말이 없어요.');
+    if (manual || (editor.open && editing.id === note.id && $('text').value.trim())) {
+      if (!editor.open || editing.id !== note.id) return;
+      $('text').value += ($('text').value ? '\n' : '') + text;
+      $('shareStatus').textContent = '전사문을 추가했어요. 저장을 눌러 주세요.';
+    } else {
+      await change('save', {noteId:note.id, text, ifText:'', transcribedAudio:note.audio});
+      if (editor.open && editing.id === note.id) {
+        editing = state.notes.find(n => n.id === note.id);
+        if (!$('text').value.trim()) $('text').value = text;
+      }
+      notify('녹음을 텍스트로 저장했어요.');
+    }
+  } catch (error) {
+    if (editor.open && editing.id === note.id) report(error);
+    else {
+      notify(error.message);
+      document.querySelectorAll('.voice').forEach(b => b.title = error.message);
+    }
+  } finally {
+    transcribing.delete(note.audio);
+    if (editor.open && editing.id === note.id) displayAudio();
+  }
+}
+async function startRecording() {
+  if (editor.open) return;
+  if (recording === 'active' || recording === 'retry') return stopRecording();
+  if (recording) return;
+  clearTimeout(hoverTimer);
+  voiceStatus('starting');
+  try {
+    await record('start');
+    recordStarted = Date.now();
+    voiceStatus('active');
+    recordTimer = setInterval(() => {
+      const seconds = Math.max(0, Math.floor((Date.now() - recordStarted) / 1000));
+      $('voiceTime').textContent = $('miniProgress').textContent = pad(Math.floor(seconds / 60)) + ':' + pad(seconds % 60);
+    }, 500);
+  } catch (error) {
+    voiceStatus(null);
+    present(true);
+    throw error;
+  }
+}
+async function stopRecording() {
+  if (!['active','retry'].includes(recording)) return;
+  clearInterval(recordTimer);
+  voiceStatus('stopping');
+  try {
+    unsaved = unsaved || await record('stop');
+    if (!unsaved.name) throw new Error('녹음을 저장하지 못했어요.');
+    const audio = unsaved.name;
+    await change('save', {date: recordStarted, text:'', audio, duration:unsaved.duration});
+    unsaved = null;
+    voiceStatus(null);
+    run(record('commit',audio));
+    notify('녹음을 저장했어요. 기기에서 전사 중…');
+    run(transcribe(state.notes.find(n => n.audio === audio)));
+  } catch (error) {
+    voiceStatus(unsaved?.name ? 'retry' : null);
+    present(true);
+    throw error;
+  }
+}
+async function cancelEditor() {
+  if (saving) return;
+  if (editing.text !== $('text').value &&
+      !(await confirmAction('변경을 취소할까요?', '저장하지 않은 내용이 사라져요.', '버리기'))) return;
+  if (editing.audio) await record('stopPlayback');
+  editor.close();
+}
+editor.oncancel = event => { event.preventDefault(); run(cancelEditor()); };
+$('text').oninput = () => { $('charCount').textContent = ''; };
+async function commitEditor(remove = false) {
+  if (saving) return;
+  saving = true;
+  $('commit').disabled = true;
+  $('text').readOnly = true;
+  try {
+    if (remove) {
+      await change('trash', {noteId: editing.id});
+    } else {
+      await change('save', {noteId: editing.id, date: editing.date, text: $('text').value, ifText: editing.text});
+    }
+    editor.close();
+    notify(remove ? '휴지통으로 옮겼어요.' : '메모를 저장했어요.');
+  } finally {
+    saving = false;
+    $('commit').disabled = false;
+    $('text').readOnly = false;
+  }
+}
+$('commit').onclick = () => run(commitEditor());
+$('deleteNote').onclick = () => run(commitEditor(true));
+$('deleteDay').onclick = () => run((async () => {
+  if (!await confirmAction('기념일을 삭제할까요?', '이 일정은 복원할 수 없어요.', '삭제')) return;
+  await change('removeDay', {dayId});
+  selectDay();
+})());
+
+async function action(name) {
+  switch (name) {
+    case 'new': navigate('home'); $('quick').focus(); break;
+    case 'search': navigate('notes'); $('query').focus(); $('query').select(); break;
+    case 'voice': await startRecording(); break;
+    case 'stop': await stopRecording(); break;
+    case 'cancel': await cancelEditor(); break;
+    case 'play': await record('play', editing.audio); break;
+    case 'transcribe': await transcribe(editing, true); break;
+    case 'silence': await record('stopPlayback'); break;
+    case 'resetDay': selectDay(); $('dayTitle').focus(); break;
+    case 'prev': case 'next': case 'today': {
+      const d = dayDate(selected);
+      d.setDate(1);
+      d.setMonth(d.getMonth() + (name === 'prev' ? -1 : 1));
+      selected = name === 'today' ? today() : dayOf(d);
+      renderCalendar();
+      break;
+    }
+    case 'sync': await synchronize(); break;
+    case 'disconnect':
+      if (await confirmAction('기기 연결을 해제할까요?', '이 기기의 메모는 남고 자동 동기화가 중단돼요.', '연결 해제')) {
+        await synchronize('disconnect');
+      }
+      break;
+    case 'hide': present(false); await native('window', {action: 'hide'}); break;
+    case 'quit':
+      if (!$('quick').value || await confirmAction('Teum을 종료할까요?', '입력 중인 메모는 저장되지 않아요.', '종료')) {
+        await native('window', {action: 'quit'});
+      }
+      break;
+  }
+}
+async function handleButton(button) {
+  const d = button.dataset;
+  if (d.tab) navigate(d.tab);
+  else if (d.action) await action(d.action);
+  else if (d.prompt) {
+    const quick = $('quick');
+    quick.value += (quick.value ? '\n' : '') + d.prompt + ' — ';
+    quick.focus();
+  } else if (d.edit || d.play) {
+    if (recording) return notify('녹음을 마친 뒤 메모를 열어 주세요.');
+    const note = state.notes.find(n => n.id === (d.edit || d.play));
+    if (d.edit) openEditor(note);
+    else await record('play', note.audio);
+  } else if (d.date) {
+    selected = d.date;
+    if (tab !== 'calendar') navigate('calendar'); else renderCalendar();
+  } else if (d.day) selectDay(state.ddays.find(day => day.id === d.day));
+  else if (d.restore) await change('restore', {noteId: d.restore});
+  else if (d.purge && await confirmAction('메모를 영구 삭제할까요?', '이 메모는 복원할 수 없어요.', '영구 삭제')) {
+    await change('purge', {noteId: d.purge});
+  }
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (button) run(handleButton(button));
+});
+window.teumShow = intent => {
+  if (intent === 'close' || (intent === 'toggle' && opened)) return present(false);
+  present(true);
+  if (!document.querySelector('dialog[open]')) run(action(intent));
+};
+const modifier = window.teumHost?.platform === 'macOS' ? '⌘' : 'Ctrl+';
+$('shortcuts').innerHTML = [
+  ['새 메모', modifier + 'N'], ['메모 검색', modifier + 'F'], ['음성 메모', modifier + 'R'],
+  ['메모 저장', modifier + 'Enter'], ['줄 바꿈', 'Shift+Enter'], ['접기', 'Esc']
+].map(([label, key]) => '<dt>' + label + '</dt><dd>' + key + '</dd>').join('');
+document.addEventListener('keydown', event => {
+  if (event.isComposing || event.keyCode === 229 || $('confirm').open) return;
+  const command = event.metaKey || event.ctrlKey;
+  const key = event.key;
+  if (editor.open) {
+    if (key === 'Enter' && command) { event.preventDefault(); run(commitEditor()); }
+    return;
+  }
+  if (opened) pinned = true;
+  if (key === 'Escape') {
+    if (tab === 'notes' && $('query').value) { $('query').value = ''; run(search()); }
+    else if (tab === 'settings') navigate(previous);
+    else present(false);
+  } else if (command && ['KeyN','KeyF','KeyR'].includes(event.code)) {
+    event.preventDefault();
+    if (!event.repeat) window.teumShow({KeyN: 'new', KeyF: 'search', KeyR: 'voice'}[event.code]);
+  } else if (key === 'Enter' && event.target === $('quick') && !event.shiftKey) {
+    event.preventDefault();
+    if (!event.repeat) run(quickSave());
+  } else if (event.target.closest('nav') && ['ArrowRight','ArrowLeft'].includes(key)) {
+    event.preventDefault();
+    const tabs = all('nav button');
+    const next = tabs[(tabs.indexOf(event.target) + (key === 'ArrowRight' ? 1 : 3)) % 4];
+    next.click();
+    next.focus();
+  }
+});
+$('dayDate').value = today();
+setupScreen();
+navigate('home');
+displayClock();
+run(refresh(true));
+
+// Render locally. Never send a note to a network share target.
+function cardPNG(text, stamp) {
+  if (!text.trim()) throw new Error('이미지로 만들 내용을 입력하세요.');
+  if (text.length > 12000) throw new Error('내용이 길어요. 나누어 복사해 주세요.');
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('이미지를 만들 수 없어요.');
+  const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('ko') : null;
+  const units = segmenter ? Array.from(segmenter.segment(text), x => x.segment) : [...text];
+  const family = 'system-ui, "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif';
+  let font, lines;
+  for (font of [62, 54, 45, 37, 32]) {
+    context.font = '500 ' + font + 'px ' + family;
+    lines = [''];
+    for (const unit of units) {
+      const current = lines.length - 1;
+      if (unit.includes('\n')) lines.push('');
+      else if (context.measureText(lines[current] + unit).width > 1010) lines.push(unit);
+      else lines[current] += unit;
+    }
+    if (lines.length * font * 1.52 <= 1300) break;
+  }
+  const spacing = Math.ceil(font * 1.52);
+  if (lines.length * spacing > 1300) throw new Error('이미지 한 장에 담기에는 글이 길어요. 나누어 복사해 주세요.');
+  canvas.width = 1200;
+  canvas.height = Math.max(720, 285 + lines.length * spacing);
+  context.fillStyle = '#101113';
+  context.fillRect(0,0,canvas.width,canvas.height);
+  context.fillStyle = '#30d5c8';
+  context.fillRect(92,84,36,8);
+  context.font = '650 30px ' + family;
+  context.fillText('Teum', 145, 98);
+  context.fillStyle = '#b8bbbe';
+  context.textAlign = 'right';
+  context.font = '400 27px ' + family;
+  const date = new Date(stamp);
+  context.fillText(dayOf(date) + '    ' + clock(date),1108,98);
+  context.textAlign = 'left';
+  context.textBaseline = 'middle';
+  context.font = '500 ' + font + 'px ' + family;
+  context.fillStyle = '#f7f8f9';
+  const origin = (canvas.height - (lines.length - 1) * spacing) / 2 + 54;
+  lines.forEach((line, i) => context.fillText(line,92,origin + i*spacing));
+  return canvas.toDataURL('image/png').split(',')[1];
+}
+
+function eventICS(item) {
+  const escape = value => value.replace(/\\/g, '\\\\').replace(/\r\n?|\n/g, '\\n')
+    .replace(/([,;])/g, '\\$1').replace(/[\x00-\x1f\x7f]/g,' ');
+  const stamp = date => date.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+  const allDay = item.date == null;
+  const start = allDay ? new Date(item.day + 'T00:00:00Z') : new Date(item.date);
+  const end = new Date(start.getTime() + (allDay ? 86400000 : 15 * 60000));
+  const when = date => allDay ? ';VALUE=DATE:' + stamp(date).slice(0,8) : ':' + stamp(date);
+  const text = allDay ? (item.title || 'Teum D-Day').trim() : 'Teum 메모';
+  const title = [...text.split(/\r?\n/,1)[0]].slice(0,64).join('');
+  const records = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//2lab.ai//Teum//KO','BEGIN:VEVENT',
+    'UID:' + escape(item.id) + '@teum.2lab.ai', 'DTSTAMP:' + stamp(new Date()), 'CLASS:PRIVATE',
+    'DTSTART' + when(start), 'DTEND' + when(end), 'SUMMARY:' + escape(title),
+    ...(allDay ? [] : ['URL:teum://note?id=' + encodeURIComponent(item.id),
+      'DESCRIPTION:teum://note?id=' + encodeURIComponent(item.id)]),
+    'END:VEVENT', 'END:VCALENDAR'];
+  const encoder = new TextEncoder();
+  return records.map(line => {
+    let out = '', size = 0;
+    for (const ch of line) {
+      const length = encoder.encode(ch).length;
+      if (size + length > 75) { out += '\r\n '; size = 1; }
+      out += ch; size += length;
+    }
+    return out;
+  }).join('\r\n') + '\r\n';
+}
+async function calendar(item) {
+  const result = await native('calendar', {ics: eventICS(item)});
+  if (result.cancelled) return;
+  const message = result.opened ? '캘린더에서 추가를 확인하세요.' : '일정 파일을 저장했어요.';
+  if (editor.open) $('shareStatus').textContent = message;
+  else notify(message);
+}
+$('shareNote').onclick = () => run((async () => {
+  $('shareStatus').textContent = '';
+  $('editError').hidden = true;
+  await native('copyImage', {png: cardPNG($('text').value,editing.date)});
+  $('shareStatus').textContent = '이미지 복사 완료';
+})());
+$('noteCalendar').onclick = () => run(calendar({...editing, text: $('text').value}));
+$('dayCalendar').onclick = () => run(calendar({id:dayId, title:$('dayTitle').value, day:$('dayDate').value}));

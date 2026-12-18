@@ -1,0 +1,76 @@
+/* 위젯 지역화 (Korean) */
+"widget.week.displayname" = "주간 진행도";
+"widget.week.notes_count" = "노트 %d개";
+"widget.week.characters_this_week" = "이번 주 %d자";
+"widget.week.description" = "주간 진행 상황을 추적하고 시간 맹목성을 극복하세요";
+"widget.week.week_number" = "%d주차";
+"widget.week.progress_done" = "%d%% 완료";
+"widget.week.hours_remaining" = "%d시간 남음";
+"widget.week.days_hours_remaining" = "%d일 %h시간 남음";
+"widget.week.week_of_year" = "%y년 %w주차";
+"widget.week.this_weeks_notes" = "이번 주 노트: %d개";
+"widget.week.hours_left_in_week" = "이번 주 %d시간 남음";
+"widget.week.days_hours_left" = "%d일 %h시간 남음";
+
+"widget.live.target" = "목표: %@";
+"widget.live.completed" = "완료!";
+"widget.dday.reached" = "🎉 D-Day 도달! 🎉";
+"widget.year.title" = "%d년";
+
+"widget.action.answer" = "받기";
+"widget.action.dismiss" = "닫기";
+"widget.action.stop" = "정지";
+"widget.action.view" = "보기";
+
+/* Day Widget */
+"widget_day_displayname" = "하루";
+"widget_day_description" = "하루가 얼마나 지났는지 도트로 표시합니다.";
+"widget.day.recent_notes" = "최근 노트";
+"widget.day.audio" = "오디오";
+"widget.day.more_notes" = "+ %d개 더";
+"widget.day.note_count_single" = "📝 %d개 노트";
+"widget.day.note_count_plural" = "📝 %d개 노트";
+
+/* D-Day Widget */
+"widget_dday_displayname" = "D-Day";
+"widget_dday_description" = "선택한 D-Day를 표시합니다 (과거/미래).";
+"widget_dday_sample" = "예시 D-Day";
+"widget_dday_none" = "D-day 없음";
+"widget_dday_no_title" = "제목 없음";
+
+/* Year Widget */
+"widget_year_displayname" = "연도";
+"widget_year_description" = "연간 진행도를 일 단위 도트로 표시합니다.";
+"widget.year.record_today" = "오늘 하루를 기록해보세요";
+
+/* Quick Note Widget */
+"widget.quicknote.display_name" = "빠른 노트";
+"widget.quicknote.description" = "템플릿으로 생각을 빠르게 기록하세요";
+"widget.quicknote.tap_to_write" = "한 줄 쓰기…";
+"widget.quicknote.tap_to_start" = "쓰기를 시작하려면 탭하세요";
+"widget.quicknote.title" = "빠른 노트";
+"widget.quicknote.last_note" = "마지막 노트";
+"widget.quicknote.chars_count" = "%d자";
+"widget.quicknote.write_now" = "지금 작성";
+"widget.quicknote.template.grateful.full" = "감사한 일";
+"widget.quicknote.template.done.full" = "오늘 한 일";
+"widget.quicknote.template.learned.full" = "오늘 배운 것";
+"widget.quicknote.template.feeling.full" = "지금 기분";
+"widget.quicknote.template.grateful" = "감사";
+"widget.quicknote.template.done" = "완료";
+"widget.quicknote.template.learned" = "배움";
+"widget.quicknote.template.feeling" = "기분";
+
+/* Week Slots Widget */
+"widget.weekslots.displayname" = "주간 슬롯";
+"widget.weekslots.description" = "하루 12칸으로 주간을 시각화합니다";
+
+/* Voice note Live Activity */
+"live.recording.recording" = "녹음 중";
+"live.recording.paused" = "일시 정지";
+"live.recording.saving" = "저장 중";
+"live.recording.saved" = "저장 완료";
+"live.recording.notSaved" = "저장 보류";
+"live.recording.failed" = "저장 실패";
+"live.recording.stale" = "상태 확인";
+"live.recording.stop" = "녹음 정지 및 저장";

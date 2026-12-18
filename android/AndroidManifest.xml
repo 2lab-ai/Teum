@@ -1,0 +1,105 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ai.twolab.teum"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService"/></intent>
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH"/></intent>
+    </queries>
+    <application android:label="Teum" android:icon="@drawable/ic_teum" android:allowBackup="false"
+        android:usesCleartextTraffic="false" android:extractNativeLibs="false" android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="teum" android:host="quicknote"/>
+                <data android:scheme="teum" android:host="voicenote"/>
+                <data android:scheme="teum" android:host="dday"/>
+                <data android:scheme="teum" android:host="daynote"/>
+                <data android:scheme="teum" android:host="note"/>
+                <data android:scheme="teum" android:host="week"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".VoiceService" android:exported="false" android:foregroundServiceType="microphone"/>
+        <service android:name=".RecordTile" android:label="Teum 녹음" android:icon="@drawable/ic_mic"
+            android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+        </service>
+        <provider android:name=".ImageProvider" android:authorities="ai.twolab.teum.share"
+            android:exported="false" android:grantUriPermissions="true"/>
+        <service android:name=".TransferJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+    <activity android:name=".AlarmActivity" android:exported="false" />
+    <activity android:name=".ChallengeActivity" android:exported="false" android:excludeFromRecents="true" />
+    <activity android:name=".WidgetSetupActivity" android:exported="true">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+        </intent-filter>
+    </activity>
+    <receiver android:name=".AlarmReceiver" android:exported="false">
+        <intent-filter>
+            <action android:name="android.intent.action.BOOT_COMPLETED" />
+            <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            <action android:name="android.intent.action.TIME_SET" />
+            <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+        </intent-filter>
+    </receiver>
+    <receiver android:name=".DayWidget" android:label="Teum · 하루" android:exported="false">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_day" />
+    </receiver>
+    <receiver android:name=".YearWidget" android:label="Teum · 한 해" android:exported="false">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_year" />
+    </receiver>
+    <receiver android:name=".WeekWidget" android:label="Teum · 주간 기록" android:exported="false">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_week" />
+    </receiver>
+    <receiver android:name=".WeekProgressWidget" android:label="Teum · 주간 진행률" android:exported="false">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_progress" />
+    </receiver>
+    <receiver android:name=".WeekSlotsWidget" android:label="Teum · 주간 시간대" android:exported="false">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_slots" />
+    </receiver>
+    <receiver android:name=".QuickNoteWidget" android:label="Teum · 빠른 메모" android:exported="false">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick" />
+    </receiver>
+    <receiver android:name=".DDayWidget" android:label="Teum · D-Day" android:exported="false">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_dday" />
+    </receiver>
+    </application>
+</manifest>

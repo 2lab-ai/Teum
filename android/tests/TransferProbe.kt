@@ -1,0 +1,152 @@
+package ai.twolab.teum
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.time.LocalDate
+import java.time.ZoneId
+
+// Run on a host JVM with the same classpath as PlatformProbe.
+fun main(args: Array<String>) {
+    testSync()
+    val csv = "Date,Time,Text,Character Count,Audio Count,Media Count\r\n" +
+        "\"2026-01-02\",\"00:00:01\",\"가, \"\"나\"\"\n다\",8,0,0\r\n" +
+        "\"2026-01-02\",\"12:30:22\",\"# test\",6,0,0"
+    val rows = readCsv(csv)
+    check(rows.size == 2)
+    check(rows.first().text == "가, \"나\"\n다")
+    check(rows.last().text == "# test")
+    check(rows.first().date == LocalDate.of(2026,1,2).atTime(0,0,1).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+    check(runCatching { readCsv(csv.dropLast(6) + "\"") }.isFailure)
+
+    val stamp = 1780000000000L
+    check(syncDate(stamp).endsWith(".000Z"))
+    check(syncDate(stamp + 123).noteTime() == stamp + 123)
+    val md = "# Teum\n\n## Notes\n\n### ${syncDate(stamp)}\n\n한글\n둘\n\n---\n\n" +
+        "### ${syncDate(stamp + 3)}\n\nother\n\n---\n\n"
+    check(readMarkdown(md).map { it.text } == listOf("한글\n둘", "other"))
+
+    val legacy = readMarkdown("# Mono Notes Export\n\n## Notes\n\n### 2026년 8월 4일\n\n하나\n\n---\n\n### August 5, 2026\n\ntwo\n\n---\n\n")
+    check(legacy.map { it.day } == listOf(LocalDate.of(2026,8,4), LocalDate.of(2026,8,5)))
+    check(legacy.map { it.text } == listOf("하나", "two"))
+    check(readMarkdown(md.replace("한글", "### 2026-12-18")).size == 2)
+    val old = Note(text = "local")
+    val incoming = old.copy(text = "incoming")
+    fun combine(i: Int, preserve: Boolean = true, include: Boolean = true, item: Note = incoming) =
+        combineNotes(listOf(old), listOf(item), ImportOptions(i, preserve, include, true), 0)
+    check(combine(0).skipped == 1 && combine(0).notes.single() == old)
+    check(combine(1).updated == 1 && combine(1).notes.single() == incoming)
+    check(combine(2).notes.map { it.id }.distinct().size == 2)
+    check(combine(3).notes.single().text == "local\n\n---\n\nincoming")
+    check(combine(0, preserve = false).added == 1)
+    check(combine(1, include = false, item = incoming.copy(deletedAt = stamp)).skipped == 1)
+    check(combine(1, item = incoming.copy(deletedAt = stamp)).notes.single().deletedAt == null)
+
+    for (bad in listOf("../leak", "/data", "x\\..\\a", ".", "..", "\u0000", "")) {
+        check(runCatching { Media.leaf(bad) }.isFailure)
+    }
+    check(Media.leaf("photo.jpg") == "photo.jpg")
+    val empty = combine(1, item = incoming.copy(text = "  "))
+    check(empty.notes.single() == old && empty.skipped == 1)
+    checkTransferSize(100_000_000L)
+    check(runCatching { checkTransferSize(100_000_001L) }.isFailure)
+    val out = ByteArrayOutputStream()
+    check(ByteArrayInputStream(ByteArray(77)).copyLimited(out, 77) == 77L)
+    check(runCatching { ByteArrayInputStream(ByteArray(78)).copyLimited(out, 77) }.isFailure)
+    check(out.size() == 77)
+    val tmp = java.io.File.createTempFile("teum-media", ".jpg")
+    val zip = args.firstOrNull()?.let { java.io.File(it) } ?: java.io.File.createTempFile("teum-test", ".zip")
+    try {
+        val photo = "33445566-0022-4321-88AB-001122334455"
+        val note = "ABCDEF00-1234-4321-88AB-001122334455"
+        val stampText = "2026-12-17T06:00:00Z"
+        val name = "${photo}_original.jpg"
+        val source = args.getOrNull(1)?.let { java.io.File(it).readBytes() } ?: byteArrayOf(1, 22, 13)
+        tmp.writeBytes(source)
+        val data = """{"exportDate":"$stampText","exportSource":"Mono","schemaVersion":"2.0","notes":[{"id":"$note","date":"$stampText","text":"안녕 Teum","charCount":7,"mediaAttachmentIds":["$photo"]}],"mediaMetadata":[{"id":"$photo","noteId":"$note","fileName":"$name","mimeType":"image/jpeg","fileSize":${source.size},"createdAt":"$stampText","type":"image"}]}""".toByteArray()
+        zip.outputStream().use { writeTeumZip(it, data, mapOf("media/$name" to tmp)) }
+        val raw = java.nio.ByteBuffer.wrap(zip.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        var offset = 0
+        for (len in listOf(data.size, source.size)) {
+            check(raw.getInt(offset) == 0x04034b50)
+            check(raw.getShort(offset + 6).toInt() and 8 == 0)
+            check(raw.getShort(offset + 8).toInt() == 0)
+            check(raw.getInt(offset + 18) == len && raw.getInt(offset + 22) == len)
+            offset += 30 + raw.getShort(offset + 26) + raw.getShort(offset + 28) + len
+        }
+        java.util.zip.ZipFile(zip).use { z ->
+            check(z.getInputStream(z.getEntry("notes.json")).readBytes().contentEquals(data))
+            check(z.getInputStream(z.getEntry("media/$name")).readBytes().contentEquals(source))
+        }
+    } finally { tmp.delete(); if (args.isEmpty()) zip.delete() }
+    println("TransferProbe OK · CSV, Markdown, millisecond timestamps, 4 duplicate modes, trash, names, size limit, ZIP headers and bytes")
+}
+
+// The host SDK's org.json classes are stubs. This fixture contains only UUID and digest fields.
+private fun bridgePlan(base: Map<String, String>, local: Map<String, String>, remote: Map<String, String>): List<SyncAction> {
+    fun index(map: Map<String, String>) = map.entries.joinToString(",", "{", "}") {
+        require(it.key.canonicalId() == it.key && it.value.matches(Regex("[a-f0-9]{64}")))
+        "\\\"${it.key}\\\":\\\"${it.value}\\\""
+    }
+    val request = """{"op":"sync.plan","base":"${index(base)}","local":"${index(local)}","remote":"${index(remote)}"}"""
+    val response = String(Native.invoke(request.toByteArray()), Charsets.UTF_8)
+    check("\"actions\"" in response) { response }
+    return Regex("\\{[^{}]+}").findAll(response).map { match ->
+        fun value(key: String) = Regex("\"$key\":\"([^\"]+)\"").find(match.value)?.groupValues?.get(1)
+        SyncAction(requireNotNull(value("id")), requireNotNull(value("kind")), value("copy"))
+    }.toList()
+}
+
+private fun testSync() {
+    val photo = Attachment(kind = "image", fileName = "local.jpg", textOverlay = "시작")
+    val voice = Attachment(kind = "audio", fileName = "local.m4a", transcription = "음성")
+    val shared = Note(text = "양쪽", attachments = listOf(photo, voice))
+    val localOnly = Note(text = "이 기기에서만 작성")
+    val remoteOnly = Note(text = "다른 기기에서만 작성")
+    val deleted = Note(text = "휴지통", deletedAt = 10L)
+    val renamed = shared.copy(attachments = listOf(voice.copy(fileName = "remote.m4a"), photo.copy(fileName = "remote.jpg")))
+    fun snapshot(notes: List<Note>) = notes.filter { it.visible }.associate { it.id to it.syncDigest { item -> item.kind } }
+    fun reconcile(base: List<Note>, local: List<Note>, remote: List<Note>): SyncMerge {
+        val a = snapshot(base)
+        val b = snapshot(local)
+        val c = snapshot(remote)
+        return mergeVersions(local, remote, a, b, c, bridgePlan(a, b, c), now = 99L)
+    }
+    check(snapshot(listOf(shared)) == snapshot(listOf(renamed)))
+    check(shared.syncDigest { "original" } != shared.syncDigest { "different" })
+    val notes = listOf(shared, localOnly, deleted)
+    val first = reconcile(emptyList(), notes, listOf(renamed, remoteOnly))
+    check(first.publish && first.conflicts == 0 && first.notes.toSet() == (notes + remoteOnly).toSet())
+    val after = reconcile(first.notes, first.notes, first.notes.filter { it.visible })
+    check(!after.publish && after.notes == first.notes)
+
+    val localEdit = shared.copy(text = "local")
+    val remoteEdit = renamed.copy(text = "remote")
+    val base = listOf(shared)
+    fun conflict() = reconcile(base, listOf(localEdit), listOf(remoteEdit))
+    val both = conflict()
+    check(both.publish && both.conflicts == 1 && both == conflict() && both.notes.size == 2)
+    check(both.notes.single { it.id == shared.id } == remoteEdit)
+    val fork = both.notes.single { it.id != shared.id }
+    check(fork.text == localEdit.text && fork.attachments.size == 2)
+    check(fork.attachments.map { it.fileName } == localEdit.attachments.map { it.fileName })
+    check(fork.attachments.map { it.id }.intersect(shared.attachments.map { it.id }.toSet()).isEmpty())
+    check(fork.attachments.first().textOverlay == photo.textOverlay && fork.attachments.last().transcription == voice.transcription)
+    val retry = reconcile(base, both.notes, listOf(remoteEdit))
+    check(retry.publish && retry.conflicts == 0 && retry.notes == both.notes)
+
+    val trashed = shared.copy(deletedAt = 99L)
+    check(reconcile(base, base, emptyList()).notes.single() == trashed)
+    check(reconcile(base, listOf(trashed), base).let { it.publish && it.notes.single() == trashed })
+    check(reconcile(base, listOf(localEdit), emptyList()).let { it.publish && it.notes.single() == localEdit })
+    check(reconcile(base, listOf(trashed), listOf(remoteEdit)).let {
+        !it.publish && it.notes.single { n -> n.visible } == remoteEdit &&
+            it.notes.single { n -> !n.visible }.text == shared.text
+    })
+    check(reconcile(base, base, listOf(remoteEdit)).let { !it.publish && it.notes.single() == remoteEdit })
+    check(reconcile(base, listOf(localEdit), base).let { it.publish && it.notes.single() == localEdit })
+    check(reconcile(base, emptyList(), emptyList()).let { !it.publish && it.notes.isEmpty() })
+    check(runCatching {
+        mergeVersions(base, emptyList(), emptyMap(), snapshot(base), emptyMap(), listOf(SyncAction(shared.id, "trash")))
+    }.isFailure)
+    println("PASS Rust/JNI sync: first link union, no-op, pull, push, attachment conflicts, retry, trash and simultaneous edits")
+}

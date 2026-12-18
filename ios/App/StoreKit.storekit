@@ -1,0 +1,92 @@
+{
+  "identifier": "StoreKitConfig",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_applicationInternalID": "study.labforadvanced.Mono",
+    "_developerTeamID": "YOUR_TEAM_ID",
+    "_lastSynchronizedDate": 742003200
+  },
+  "subscriptionGroups": [
+    {
+      "id": "21511301",
+      "localizations": [],
+      "name": "Mono Plus",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "0.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "6740045231",
+          "introductoryOffer": {
+            "internalID": "FREE_TRIAL_7_DAYS",
+            "numberOfPeriods": 1,
+            "paymentMode": "free",
+            "subscriptionPeriod": "P1W"
+          },
+          "localizations": [
+            {
+              "description": "Monthly Plus subscription with all premium features",
+              "displayName": "Mono Plus Monthly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.mono.vip.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Plus Monthly",
+          "subscriptionGroupID": "21511301",
+          "type": "RecurringSubscription"
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "9.99",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "6740045232",
+          "introductoryOffer": {
+            "internalID": "FREE_TRIAL_7_DAYS_ANNUAL",
+            "numberOfPeriods": 1,
+            "paymentMode": "free",
+            "subscriptionPeriod": "P1W"
+          },
+          "localizations": [
+            {
+              "description": "Annual Plus subscription with all premium features",
+              "displayName": "Mono Plus Annual",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.mono.vip.annual",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Plus Annual",
+          "subscriptionGroupID": "21511301",
+          "type": "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 3,
+    "minor": 0
+  },
+  "consumableProducts": [
+    {
+      "displayPrice": "29.99",
+      "familyShareable": false,
+      "internalID": "6740045233",
+      "localizations": [
+        {
+          "description": "Lifetime Plus access with all premium features forever",
+          "displayName": "Mono Plus Lifetime",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.mono.vip.lifetime",
+      "referenceName": "Plus Lifetime",
+      "type": "NonConsumable"
+    }
+  ]
+}

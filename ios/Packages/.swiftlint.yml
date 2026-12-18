@@ -1,0 +1,5 @@
+disabled_rules:
+  - identifier_name
+  - for_where
+  - is_disjoint
+

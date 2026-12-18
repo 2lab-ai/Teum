@@ -1,0 +1,4 @@
+disabled_rules:
+  - no_print_statements
+  - legacy_multiple
+  - identifier_name

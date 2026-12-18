@@ -1,0 +1,11 @@
+{
+  "NSPrivacyAccessedAPITypes": [
+    {
+      "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryPasteboard",
+      "NSPrivacyAccessedAPITypeReasons": [
+        "NSPrivacyAccessedAPIPasteboardUserSelectedContent"
+      ]
+    }
+  ]
+}
+

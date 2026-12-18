@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/widget_image" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="fitXY" />
+    <TextView android:id="@+id/widget_single" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:visibility="gone" />
+    <LinearLayout android:id="@+id/widget_actions" android:orientation="vertical"
+        android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+        <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="1">
+            <TextView android:id="@+id/widget_left" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" />
+            <TextView android:id="@+id/widget_right" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_bottom" android:orientation="horizontal"
+            android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <TextView android:id="@+id/widget_left2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" />
+            <TextView android:id="@+id/widget_right2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" />
+        </LinearLayout>
+        <TextView android:id="@+id/widget_extra" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="0.55" />
+    </LinearLayout>
+</FrameLayout>

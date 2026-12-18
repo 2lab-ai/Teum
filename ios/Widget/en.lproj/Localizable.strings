@@ -1,0 +1,76 @@
+/* Widget Localizations (English) */
+"widget.week.displayname" = "Week Progress";
+"widget.week.notes_count" = "%d notes";
+"widget.week.characters_this_week" = "%d characters this week";
+"widget.week.description" = "Track weekly progress and beat time blindness";
+"widget.week.week_number" = "%d week";
+"widget.week.progress_done" = "%d%% complete";
+"widget.week.hours_remaining" = "%d hours left";
+"widget.week.days_hours_remaining" = "%d days %h hours left";
+"widget.week.week_of_year" = "%y Week %w";
+"widget.week.this_weeks_notes" = "This week's notes: %d";
+"widget.week.hours_left_in_week" = "%d hours left this week";
+"widget.week.days_hours_left" = "%d days %h hours left";
+
+"widget.live.target" = "Target: %@";
+"widget.live.completed" = "Completed!";
+"widget.dday.reached" = "🎉 D-Day Reached! 🎉";
+"widget.year.title" = "%d Year";
+
+"widget.action.answer" = "Answer";
+"widget.action.dismiss" = "Dismiss";
+"widget.action.stop" = "Stop";
+"widget.action.view" = "View";
+
+/* Day Widget */
+"widget_day_displayname" = "Day";
+"widget_day_description" = "Shows how much of the day has passed in dots.";
+"widget.day.recent_notes" = "Recent Notes";
+"widget.day.audio" = "Audio";
+"widget.day.more_notes" = "+ %d more";
+"widget.day.note_count_single" = "📝 %d note";
+"widget.day.note_count_plural" = "📝 %d notes";
+
+/* D-Day Widget */
+"widget_dday_displayname" = "D-Day";
+"widget_dday_description" = "Displays the selected D-day (past or future).";
+"widget_dday_sample" = "Sample D-Day";
+"widget_dday_none" = "No D-day";
+"widget_dday_no_title" = "No Title";
+
+/* Year Widget */
+"widget_year_displayname" = "Year";
+"widget_year_description" = "Displays year progress in daily dots.";
+"widget.year.record_today" = "Record today's moments";
+
+/* Quick Note Widget */
+"widget.quicknote.display_name" = "Quick Note";
+"widget.quicknote.description" = "Quickly capture your thoughts with customizable templates";
+"widget.quicknote.tap_to_write" = "Tap to write…";
+"widget.quicknote.tap_to_start" = "Tap to start writing";
+"widget.quicknote.title" = "Quick Note";
+"widget.quicknote.last_note" = "Last note";
+"widget.quicknote.chars_count" = "%d chars";
+"widget.quicknote.write_now" = "Write now";
+"widget.quicknote.template.grateful.full" = "What I'm grateful for";
+"widget.quicknote.template.done.full" = "What I accomplished";
+"widget.quicknote.template.learned.full" = "What I learned today";
+"widget.quicknote.template.feeling.full" = "How I'm feeling";
+"widget.quicknote.template.grateful" = "Grateful";
+"widget.quicknote.template.done" = "Done";
+"widget.quicknote.template.learned" = "Learned";
+"widget.quicknote.template.feeling" = "Feeling";
+
+/* Week Slots Widget */
+"widget.weekslots.displayname" = "Week Slots";
+"widget.weekslots.description" = "Visualize the week with 12 slots per day";
+
+/* Voice note Live Activity */
+"live.recording.recording" = "Recording";
+"live.recording.paused" = "Paused";
+"live.recording.saving" = "Saving";
+"live.recording.saved" = "Saved";
+"live.recording.notSaved" = "Not saved";
+"live.recording.failed" = "Save failed";
+"live.recording.stale" = "Check status";
+"live.recording.stop" = "Stop and save";

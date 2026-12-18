@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""Single-instance GTK desktop host. The engine receives one JSON document over stdin."""
+
+import base64
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+sys.dont_write_bytecode = True
+os.umask(0o077)
+try:
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("WebKit2", "4.1")
+    from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, WebKit2
+except (ImportError, ValueError):
+    sys.exit("Teum requires Python 3, PyGObject, GTK 3 and WebKitGTK 4.1. See README.md.")
+
+from audio import Audio, failure, transcribe
+
+ROOT = Path(__file__).resolve().parent
+PAGE = (ROOT / "ui" / "index.html").as_uri()
+ENGINE = ROOT / "teum-engine"
+
+
+def home():
+    override = os.environ.get("TEUM_HOME", "")
+    if os.path.isabs(override):
+        return Path(override)
+    return Path(GLib.get_user_data_dir()) / "teum"
+
+
+def invoke(request):
+    """Called only by the worker, never the UI thread. Do not log note data."""
+    if len(request.encode()) > 4_000_000:
+        return failure("내용이 너무 커요.")
+    try:
+        result = subprocess.run(
+            [str(ENGINE)], input=request.encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            check=True, timeout=60, env={**os.environ, "TEUM_HOME": str(home())}
+        )
+        response = json.loads(result.stdout)
+        if isinstance(response, dict):
+            return response
+    except (ValueError, OSError, subprocess.SubprocessError):
+        pass
+    return failure("저장소에 접근할 수 없어요.")
+
+
+def layer_shell(window):
+    try:
+        gi.require_version("GtkLayerShell", "0.1")
+        from gi.repository import GtkLayerShell as Layer
+    except (ImportError, ValueError):
+        return None
+    if not Layer.is_supported() or not hasattr(Layer, "set_keyboard_mode"):
+        return None
+    Layer.init_for_window(window)
+    Layer.set_namespace(window, "teum")
+    Layer.set_layer(window, Layer.Layer.OVERLAY)
+    Layer.set_anchor(window, Layer.Edge.TOP, True)
+    Layer.set_exclusive_zone(window, -1)
+    Layer.set_keyboard_mode(window, Layer.KeyboardMode.ON_DEMAND)
+    return Layer
+
+
+class Teum(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="ai.twolab.teum.desktop", flags=Gio.ApplicationFlags.FLAGS_NONE)
+        self.window = None
+        self.chooser = None
+        self.worker = ThreadPoolExecutor(max_workers=1)
+        self.speech = ThreadPoolExecutor(max_workers=1)
+        self.audio = None
+        self.width, self.height = 240, 44
+
+    def do_activate(self):
+        if self.window is not None:
+            self.show("open")
+            return
+        self.audio = Audio(home())
+        self.window = Gtk.ApplicationWindow(application=self, title="Teum")
+        screen = self.window.get_screen()
+        self.display = self.window.get_display()
+        visual = screen.get_rgba_visual()
+        if visual:
+            self.window.set_visual(visual)
+        self.window.set_app_paintable(True)
+        self.window.set_icon_from_file(str(ROOT / "Teum.jpg"))
+        self.window.set_keep_above(True)
+        self.window.set_focus_on_map(False)
+        self.layer = layer_shell(self.window)
+        self.x11 = self.display.__gtype__.name == "GdkX11Display"
+        if self.layer or self.x11:
+            self.window.set_decorated(False)
+            self.window.set_skip_taskbar_hint(True)
+            self.window.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+        if self.x11:
+            self.window.stick()
+        self.window.connect("delete-event", self.close)
+        self.window.connect("key-press-event", self.key)
+        screen.connect("monitors-changed", self.screen_changed)
+        screen.connect("size-changed", self.screen_changed)
+        self.resize(self.width, self.height)
+
+        manager = WebKit2.UserContentManager()
+        manager.connect("script-message-received::teum", self.message)
+        manager.register_script_message_handler("teum")
+        manager.add_script(WebKit2.UserScript.new(
+            "window.teumHost=" + json.dumps(self.layout()),
+            WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
+        self.web = WebKit2.WebView(web_context=WebKit2.WebContext.new_ephemeral(), user_content_manager=manager)
+        self.web.set_background_color(Gdk.RGBA(0, 0, 0, 0))
+        self.web.set_size_request(1, 1)
+        settings = self.web.get_settings()
+        settings.set_enable_developer_extras(False)
+        settings.set_javascript_can_open_windows_automatically(False)
+        settings.set_allow_universal_access_from_file_urls(False)
+        self.web.connect("decide-policy", self.policy)
+        self.web.connect("permission-request", self.deny)
+        self.web.connect("run-file-chooser", self.open_file)
+        self.web.connect("context-menu", lambda *_: True)
+        self.window.add(self.web)
+        self.web.load_uri(PAGE)
+        self.window.show_all()
+
+    def layout(self):
+        monitor = self.display.get_primary_monitor() or self.display.get_monitor(0)
+        if self.layer:
+            self.layer.set_monitor(self.window, monitor)
+        area = monitor.get_geometry() if self.layer else monitor.get_workarea()
+        self.area = area
+        return {"platform": "Linux", "notchWidth": 0, "topInset": 0,
+                "maxWidth": area.width, "maxHeight": area.height}
+
+    def resize(self, width, height):
+        self.layout()
+        self.width = min(self.area.width, max(120, round(width)))
+        self.height = min(self.area.height, max(32, round(height)))
+        self.window.resize(self.width, self.height)
+        if self.x11:
+            self.window.move(self.area.x + (self.area.width - self.width) // 2, self.area.y)
+
+    def screen_changed(self, *_):
+        self.resize(self.width, self.height)
+        self.evaluate("window.teumHost=" + json.dumps(self.layout())
+                      + ";window.dispatchEvent(new Event('teumHostChanged'))")
+
+    def policy(self, _web, decision, kind):
+        if kind == WebKit2.PolicyDecisionType.NAVIGATION_ACTION:
+            target = decision.get_navigation_action().get_request().get_uri()
+            if target == PAGE:
+                decision.use()
+                return True
+        elif kind != WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION:
+            return False
+        decision.ignore()
+        return True
+
+    def deny(self, _web, request):
+        request.deny()
+        return True
+
+    def open_file(self, _web, request):
+        if self.chooser:
+            request.cancel()
+            return True
+        dialog = Gtk.FileChooserNative.new("연결 파일 선택", None if self.layer else self.window,
+                                           Gtk.FileChooserAction.OPEN, "선택", "취소")
+        self.chooser = dialog
+        dialog.set_local_only(True)
+        dialog.set_select_multiple(False)
+        if self.layer:
+            self.layer.set_layer(self.window, self.layer.Layer.BOTTOM)
+
+        def done(chooser, response):
+            name = chooser.get_filename()
+            if self.layer:
+                self.layer.set_layer(self.window, self.layer.Layer.OVERLAY)
+            self.chooser = None
+            chooser.destroy()
+            self.window.present()
+            if response == Gtk.ResponseType.ACCEPT and name:
+                request.select_files([name])
+            else:
+                request.cancel()
+        dialog.connect("response", done)
+        dialog.show()
+        return True
+
+    def export_calendar(self, ident, content):
+        if (self.chooser or not isinstance(content, str) or len(content.encode()) > 4_000_000
+                or not content.startswith("BEGIN:VCALENDAR\r\n")):
+            return self.reply(ident, failure("일정 파일을 만들 수 없어요."))
+        dialog = Gtk.FileChooserNative.new("캘린더에 추가", None if self.layer else self.window,
+                                           Gtk.FileChooserAction.SAVE, "저장하고 열기", "취소")
+        self.chooser = dialog
+        dialog.set_local_only(True)
+        dialog.set_current_name("Teum.ics")
+        dialog.set_do_overwrite_confirmation(True)
+        if self.layer:
+            self.layer.set_layer(self.window, self.layer.Layer.BOTTOM)
+
+        def done(chooser, response):
+            name = chooser.get_filename()
+            if self.layer:
+                self.layer.set_layer(self.window, self.layer.Layer.OVERLAY)
+            self.chooser = None
+            chooser.destroy()
+            if response != Gtk.ResponseType.ACCEPT or not name:
+                return self.reply(ident, {"cancelled": True})
+            target = Path(name)
+            if target.suffix.lower() != ".ics" or target.is_symlink():
+                return self.reply(ident, failure(".ics 확장자로 저장하세요."))
+            try:
+                Gio.File.new_for_path(name).replace_contents(content.encode(), None, False,
+                                                            Gio.FileCreateFlags.PRIVATE, None)
+            except (GLib.Error, OSError):
+                return self.reply(ident, failure("일정 파일을 저장하지 못했어요."))
+            try:
+                opened = Gio.AppInfo.launch_default_for_uri(target.as_uri(), None)
+            except GLib.Error:
+                opened = False
+            self.reply(ident, {"ok": True, "opened": opened})
+
+        dialog.connect("response", done)
+        dialog.show()
+
+    def evaluate(self, script):
+        if self.web.get_uri() == PAGE:
+            self.web.evaluate_javascript(script, -1, None, None, None, None, None)
+
+    def reply(self, ident, value):
+        # Pass an escaped string to JSON.parse so response text isn't evaluated as code.
+        args = json.dumps(json.dumps(value, allow_nan=False))
+        self.evaluate(f"window.teumReply({ident}, JSON.parse({args}))")
+        return False
+
+    def message(self, _manager, result):
+        if self.web.get_uri() != PAGE:
+            return
+        try:
+            raw = result.get_js_value().to_string()
+            request = json.loads(raw)
+            ident, op = request["id"], request["op"]
+            if type(ident) is not int or not isinstance(op, str):
+                return
+        except (ValueError, TypeError, KeyError):
+            return
+        if op == "window":
+            action = request.get("action")
+            if action == "resize":
+                size = [request.get("width"), request.get("height")]
+                if not all(type(n) in (int, float) and abs(n) <= 1e6 and math.isfinite(n) for n in size):
+                    return self.reply(ident, failure("잘못된 창 크기예요."))
+                self.resize(*size)
+            elif action == "show":
+                self.window.present()
+            elif action == "hide":
+                self.window.hide()
+            elif action == "quit":
+                GLib.idle_add(self.quit_requested)
+            else:
+                return self.reply(ident, failure("지원하지 않는 창 동작이에요."))
+            self.reply(ident, {"ok": True})
+        elif op == "calendar":
+            self.export_calendar(ident, request.get("ics"))
+        elif op == "copyImage":
+            encoded = request.get("png")
+            if not isinstance(encoded, str) or len(encoded) > 16_000_000:
+                return self.reply(ident, failure("이미지가 너무 커요."))
+            try:
+                loader = GdkPixbuf.PixbufLoader.new_with_type("png")
+                loader.write(base64.b64decode(encoded, validate=True))
+                loader.close()
+                clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+                clipboard.set_image(loader.get_pixbuf())
+                clipboard.store()
+                self.reply(ident, {"ok": True})
+            except (GLib.Error, ValueError, TypeError):
+                self.reply(ident, failure("이미지를 복사하지 못했어요."))
+        elif op == "record" and request.get("action") == "transcribe":
+            task = self.speech.submit(transcribe, self.audio.folder, request.get("name"))
+            task.add_done_callback(lambda done: GLib.idle_add(
+                self.reply, ident, failure("전사하지 못했어요.") if done.exception() else done.result()))
+        elif op == "record":
+            self.audio.handle(request, lambda value: self.reply(ident, value))
+        else:
+            task = self.worker.submit(invoke, raw)
+            task.add_done_callback(lambda done: GLib.idle_add(self.reply, ident, done.result()))
+
+    def key(self, _window, event):
+        if event.state & Gdk.ModifierType.CONTROL_MASK and event.keyval == Gdk.KEY_q:
+            self.close()
+            return True
+        return False
+
+    def show(self, action):
+        self.window.show_all()
+        self.window.present()
+        self.web.grab_focus()
+        self.evaluate("window.teumShow(" + json.dumps(action) + ")")
+
+    def quit_requested(self):
+        self.close()
+        return False
+
+    def close(self, *_):
+        if self.audio and self.audio.busy:
+            prompt = Gtk.MessageDialog(transient_for=None if self.layer else self.window,
+                                       message_type=Gtk.MessageType.WARNING, text="녹음을 버리고 종료할까요?")
+            prompt.add_button("녹음 계속", Gtk.ResponseType.CANCEL)
+            prompt.add_button("버리고 종료", Gtk.ResponseType.ACCEPT)
+            prompt.set_default_response(Gtk.ResponseType.CANCEL)
+            prompt.set_keep_above(True)
+            result = prompt.run()
+            prompt.destroy()
+            if result != Gtk.ResponseType.ACCEPT:
+                return True
+        self.quit()
+        return False
+
+    def do_shutdown(self):
+        if self.audio:
+            self.audio.cancel()
+        self.worker.shutdown(wait=False)
+        self.speech.shutdown(wait=False, cancel_futures=True)
+        Gtk.Application.do_shutdown(self)
+
+
+if __name__ == "__main__":
+    sys.exit(Teum().run(sys.argv))
