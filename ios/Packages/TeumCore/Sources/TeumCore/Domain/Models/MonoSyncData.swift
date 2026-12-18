@@ -39,8 +39,8 @@ public struct MonoSyncData: Codable {
         // Widget Settings
         public let widgetConfigurations: [WidgetConfig]
 
-        // Subscription features present at sync time
-        public let features: [SubscriptionFeature]
+        // Preserve legacy backup metadata without using it to control access.
+        public let features: [String]
         public let notificationSettings: NotificationSettings
 
         // GitHub IDs (if any)
@@ -55,7 +55,7 @@ public struct MonoSyncData: Codable {
             ddays: [DDay],
             notes: [DayNote],
             widgetConfigurations: [WidgetConfig],
-            features: [SubscriptionFeature],
+            features: [String] = [],
             notificationSettings: NotificationSettings,
             githubIDs: [GitHubID]
         ) {

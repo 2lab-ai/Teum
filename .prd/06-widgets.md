@@ -34,14 +34,14 @@ Android에도 동일한 7종을 등록한다. 홈 화면 배치와 갱신은 각
 
 ## 점과 기록을 세는 기준
 
-- **시각**은 기기 시간대와 그레고리력을 사용한다. 시간대 칸 번호는 현지 자정부터 시계에 표시된 분을 칸 길이로 나눈 몫이다. 하루는 현지 자정 이상, 다음 날 자정 미만이다. 일광 절약 시간으로 하루가 23시간이어도 15분 칸은 96개다. 주간 진행률은 두 주 시작 시각 사이에서 실제 경과한 초의 비율이다. [TimeGrid+Device](../ios/Packages/TeumApple/Sources/TeumApple/TimeGrid+Device.swift) [TimeGrid](../ios/Packages/TeumCore/Sources/TeumCore/Time/TimeGrid.swift) [WeekProgressWidget](../ios/Widget/WeekProgressWidget.swift)
-- **주 시작일**은 기본 일요일이다. 월요일 시작을 켜면 앱이 공유 설정을 저장하고 전체 타임라인 갱신을 요청한다. 1월 1일이 속하는 주가 첫 주다. [SharedSettings](../ios/Packages/TeumApple/Sources/TeumApple/SharedSettings.swift) [WidgetSection](../ios/App/Views/Settings/Sections/WidgetSection.swift) [TimeGrid](../ios/Packages/TeumCore/Sources/TeumCore/Time/TimeGrid.swift) [TimeGridTests](../ios/Packages/TeumCore/Tests/TeumCoreTests/TimeGridTests.swift)
+- **시각**은 기기 시간대와 그레고리력을 사용한다. 시간대 칸 번호는 현지 자정부터 시계에 표시된 분을 칸 길이로 나눈 몫이다. 하루는 현지 자정 이상, 다음 날 자정 미만이다. 일광 절약 시간으로 하루가 23시간이어도 15분 칸은 96개다. 주간 진행률은 두 주 시작 시각 사이에서 실제 경과한 초의 비율이다. [TimeGrid+Device](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/TimeGrid+Device.swift) [TimeGrid](../ios/Packages/TeumCore/Sources/TeumCore/Time/TimeGrid.swift) [WeekProgressWidget](../ios/Widget/WeekProgressWidget.swift)
+- **주 시작일**은 기본 일요일이다. 월요일 시작을 켜면 앱이 공유 설정을 저장하고 전체 타임라인 갱신을 요청한다. 1월 1일이 속하는 주가 첫 주다. [SharedSettings](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/SharedSettings.swift) [WidgetSection](../ios/App/Views/Settings/Sections/WidgetSection.swift) [TimeGrid](../ios/Packages/TeumCore/Sources/TeumCore/Time/TimeGrid.swift) [TimeGridTests](../ios/Packages/TeumCore/Tests/TeumCoreTests/TimeGridTests.swift)
 - **메모가 있는 시간**에는 초록 테두리를 그린다. 하루 위젯은 현재 칸 직전까지만 채운다. 한 칸에 메모가 두 건 이상이면 개수를 넣는다. 소형의 한 점은 연속된 15분 칸 네 개를 합산한다. [DayWidget](../ios/Widget/DayWidget.swift)
 - **주간 기록의 강도**는 날짜별로 각 메모 앞뒤 공백을 뺀 글자 수를 합산한다. 0자, 1–50자, 51–150자, 151자 이상을 구분한다. 음성만 있는 메모도 개수에는 들어간다. 중형 막대 높이는 네 건부터 같지만 숫자는 실제 개수다. [WeekWidget](../ios/Widget/WeekWidget.swift) [NoteIntensity](../ios/Packages/TeumCore/Sources/TeumCore/Domain/NoteIntensity.swift) [DayNote](../ios/Packages/TeumCore/Sources/TeumCore/Domain/DayNote.swift)
 
 ## 앱과 위젯이 함께 읽는 데이터
 
-앱은 메모와 D-Day를 App Group의 `dayNotes`, `ddays`에 각각 JSON으로 저장한다. 두 저장소에 기본값으로 지정한 공유 환경이 없으면 각 프로세스의 `.standard`를 쓴다. [AppConfig](../ios/Packages/TeumApple/Sources/TeumApple/AppConfig.swift) [SharedSettings](../ios/Packages/TeumApple/Sources/TeumApple/SharedSettings.swift) [NoteStore](../ios/Packages/TeumApple/Sources/TeumApple/NoteStore.swift) [DDayStore](../ios/Packages/TeumApple/Sources/TeumApple/DDayStore.swift)
+앱은 메모와 D-Day를 App Group의 `dayNotes`, `ddays`에 각각 JSON으로 저장한다. 두 저장소에 기본값으로 지정한 공유 환경이 없으면 각 프로세스의 `.standard`를 쓴다. [AppConfig](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/AppConfig.swift) [SharedSettings](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/SharedSettings.swift) [NoteStore](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/NoteStore.swift) [DDayStore](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/DDayStore.swift)
 
 위젯은 타임라인을 만들 때 저장소를 읽는다. 휴지통에 없고 본문·녹음 ID·미디어 ID 중 하나라도 있는 메모만 포함한다. 최신 메모는 날짜가 가장 큰 항목이다. 읽기에 실패하면 빈 배열을 사용하므로 **위젯이 비어 있다는 사실만으로 데이터 삭제를 판단할 수 없다.** [WidgetData](../ios/Widget/WidgetData.swift) [NoteBook](../ios/Packages/TeumCore/Sources/TeumCore/Domain/NoteBook.swift) [DayNote](../ios/Packages/TeumCore/Sources/TeumCore/Domain/DayNote.swift)
 

@@ -1,11 +1,11 @@
 /*
   Localizable.strings
-  Mono
+  Teum
 
 */
-"title" = "Mono 위젯";
-"description" = "간단한 모노 위젯";
-"extra_description" = "출시 예정 위젯: Mono 캘린더, Mono 할 일, Mono 날씨";
+"title" = "Teum 위젯";
+"description" = "간단한 Teum 위젯";
+"extra_description" = "한 해와 기록한 날을 한눈에 확인하세요.";
 
 "tab_home" = "홈";
 "tab_dday" = "D-Day";
@@ -399,61 +399,6 @@
 "notes_trash" = "휴지통";
 "notes_recording" = "녹음 중...";
 
-/* Plus/Premium Features */
-"vip_title" = "Mono Plus";
-"vip_subscription" = "Plus 구독";
-"vip_activation" = "Plus 활성화";
-"vip_active" = "활성";
-"vip_reset_purchases" = "모의 구매 초기화";
-"vip_status" = "Plus 상태";
-
-/* VIP Header */
-"settings.vip.title" = "Mono Plus";
-"settings.vip.unlock_potential" = "GitHub 백업";
-"settings.vip.header_description" = "내 GitHub 비공개 저장소에 노트를 백업합니다. 기록·보기·내보내기는 무료입니다.";
-"settings.vip.current_plan" = "현재 플랜";
-
-/* VIP Pricing */
-"settings.vip.choose_plan" = "플랜 선택하기";
-"settings.vip.best_value" = "최고의 가치";
-"settings.vip.plan.monthly" = "월간";
-"settings.vip.plan.annual" = "연간";
-"settings.vip.plan.lifetime" = "평생";
-"settings.vip.billed_monthly" = "매월 청구";
-"settings.vip.billed_yearly" = "매년 청구";
-"settings.vip.onetime_purchase" = "일회성 구매";
-"settings.vip.per_month" = "%@/월";
-"settings.vip.select_plan" = "플랜을 선택하세요";
-"settings.vip.get_lifetime" = "평생 이용권 구매";
-"settings.vip.start_trial" = "무료 체험 시작";
-"settings.vip.subscribe" = "구독하기";
-"settings.vip.get_lifetime_mock" = "평생 이용권 구매 (모의)";
-"settings.vip.start_trial_mock" = "무료 체험 시작 (모의)";
-"settings.vip.default_price" = "₩6,500";
-
-/* VIP Purchase Flow */
-"settings.vip.processing" = "처리 중...";
-"settings.vip.get_access" = "Plus 이용권 구매";
-"settings.vip.restore_purchase" = "구매 복원";
-"settings.vip.restore" = "복원";
-"settings.vip.agreement_text" = "구매하시면 다음에 동의하는 것입니다";
-"settings.vip.terms_of_service" = "서비스 약관";
-"settings.vip.privacy_policy" = "개인정보 처리방침";
-"settings.vip.error" = "오류";
-"settings.vip.purchase_error" = "구매 오류";
-"settings.vip.loading_pricing" = "가격 불러오는 중...";
-"settings.vip.unable_load_plans" = "구독 플랜을 불러올 수 없습니다";
-"settings.vip.check_connection" = "인터넷 연결을 확인하고 다시 시도해 주세요";
-"settings.vip.retry" = "다시 시도";
-"settings.vip.subscription_terms" = "자동 갱신 구독. 설정에서 언제든지 취소 가능합니다.";
-
-/* Plus Features */
-"settings.vip.features_title" = "Plus 기능";
-"settings.vip.save_percent" = "%d%% 할인";
-"settings.vip.free_trial_format" = "%@ 무료 체험";
-"settings.vip.feature.github_sync" = "GitHub 백업";
-"settings.vip.feature.github_sync_desc" = "비공개 저장소에 노트 백업";
-
 /* Activity & Visualization */
 "activity_patterns" = "활동 패턴";
 "time_slot_details" = "시간대 세부정보";
@@ -496,7 +441,6 @@
 "widget_setup_later" = "나중에 설정에서 설정";
 
 /* Test/Debug Menu */
-"test_menu_title" = "테스트 메뉴";
 "test_debug" = "디버그";
 "test_release" = "릴리스";
 "test_phone_diary" = "Talk Alarm 테스트";
@@ -625,7 +569,6 @@
 "tab_calendar" = "캘린더";
 "tab_home" = "홈";
 "navigation_notes_calendar" = "노트 - 캘린더";
-"navigation_test_menu" = "테스트 메뉴";
 "navigation_backup_management" = "백업 관리";
 "navigation_github_ids" = "GitHub ID";
 "navigation_resolve_conflicts" = "충돌 해결";
@@ -636,23 +579,16 @@
 "navigation_time_slot_details" = "시간대 상세";
 
 /* Test Menu */
-"vip_activation" = "Plus 활성화";
-"vip_active" = "활성";
-"vip_status" = "Plus 상태";
 "build_configuration" = "빌드 설정";
 "build_debug" = "디버그";
 "build_release" = "릴리스";
-"vip_activation_description" = "테스트 목적으로 VIP 기능을 활성화합니다.";
-"vip_activation_success" = "VIP 기능이 성공적으로 활성화되었습니다.";
 "button_activate" = "활성화";
 "button_refresh" = "새로고침";
 "button_apply" = "적용";
 
 /* Phone Diary */
-"app_name_mono_diary" = "모노 다이어리";
-"vip" = "Plus";
+"app_name_mono_diary" = "Teum";
 "basic" = "기본";
-"vip_upgrade" = "Plus 업그레이드";
 "smart_wake" = "스마트 웨이크";
 "settings_talk_alarm" = "Talk Alarm";
 "settings_talk_alarm_desc" = "정한 시각에 음성 기록 요청";
@@ -660,7 +596,6 @@
 "receive_simulator_call" = "시뮬레이터 전화 받기";
 "works_locally_without_voip" = "VoIP 서버 없이 로컬에서 작동";
 "receive_real_call_callkit" = "실제 전화 받기 (CallKit)";
-"works_only_physical_device_vip" = "실제 기기에서만 작동 • Plus 기능";
 "receive_call_in_1_minute" = "1분 후 전화 받기";
 "instant_notification_test" = "즉시 알림 테스트";
 "check_permission_status" = "권한 상태 확인";
@@ -676,7 +611,6 @@
 "mode" = "모드";
 "diary_reminders_description" = "다이어리 알림은 매일 설정된 시간에 일기를 작성하도록 알려줍니다";
 "morning_alarms_description" = "아침 알람은 끄려면 간단한 두뇌 게임을 풀어야 합니다";
-"vip_rings_description" = "Plus: 실제 전화처럼 전체 화면으로 울립니다";
 "brain_game" = "두뇌 게임";
 
 /* Filter Options */
@@ -848,3 +782,7 @@
 "Link another device" = "다른 기기 연결";
 "Replace token" = "토큰 교체";
 "The recovery words do not unlock this backup." = "선택한 백업과 복구 문구가 일치하지 않습니다.";
+
+"settings_section_privacy" = "개인정보 보호";
+"settings.link_previews" = "링크 미리보기 표시";
+"settings.link_previews.notice" = "노트를 볼 때 링크된 웹사이트에서 미리보기를 불러옵니다. 해당 사이트에서 링크 주소와 IP 주소를 확인할 수 있습니다.";

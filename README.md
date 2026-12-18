@@ -60,7 +60,7 @@
 
 ## 다른 기기에서 이어 쓰기
 
-1. iOS나 Android에서 설정의 GitHub 백업을 연다. 첫 기기에서 GitHub 토큰으로 내 비공개 백업을 선택하거나 만든다. 기존 백업을 열 때는 20단어 복구 문구가 필요하다. GitHub에서 배포하는 공개 빌드는 구독 없이 연결한다. 별도의 App Store용 iOS 구성에서는 최초 연결에 Plus 권한이 필요하다.
+1. iOS나 Android에서 설정의 GitHub 백업을 연다. 첫 기기에서 GitHub 토큰으로 내 비공개 백업을 선택하거나 만든다. 기존 백업을 열 때는 20단어 복구 문구가 필요하다. GitHub 동기화를 포함한 모든 기능은 무료다.
 2. 연결된 모바일에서 다른 기기 연결을 선택하고 `.teum-link` 파일을 만든다. 새 기기의 Teum에서 이 파일을 열고 별도로 표시한 코드를 10분 안에 입력한다. 기기당 한 번만 승인한다.
 3. 각 기기의 메모를 합친 뒤 변경을 자동 전송한다. 동시 수정은 별도 사본을 남긴다. 전송을 바로 확인하려면 지금 동기화를 사용한다. 전체 교체는 기기 데이터를 바꾸므로 새 기기를 연결할 때 사용할 필요가 없다.
 
@@ -80,6 +80,10 @@
 | iPhone · iPad | [Teum-ios-unsigned.zip](https://github.com/2lab-ai/Teum/releases/latest/download/Teum-ios-unsigned.zip) | 서명 전 앱과 위젯입니다. 실기기에 설치하려면 소스를 받아 Xcode에서 서명 팀과 App Group을 지정하세요. |
 | macOS | [Teum-macos-arm64.zip](https://github.com/2lab-ai/Teum/releases/latest/download/Teum-macos-arm64.zip) | Apple Silicon용입니다. 로컬 서명만 적용했으며 공증되지 않았습니다. |
 | Linux | [Teum-linux-x86_64.tar.gz](https://github.com/2lab-ai/Teum/releases/latest/download/Teum-linux-x86_64.tar.gz) | x86-64용입니다. 압축을 푼 폴더에서 [실행 환경](desktop/linux/README.md)을 확인하세요. |
+
+## 스토어 제출 준비
+
+[앱 등록 자료와 서명 절차](store/README.md) · [개인정보 처리방침](store/site/PRIVACY.md) · [지원](store/site/SUPPORT.md)
 
 ## 빌드
 

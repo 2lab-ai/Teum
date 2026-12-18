@@ -49,41 +49,24 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
-	<key>NSCameraUsageDescription</key>
-	<string>노트에 사진을 촬영하여 첨부하기 위해 카메라 접근 권한이 필요합니다.</string>
-	<key>NSCameraUsageDescription~en</key>
-	<string>Teum needs camera access to take photos for your notes.</string>
-	<key>NSHealthShareUsageDescription</key>
-	<string>Teum needs access to your health data to track your daily steps.</string>
-	<key>NSHealthUpdateUsageDescription</key>
-	<string>Teum needs access to your health data to update your daily steps.</string>
-	<key>NSCalendarsUsageDescription</key>
-	<string>Teum needs access to your calendar to show events and holidays.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>음성 일기를 녹음하기 위해 마이크 접근이 필요합니다. 녹음된 음성은 자동으로 텍스트로 변환됩니다.</string>
-	<key>NSMicrophoneUsageDescription~en</key>
-	<string>Teum uses the microphone to record voice notes and convert them to text.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>노트에 사진과 동영상을 첨부하기 위해 갤러리 접근 권한이 필요합니다.</string>
-	<key>NSPhotoLibraryUsageDescription~en</key>
-	<string>Teum needs access to your photo library to attach photos and videos to your notes.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>음성 일기를 텍스트로 변환하기 위해 음성 인식 기능이 필요합니다.</string>
-	<key>NSSpeechRecognitionUsageDescription~en</key>
-	<string>Teum uses speech recognition to convert your voice recordings to text.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
-		<string>fetch</string>
 		<string>processing</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.teum.github.sync</string>
 	</array>
-	<key>UIFileSharingEnabled</key>
-	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Teum reads all-day events from holiday calendars to show holidays in the year view and widget.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Teum uses the microphone to record a voice note when you tap Record.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Teum accesses your photo library so you can attach photos and videos to a note.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Teum uses speech recognition to transcribe voice notes on your device.</string>
 </dict>
 </plist>

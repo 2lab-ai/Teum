@@ -102,16 +102,11 @@
         // MARK: - Services
 
         private let connectionStore: GitHubConnectionStore
-        private let subscriptionManager: any ISubscriptionService
 
         // MARK: - Initialization
 
-        public init(
-            keychainService: KeychainServiceProtocol,
-            subscriptionManager: any ISubscriptionService
-        ) {
+        public init(keychainService: KeychainServiceProtocol) {
             connectionStore = GitHubConnectionStore(keychain: keychainService)
-            self.subscriptionManager = subscriptionManager
 
             // Load credentials after all properties are initialized
             loadStoredCredentials()
@@ -217,14 +212,6 @@
         }
 
         // MARK: - Computed Properties
-
-        public var hasGithubSyncFeature: Bool {
-            #if TEUM_PUBLIC_BUILD
-            true
-            #else
-            subscriptionManager.hasFeatureSync(.githubSync)
-            #endif
-        }
 
         /// Unified sync/transfer in progress indicator
         public var isAnySyncInProgress: Bool {

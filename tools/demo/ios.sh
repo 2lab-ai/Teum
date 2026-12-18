@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 [[ $(uname -m) = arm64 ]] || { echo "An Apple Silicon host is required." >&2; exit 1; }
-command -v ffmpeg >/dev/null
+if [[ -z "${TEUM_SHOTS:-}" ]]; then command -v ffmpeg >/dev/null; fi
 mkdir -p build/demos build/ios-demo/cache
 stage=$(mktemp -d "$PWD/build/ios-demo/run.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
@@ -25,6 +25,7 @@ python3 tools/ios-direct.py --simulator-demo "$stage" "$native" >"$log" 2>&1 || 
 app="$stage/Mono.app"
 codesign --force --sign - --timestamp=none "$app"
 python3 tools/demo/ios.py "$app" "$stage"
+if [[ -n "${TEUM_SHOTS:-}" ]]; then exit 0; fi
 ffmpeg -hide_banner -loglevel error -y -framerate 8 -start_number 0 -i "$stage/frames/frame-%04d.png" -an \
     -vf 'fps=30,scale=720:-2:flags=lanczos,setsar=1' -c:v libx264 -pix_fmt yuv420p \
     -crf 18 -movflags +faststart "$stage/ios.mp4"

@@ -1,5 +1,5 @@
 import TeumCore
-import TeumApple
+import TeumWidgetSupport
 import SwiftUI
 import WidgetKit
 

@@ -27,7 +27,7 @@ Status: in-progress
 - `shared/src/domain.rs`에서 시간 칸, 날짜와 요일, 연속 일수, 사용자에게 보이는 글자 수, 휴지통, 검색과 알람의 공통 규칙을 계산한다. Android SQLite와 iOS 앱 그룹에는 각 OS에서 사용할 데이터를 저장한다.
 - `shared/src/backup.rs`, `pair.rs`, `sync.rs`에서 복구 키, 암호화, 기기 연결과 UUID별 병합을 처리한다. Swift는 `TeumBridge.swift`와 C 모듈, Kotlin은 `Core.kt`와 `android/bridge.c`로 같은 Rust 코드를 호출한다. 데스크톱 엔진은 Rust 라이브러리를 직접 연결한다.
 - 신청한 권한과 화면 상태를 소유하는 쪽이 녹음, 알람, 파일 선택, 키 보관, 네트워크 재시도와 위젯 갱신을 실행한다. iOS는 SwiftUI와 WidgetKit, Android는 Kotlin과 RemoteViews를 쓴다. iOS 다이내믹 아일랜드는 [별도 동작 기준](09-islands.md)을 따른다.
-- 공개 iOS 빌드에서는 GitHub를 무료로 연결한다. App Store용 iOS 빌드는 최초 연결 시 Plus 권한을 검사한다. Android에는 결제 기능이 없다. 자동 전사는 기기 내에서 실행한다. 두 OS의 위젯 크기, 절전 정책과 정확한 알림 시각은 기기에서 확인한다.
+- iOS와 Android는 모든 배포 경로에서 GitHub를 무료로 연결한다. 자동 전사는 기기 내에서 실행한다. 두 OS의 위젯 크기, 절전 정책과 정확한 알림 시각은 기기에서 확인한다.
 
 ### 처음 한 번 준비할 것
 

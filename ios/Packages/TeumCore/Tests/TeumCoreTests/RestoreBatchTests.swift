@@ -3,6 +3,21 @@ import Testing
 @testable import TeumCore
 
 struct RestoreBatchTests {
+    @Test func legacyCapabilitiesAreInertBackupMetadata() throws {
+        let json = """
+        {
+          "language": "ko", "theme": {"primaryColor":"black", "secondaryColor":"gray", "backgroundColor":"white"},
+          "sundayColor": "red", "showTodayTriangle": true, "ddays": [], "notes": [],
+          "widgetConfigurations": [], "features": ["githubSync", "retiredCapability"],
+          "notificationSettings": {"enabled": true, "dailyReminder": false}, "githubIDs": []
+        }
+        """
+        let data = try JSONDecoder().decode(MonoSyncData.AppData.self, from: Data(json.utf8))
+        #expect(data.features == ["githubSync", "retiredCapability"])
+        let recovered = try JSONDecoder().decode(MonoSyncData.AppData.self, from: JSONEncoder().encode(data))
+        #expect(recovered.features == data.features)
+    }
+
     @Test func partialAndEmptyCannotReplace() throws {
         let note = DayNote(text: "one")
         let path = "notes/2026/03/\(note.id.uuidString.lowercased()).enc"

@@ -4,7 +4,7 @@
 //
 
 import AppIntents
-import TeumApple
+import TeumWidgetSupport
 import TeumCore
 import Foundation
 import WidgetKit

@@ -5,6 +5,9 @@
     <key>CFBundleName</key><string>Teum</string>
     <key>CFBundleDisplayName</key><string>Teum</string>
     <key>CFBundleIdentifier</key><string>ai.twolab.teum.desktop</string>
+    <key>CFBundleDevelopmentRegion</key><string>ko</string>
+    <key>CFBundleLocalizations</key><array><string>ko</string></array>
+    <key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
     <key>CFBundleExecutable</key><string>Teum</string>
     <key>CFBundleIconFile</key><string>Teum.icns</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
@@ -12,7 +15,9 @@
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
     <key>LSUIElement</key><true/>
+    <key>NSHumanReadableCopyright</key><string>© 2026 2lab.ai</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSSpeechRecognitionUsageDescription</key><string>녹음한 음성 메모를 이 Mac에서 한국어 텍스트로 변환합니다.</string>
     <key>NSMicrophoneUsageDescription</key><string>음성 메모를 녹음하고 이 Mac에 저장합니다.</string>

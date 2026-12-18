@@ -6,7 +6,7 @@
 //
 
 import AppIntents
-import TeumApple
+import TeumWidgetSupport
 import TeumCore
 import SwiftUI
 import WidgetKit

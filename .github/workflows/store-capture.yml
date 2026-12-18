@@ -1,0 +1,79 @@
+name: Store captures
+on:
+  workflow_dispatch:
+  push:
+    branches: [store-capture]
+    paths:
+      - tools/demo/ios.*
+      - .github/workflows/store-capture.yml
+permissions:
+  contents: read
+jobs:
+  shots:
+    if: github.repository == '2lab-ai/Teum'
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iphone, ipad]
+    runs-on: xcode-27
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Capture native app on a clean simulator
+        env:
+          TEUM_SHOTS: ${{ matrix.device }}
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH" RUSTUP_TOOLCHAIN=stable
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup target add aarch64-apple-ios-sim
+          bash tools/demo/ios.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: store-${{ matrix.device }}
+          path: build/store-shots/*/*.png
+          if-no-files-found: error
+  save:
+    if: success() && github.repository == '2lab-ai/Teum' && (github.ref == 'refs/heads/store-capture' || github.ref == 'refs/heads/main')
+    needs: shots
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: teum-store-media
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: store-iphone
+          path: captures/store-iphone
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: store-ipad
+          path: captures/store-ipad
+      - name: Keep only checked fixtures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh auth setup-git
+          git init -q -b store-media output
+          cd output
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          if git ls-remote --exit-code origin refs/heads/store-media; then
+            git fetch --depth=1 origin store-media
+            git reset --hard FETCH_HEAD
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for device in iphone ipad; do
+            dir="../captures/store-$device"
+            if test -d "$dir"; then
+              mkdir -p "$device"
+              find "$dir" -type f -name '*.png' -exec cp {} "$device/" \;
+              test "$(ls "$device"/*.png | wc -l)" -eq 5
+              echo "$GITHUB_SHA" > "$device/source.txt"
+              git add "$device"
+            fi
+          done
+          git commit -m "Capture Apple listing images for $GITHUB_SHA"
+          git push origin HEAD:refs/heads/store-media

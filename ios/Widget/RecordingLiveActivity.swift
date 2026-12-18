@@ -1,7 +1,7 @@
 import ActivityKit
 import AppIntents
 import SwiftUI
-import TeumApple
+import TeumWidgetSupport
 import TeumCore
 import WidgetKit
 

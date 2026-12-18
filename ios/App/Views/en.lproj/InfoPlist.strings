@@ -1,0 +1,4 @@
+"NSCalendarsFullAccessUsageDescription" = "Teum reads all-day events from holiday calendars to show holidays in the year view and widget.";
+"NSMicrophoneUsageDescription" = "Teum uses the microphone to record a voice note when you tap Record.";
+"NSPhotoLibraryUsageDescription" = "Teum accesses your photo library so you can attach photos and videos to a note.";
+"NSSpeechRecognitionUsageDescription" = "Teum uses speech recognition to transcribe voice notes on your device.";

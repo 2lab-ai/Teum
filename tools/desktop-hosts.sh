@@ -3,6 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$PWD/build/desktop"
+# Used by tools/mac-store.sh only. Keep the store build isolated from the
+# ordinary desktop release, including its Rust engine and Swift module cache.
+if [[ ${1:-} == macos-store ]]; then
+    [[ ${2:-} == "$PWD/build/mac-store/work."* && -d "$2" ]] || exit 2
+    out="$2/host"
+fi
 mkdir -p "$out"
 stage=$(mktemp -d "$out/package.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
@@ -44,6 +50,11 @@ publish() {
 
 package_macos() {
     local binary="build/engines/macos/teum-engine"
+    local swift_flags=(-swift-version 5 -parse-as-library -O)
+    if [[ ${1:-} == store ]]; then
+        binary="build/mac-store/cargo/aarch64-apple-darwin/release/teum-engine"
+        swift_flags+=(-D TEUM_MAC_STORE)
+    fi
     local app="$stage/Teum.app"
     local contents="$app/Contents"
     local source="ios/App/Assets.xcassets/AppIcon.appiconset/Icon-1024.png"
@@ -55,6 +66,7 @@ package_macos() {
     mkdir -p "$contents/MacOS" "$icons" "$out/cache"
     copy_ui "$contents/Resources/ui"
     install -m 644 desktop/NOTICE "$contents/Resources/NOTICE"
+    install -m 644 desktop/mac/PrivacyInfo.xcprivacy "$contents/Resources/PrivacyInfo.xcprivacy"
     install -m 644 desktop/mac/Info.plist "$contents/Info.plist"
     install -m 755 "$binary" "$contents/MacOS/teum-engine"
     for size in 16 32 64 128 256 512 1024; do
@@ -72,12 +84,14 @@ parts = [chunk(tag, (Path(sys.argv[1])/f"{size}.png").read_bytes()) for tag, siz
 Path(sys.argv[2]).write_bytes(chunk(b"icns", b"".join(parts)))
 PY_ICNS
     sips -g format "$contents/Resources/Teum.icns" | grep -q "format: icns"
-    xcrun swiftc -swift-version 5 -target "$arch-apple-macosx13.0" -parse-as-library -O \
+    xcrun swiftc "${swift_flags[@]}" -target "$arch-apple-macosx13.0" \
         -module-cache-path "$out/cache" desktop/mac/*.swift -o "$contents/MacOS/Teum"
     plutil -lint "$contents/Info.plist"
-    codesign --force --sign - --identifier ai.twolab.teum.engine "$contents/MacOS/teum-engine"
-    codesign --force --sign - "$app"
-    codesign --verify --deep --strict "$app"
+    if [[ ${1:-} != store ]]; then
+        codesign --force --sign - --identifier ai.twolab.teum.engine "$contents/MacOS/teum-engine"
+        codesign --force --sign - "$app"
+        codesign --verify --deep --strict "$app"
+    fi
     publish Teum.app
 }
 
@@ -102,6 +116,7 @@ for p in ("desktop/linux/Teum", "desktop/linux/audio.py"):
 
 case "${1:-all}" in
     macos|mac) package_macos ;;
+    macos-store) package_macos store ;;
     linux|linux-x86_64) package_linux ;;
     all) package_macos; package_linux ;;
     *) echo 'Usage: tools/desktop-hosts.sh [all|macos|linux]' >&2; exit 2 ;;

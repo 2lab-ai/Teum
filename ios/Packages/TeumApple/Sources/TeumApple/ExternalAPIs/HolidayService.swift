@@ -106,10 +106,11 @@ public class HolidayService: ObservableObject {
 
     private func fetchHolidaysFromCalendar() {
         let calendars = eventStore.calendars(for: .event)
+        // A subscribed team or family calendar can contain private event titles.
+        // Only read calendars named for holidays in the supported countries.
+        let names = ["holiday", "공휴일", "휴일", "祝日", "节假日", "節假日", "Feiertag", "jours fériés", "feriado"]
         let holidayCalendars = calendars.filter { calendar in
-            calendar.title.lowercased().contains("holiday") ||
-                calendar.title.lowercased().contains("holidays") ||
-                calendar.type == .subscription
+            names.contains { calendar.title.localizedCaseInsensitiveContains($0) }
         }
 
         guard !holidayCalendars.isEmpty else { return }

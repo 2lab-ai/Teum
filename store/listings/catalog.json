@@ -1,0 +1,26 @@
+{
+  "privacy_url": "https://github.com/2lab-ai/Teum/blob/main/store/site/PRIVACY.md",
+  "support_url": "https://github.com/2lab-ai/Teum/blob/main/store/site/SUPPORT.md",
+  "ios": {
+    "bundle_id": "study.labforadvanced.Mono",
+    "primary_category": "Productivity",
+    "secondary_category": "Lifestyle",
+    "price": "Free",
+    "in_app_purchases": false
+  },
+  "macos": {
+    "bundle_id": "ai.twolab.teum.desktop",
+    "primary_category": "Productivity",
+    "secondary_category": "Lifestyle",
+    "price": "Free",
+    "in_app_purchases": false
+  },
+  "android": {
+    "package_name": "ai.twolab.teum",
+    "support_email": "z@2lab.ai",
+    "type": "App",
+    "category": "Productivity",
+    "price": "Free",
+    "in_app_purchases": false
+  }
+}

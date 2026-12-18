@@ -6,7 +6,7 @@
 //
 
 import TeumCore
-import TeumApple
+import TeumWidgetSupport
 import Foundation
 
 /// Helper for getting localized strings based on the app's selected language

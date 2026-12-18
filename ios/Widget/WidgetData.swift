@@ -1,5 +1,5 @@
 import Foundation
-import TeumApple
+import TeumWidgetSupport
 import TeumCore
 
 /// What the widgets read: the app's stores in the App Group (`NoteStore`, `DDayStore`), read fresh

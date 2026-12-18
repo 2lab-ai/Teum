@@ -1,5 +1,5 @@
 import AppIntents
-import TeumApple
+import TeumWidgetSupport
 import SwiftUI
 import WidgetKit
 

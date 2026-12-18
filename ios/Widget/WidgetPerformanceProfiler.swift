@@ -6,7 +6,7 @@
 //
 
 import TeumCore
-import TeumApple
+import TeumWidgetSupport
 import Foundation
 import os.log
 import WidgetKit

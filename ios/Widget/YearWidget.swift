@@ -4,7 +4,7 @@
 //
 
 import TeumCore
-import TeumApple
+import TeumWidgetSupport
 import os.log
 import SwiftUI
 import WidgetKit

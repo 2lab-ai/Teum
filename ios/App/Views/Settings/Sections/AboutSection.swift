@@ -13,9 +13,6 @@ import WidgetKit
     struct AboutSection: View {
         @EnvironmentObject var languageManager: LanguageManager
         @EnvironmentObject var themeManager: ThemeManager
-        @StateObject private var subscriptionManager = SubscriptionManager.shared
-        @State private var versionTapCount: Int = 0
-        @State private var showTestMenu = false
         @State private var showTutorial = false
 
         var body: some View {
@@ -28,6 +25,8 @@ import WidgetKit
                             .foregroundColor(.blue)
                     }
                 }
+
+                Link(NSLocalizedString("settings_section_help_support", comment: ""), destination: TeumLinks.support)
 
                 // Homepage link
                 Link(destination: URL(string: "https://2lab.ai")!) {
@@ -44,19 +43,6 @@ import WidgetKit
                     Text(NSLocalizedString("settings_version", comment: ""))
                     Spacer()
                     Text(AppVersion.displayString())
-                    if versionTapCount > 0 {
-                        Text("(\(versionTapCount))")
-                            .font(.caption)
-                            .foregroundColor(.gray)
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    versionTapCount += 1
-                    if versionTapCount >= 10 {
-                        showTestMenu = true
-                        versionTapCount = 0
-                    }
                 }
 
                 // Tutorial
@@ -66,37 +52,6 @@ import WidgetKit
                         Text(NSLocalizedString("View Tutorial", comment: ""))
                     }
                 })
-
-                // Plus Subscription
-                NavigationLink(destination: PlusSubscriptionView()) {
-                    HStack {
-                        Image(systemName: "crown.fill")
-                            .foregroundColor(.purple)
-                        Text(NSLocalizedString("vip_subscription", comment: ""))
-                        Spacer()
-                        if subscriptionManager.plusStatus.hasAccess {
-                            Text("Active")
-                                .font(.caption)
-                                .foregroundColor(.green)
-                        }
-                    }
-                }
-
-                // Mock Purchase Reset Button
-                #if DEBUG && targetEnvironment(simulator)
-                    Button(action: {
-                        subscriptionManager.resetMockPurchases()
-                        // Show a confirmation
-                        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-                        impactFeedback.impactOccurred()
-                    }, label: {
-                        HStack {
-                            Image(systemName: "trash.fill")
-                            Text("Reset Mock Purchases")
-                        }
-                        .foregroundColor(.orange)
-                    })
-                #endif
 
                 // Reset All Settings
                 Button(action: { resetAllSettings() }, label: {
@@ -110,15 +65,12 @@ import WidgetKit
             .sheet(isPresented: $showTutorial) {
                 OnboardingTutorialView(isReviewing: true)
             }
-            #if DEBUG
-            .sheet(isPresented: $showTestMenu) {
-                    TestMenuView()
-                }
-            #endif
         }
 
         private func resetAllSettings() {
-            let defaults = UserDefaults.appGroup!
+            let defaults = UserDefaults.appGroup ?? UserDefaults.standard
+
+            UserDefaults.standard.removeObject(forKey: "teum.allowLinkPreviews")
 
             // Reset all user defaults
             for key in SharedSettingsKey.all {

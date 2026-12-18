@@ -12,9 +12,8 @@
 		DD2DA4132D837E4C003EFFE1 /* WidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DD2DA3FD2D837E4B003EFFE1 /* WidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		DDB100E42E60283B00B92405 /* FluidIsland in Frameworks */ = {isa = PBXBuildFile; productRef = DDB100E32E60283B00B92405 /* FluidIsland */; };
 		DDB10C132E6064D000B92405 /* BrainGames in Frameworks */ = {isa = PBXBuildFile; productRef = DDB10C122E6064D000B92405 /* BrainGames */; };
-		DDB1FCAF2E5A130600B92405 /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DDB1FCAE2E5A130600B92405 /* StoreKit.framework */; };
 		7E0A00122F00000000000001 /* TeumApple in Frameworks */ = {isa = PBXBuildFile; productRef = 7E0A00112F00000000000001 /* TeumApple */; };
-		7E0A00132F00000000000001 /* TeumApple in Frameworks */ = {isa = PBXBuildFile; productRef = 7E0A00112F00000000000001 /* TeumApple */; };
+		7E0A00132F00000000000001 /* TeumWidgetSupport in Frameworks */ = {isa = PBXBuildFile; productRef = 7E0A00142F00000000000001 /* TeumWidgetSupport */; };
 		DDE78153A4B14CF38B5FC0E2 /* TeumCore in Frameworks */ = {isa = PBXBuildFile; productRef = DDE78152A4B14CF38B5FC0E2 /* TeumCore */; };
 		DDE78156A4B14CF38B5FC0E2 /* TeumCore in Frameworks */ = {isa = PBXBuildFile; productRef = DDE78152A4B14CF38B5FC0E2 /* TeumCore */; };
 /* End PBXBuildFile section */
@@ -67,7 +66,6 @@
 		DD2DA4482D83AD4E003EFFE1 /* WidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WidgetExtension.entitlements; sourceTree = "<group>"; };
 		DDB1FBA62E58BED800B92405 /* Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Tests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		DDB1FC5B2E58BEFB00B92405 /* UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		DDB1FCAE2E5A130600B92405 /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = System/Library/Frameworks/StoreKit.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -125,7 +123,6 @@
 				DDE78153A4B14CF38B5FC0E2 /* TeumCore in Frameworks */,
 				7E0A00122F00000000000001 /* TeumApple in Frameworks */,
 				DDB10C132E6064D000B92405 /* BrainGames in Frameworks */,
-				DDB1FCAF2E5A130600B92405 /* StoreKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -136,7 +133,7 @@
 				DD2DA4022D837E4B003EFFE1 /* SwiftUI.framework in Frameworks */,
 				DD2DA4002D837E4B003EFFE1 /* WidgetKit.framework in Frameworks */,
 				DDE78156A4B14CF38B5FC0E2 /* TeumCore in Frameworks */,
-				7E0A00132F00000000000001 /* TeumApple in Frameworks */,
+				7E0A00132F00000000000001 /* TeumWidgetSupport in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -186,7 +183,6 @@
 		DD2DA3FE2D837E4B003EFFE1 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				DDB1FCAE2E5A130600B92405 /* StoreKit.framework */,
 				DD2DA3FF2D837E4B003EFFE1 /* WidgetKit.framework */,
 				DD2DA4012D837E4B003EFFE1 /* SwiftUI.framework */,
 			);
@@ -242,7 +238,7 @@
 			name = WidgetExtension;
 			packageProductDependencies = (
 				DDE78152A4B14CF38B5FC0E2 /* TeumCore */,
-				7E0A00112F00000000000001 /* TeumApple */,
+				7E0A00142F00000000000001 /* TeumWidgetSupport */,
 			);
 			productName = WidgetExtension;
 			productReference = DD2DA3FD2D837E4B003EFFE1 /* WidgetExtension.appex */;
@@ -622,7 +618,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Widget/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Widget;
+				INFOPLIST_KEY_CFBundleDisplayName = Teum;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -650,7 +646,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Widget/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Widget;
+				INFOPLIST_KEY_CFBundleDisplayName = Teum;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -826,6 +822,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 7E0A00102F00000000000001 /* XCLocalSwiftPackageReference "Packages/TeumApple" */;
 			productName = TeumApple;
+		};
+		7E0A00142F00000000000001 /* TeumWidgetSupport */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7E0A00102F00000000000001 /* XCLocalSwiftPackageReference "Packages/TeumApple" */;
+			productName = TeumWidgetSupport;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

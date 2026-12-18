@@ -37,7 +37,7 @@ swiftc = Path(output("xcrun", "--sdk", platform, "--find", "swiftc"))
 app = stage / "Mono.app"
 widget = app / "PlugIns/WidgetExtension.appex"
 (app if demo else widget).mkdir(parents=True)
-flags = [swiftc, "-D", "TEUM_PUBLIC_BUILD", "-sdk", sdk, "-target", triple, "-parse-as-library",
+flags = [swiftc, "-sdk", sdk, "-target", triple, "-parse-as-library",
          "-I", native / "Headers", "-I", stage, "-whole-module-optimization",
          "-module-cache-path", os.environ["CLANG_MODULE_CACHE_PATH"],
          "-Xfrontend", "-disable-sandbox"]
@@ -67,7 +67,7 @@ def metadata(name, files, output_url):
     filelist.write_text("".join(f"{f}\n" for f in files))
     constlist.write_text(f"{stage / (name + '.swiftconstvalues')}\n")
     output_url.mkdir(parents=True, exist_ok=True)
-    dependencies = [] if name == "TeumApple" else ["--static-metadata-file-list", static_list]
+    dependencies = [] if name == "TeumWidgetSupport" else ["--static-metadata-file-list", static_list]
     run("xcrun", "appintentsmetadataprocessor", "--toolchain-dir", swiftc.parents[2],
         "--module-name", name, "--sdk-root", sdk,
         "--xcode-version", output("xcodebuild", "-version").split()[-1],
@@ -80,22 +80,24 @@ def metadata(name, files, output_url):
         raise RuntimeError("Missing recording shortcut action metadata")
     if "StopRecordingIntent" not in intents:
         raise RuntimeError(f"Missing stop action metadata for {name}")
-    if name == "TeumApple":
+    if name == "TeumWidgetSupport":
         static_list.write_text(f"{actions}\n")
 
 
-for name in ("TeumCore", "TeumApple", "BrainGames", "FluidIsland"):
-    files = sources(f"ios/Packages/{name}/Sources/{name}")
-    intent_flags = gather(name) if name == "TeumApple" else []
+for name in ("TeumCore", "TeumWidgetSupport", "TeumApple", "BrainGames", "FluidIsland"):
+    package = "TeumApple" if name == "TeumWidgetSupport" else name
+    files = sources(f"ios/Packages/{package}/Sources/{name}")
+    intent_flags = gather(name) if name == "TeumWidgetSupport" else []
     run(*flags, "-swift-version", "6" if name == "BrainGames" else "5",
-        "-module-name", name, "-package-name", name, "-emit-module",
+        "-module-name", name, "-package-name", package, "-emit-module",
+        *(["-application-extension"] if name == "TeumWidgetSupport" else []),
         "-emit-module-path", stage / f"{name}.swiftmodule", "-emit-object",
         "-o", stage / f"{name}.o", *intent_flags, *files)
     if intent_flags:
-        metadata(name, files, stage / "TeumApple-intents")
+        metadata(name, files, stage / "TeumWidgetSupport-intents")
 
 common = [*flags, "-swift-version", "5", "-Xlinker", "-dead_strip",
-          stage / "TeumCore.o", stage / "TeumApple.o", native / "libteum.a"]
+          stage / "TeumCore.o", stage / "TeumWidgetSupport.o", native / "libteum.a"]
 if not demo:
     files = sources("ios/Widget")
     run(*common, "-module-name", "WidgetExtension", "-D", "EXTENSION", "-application-extension",
@@ -107,7 +109,7 @@ files = sources("ios/App")
 if demo:
     files.append(Path("tools/demo/ios.swift").resolve())
     common.extend(["-D", "TEUM_CAPTURE"])
-run(*common, "-module-name", "Mono", stage / "BrainGames.o", stage / "FluidIsland.o",
+run(*common, "-module-name", "Mono", stage / "TeumApple.o", stage / "BrainGames.o", stage / "FluidIsland.o",
     *gather("Mono"), *files, "-o", app / "Mono")
 if not demo:
     metadata("Mono", files, app)
@@ -133,9 +135,9 @@ def bundle(name, destination, resource_flag, setting):
                     UIApplicationSceneManifest={"UIApplicationSupportsMultipleScenes": True, "UISceneConfigurations": {}},
                     UISupportedInterfaceOrientations=config["INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone"].split())
         info["UISupportedInterfaceOrientations~ipad"] = config["INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad"].split()
-        run("ditto", plist.parent / "PrivacyInfo.xcprivacy", destination / "PrivacyInfo.xcprivacy")
     else:
         info.update(CFBundleName=name, CFBundlePackageType="XPC!", CFBundleDisplayName=config["INFOPLIST_KEY_CFBundleDisplayName"])
+    run("ditto", plist.parent / "PrivacyInfo.xcprivacy", destination / "PrivacyInfo.xcprivacy")
     (destination / "Info.plist").write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
     for localization in plist.parent.rglob("*.lproj"):
         run("ditto", localization, destination / localization.name)
