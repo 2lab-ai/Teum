@@ -127,6 +127,9 @@ class VoiceService : Service() {
             .setContentIntent(tap).setOngoing(true).setOnlyAlertOnce(true).setUsesChronometer(recording)
             .setContentTitle(if (recording) local("Teum 녹음 중", "Teum recording")
                 else local("저장 완료 · 기기에서 전사 중", "Saved · Transcribing on device"))
+        if (Build.VERSION.SDK_INT >= 31) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
         if (recording) {
             val save = PendingIntent.getService(this, ID, Intent(this, VoiceService::class.java).setAction("save"),
                 PendingIntent.FLAG_IMMUTABLE)
