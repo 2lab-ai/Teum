@@ -12,9 +12,9 @@
 </head>
 <body>
   <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="mark" viewBox="0 0 20 20">
-      <path fill="currentColor" stroke="none" d="M1 1h18v4H5v3h10v4H1zM1 15h14v-3h4v7H1z"/>
-    </symbol>
+    <mask id="markInk" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16" style="mask-type: alpha">
+      <image href="teum-mark.svg" x="-1.5" y="-1.5" width="19" height="19"/>
+    </mask>
     <symbol id="plus" viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></symbol>
     <symbol id="search" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.8"/><path d="m13 13 4 4"/></symbol>
     <symbol id="up" viewBox="0 0 20 20"><path d="m4 12 6-6 6 6"/></symbol>
@@ -41,14 +41,14 @@
     <svg id="silhouette" aria-hidden="true"><path fill="black"/></svg>
     <div id="compact" class="row">
       <button id="expand" aria-expanded="false" aria-controls="panel" aria-label="틈 열기">
-        <span class="row"><svg class="logo"><use href="#mark"/></svg>Teum <span id="miniTime"></span></span>
+        <span class="row"><span class="logo" aria-hidden="true"></span>Teum <span id="miniTime"></span></span>
         <span id="miniProgress"></span>
       </button>
       <button data-action="voice" class="icon voice" aria-label="녹음 시작" title="녹음 시작"><svg><use href="#mic"/></svg></button>
     </div>
     <div id="panel" hidden>
       <header class="row">
-        <button id="brand" data-tab="home"><svg class="logo"><use href="#mark"/></svg>Teum</button>
+        <button id="brand" data-tab="home"><span class="logo" aria-hidden="true"></span>Teum</button>
         <button id="collapse" class="icon" title="접기 (Esc)" aria-label="접기"><svg><use href="#up"/></svg></button>
         <span id="voiceTime" aria-live="off"></span>
         <button class="icon voice" data-action="voice" aria-label="녹음 시작" title="녹음 시작"><svg><use href="#mic"/></svg></button>

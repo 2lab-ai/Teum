@@ -17,3 +17,9 @@
 
 - 자체 데모의 임시 프로필과 별도 클립보드로 Mac 앱에서 메모 작성·검색·이미지 왕복·달력·기념일·연결 설정 표시를 확인했다.
 - 수동 전체 복원이나 실계정 동기화는 실행하지 않았다. 다른 앱의 투명 창 안에서 실제로 그리는 영역은 추정치다. 다른 앱끼리의 위치를 강제로 바꾸지 않는다.
+
+## R2 — closed 2026-12-20
+
+- Replaced the hourglass launcher with a complete ring and seven lower-left clock hands derived from the public 2lab-ai GitHub avatar. Apple PNGs, Android/Linux JPEG and Mac SVG were generated deterministically.
+- Added a 1.1-second masked foil sweep after a one-second delay and every 15 seconds to the Mac menu mark and Island mark. Reduced motion and hidden app state stop it.
+- WebKit, native 1x/2x foil samples, package verification and profile-preserving Mac installation passed.

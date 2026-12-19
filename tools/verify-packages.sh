@@ -22,7 +22,7 @@ linux=build/desktop/Teum-linux-x86_64
 codesign --verify --deep --strict "$mac"
 test -x "$linux/Teum"
 file "$linux/teum-engine" | grep -E 'ELF 64-bit .*x86-64'
-for name in index.html app.js style.css island-geometry.js; do
+for name in index.html app.js style.css island-geometry.js teum-mark.svg; do
   cmp "desktop/ui/$name" "$mac/Contents/Resources/ui/$name"
   cmp "desktop/ui/$name" "$linux/ui/$name"
 done

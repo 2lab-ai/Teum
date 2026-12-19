@@ -1,4 +1,4 @@
-The interface is in Korean. Teum runs in the menu bar. Look for the square pencil icon. No account, purchase or other device is needed for local use.
+The interface is in Korean. Teum runs in the menu bar. Look for the fan-shaped Teum icon. No account, purchase or other device is needed for local use.
 
 1. From the menu bar choose 새 노트 (new note), type test text and press Return. Create a second note by pasting a test image. Select 오늘 (today) to see a year of dots. Use 검색 (search) in the menu bar to find the test text or select 달력 (calendar) to browse by date.
 2. Choose 음성 메모 (voice note) in the menu bar and allow microphone access. Record a short phrase and click the microphone again to save. Allow speech recognition if requested. Automatic transcription requires on-device Korean recognition. The recording remains playable without a transcript.

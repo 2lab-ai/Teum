@@ -88,7 +88,23 @@ p { font-size: 13px; margin: 10px 0; color: var(--secondary); overflow-wrap: any
 #compact.tight { padding-right: 10px; }
 #compact.tight #miniProgress { padding-right: 4px; }
 #compact .voice { width: 28px; height: 28px; min-height: 28px; }
-.logo { color: white; }
+.logo {
+  width: 16px; height: 16px; flex: none; position: relative; overflow: hidden;
+  /* An inline alpha mask can load the bundled SVG even on WebKit's file:// origin. */
+  background: white; -webkit-mask: url(#markInk); mask: url(#markInk);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .logo::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(115deg, transparent 18%, #93e3f9 35%, #b5b2ff 44%,
+      #fff 50%, #ffd5a3 56%, #ffb6d9 65%, transparent 82%);
+    animation: foil 15s linear 1s infinite both;
+  }
+}
+@keyframes foil {
+  from { transform: translateX(-100%); }
+  7.5%, to { transform: translateX(100%); }
+}
 #panel {
   display: flex; flex-direction: column; padding: 0 var(--inset) 17px; overflow: hidden;
   transform-origin: top; transform: translateX(-50%) scale(var(--scale,1));

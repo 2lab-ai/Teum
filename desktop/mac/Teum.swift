@@ -98,6 +98,7 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
     private var web: IslandWebView!
     private var panel: IslandPanel!
     private var status: NSStatusItem!
+    private var statusFoil: StatusFoil?
     private var audio: Audio!
     private var engine: Engine!
     private var chooser: NSOpenPanel?
@@ -170,6 +171,7 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
         config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(self, name: "teum")
         web = IslandWebView(frame: NSRect(origin: .zero, size: rect.size), configuration: config)
+        web.setValue(false, forKey: "drawsBackground")
         web.pageZoom = layout.dock.pageZoom
         web.underPageBackgroundColor = .clear
         web.navigationDelegate = self
@@ -305,7 +307,19 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
 
     private func installMenu() {
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        status.button?.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: "Teum")
+        let mark = page.deletingLastPathComponent().appendingPathComponent("teum-mark.svg")
+        if let icon = NSImage(contentsOf: mark) {
+            icon.size = NSSize(width: 18, height: 18)
+            icon.isTemplate = true
+            icon.accessibilityDescription = "Teum"
+            if let button = status.button {
+                button.image = icon
+                statusFoil = StatusFoil(button: button)
+            }
+        } else {
+            status.button?.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: "Teum")
+        }
+        status.button?.setAccessibilityLabel("Teum")
         status.button?.toolTip = "Teum"
         let menu = NSMenu()
         spaceNotice = menu.addItem(withTitle: "아일랜드를 놓을 공간이 부족합니다", action: nil, keyEquivalent: "")
@@ -375,6 +389,7 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
 
     private func hidePanel() {
         hiddenByUser = true
+        statusFoil?.enabled = false
         placementTimer?.invalidate()
         placementTimer = nil
         panel.orderOut(nil)
@@ -382,6 +397,7 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
 
     private func revealPanel() {
         hiddenByUser = false
+        statusFoil?.enabled = true
         refreshPlacement()
         watchPlacement()
         panel.makeKeyAndOrderFront(nil)
@@ -431,6 +447,7 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        statusFoil?.enabled = false
         placementTimer?.invalidate()
     }
 

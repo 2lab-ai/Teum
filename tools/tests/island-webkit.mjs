@@ -1,4 +1,4 @@
-// NODE_PATH=/path/to/node_modules node tools/tests/island-webkit.mjs [ui-dir] [evidence-dir] [--capture]
+// NODE_PATH=/path/to/node_modules node tools/tests/island-webkit.mjs [ui-dir] [evidence-dir] [--capture | --foil-only]
 // Requires Playwright with WebKit installed. --capture collects a known-bad baseline.
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -9,12 +9,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const { webkit } = createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2);
 const capture = args.includes('--capture');
+const foilOnly = args.includes('--foil-only');
 const [ui = fileURLToPath(new URL('../../desktop/ui', import.meta.url)), out] =
-  args.filter(arg => arg !== '--capture');
+  args.filter(arg => arg !== '--capture' && arg !== '--foil-only');
 const output = out ? resolve(out) : await mkdtemp(join(tmpdir(), 'teum-webkit-'));
 await mkdir(output, { recursive: true });
 const url = pathToFileURL(resolve(ui, 'index.html')).href;
-const report = { ui: url, screenshots: [], failures: [] };
+const report = { ui: url, screenshots: [], foil: [], failures: [] };
 const today = '2026-12-19';
 
 // Keep data at the WKScriptMessageHandler boundary. Never touch user storage or devices.
@@ -291,9 +292,103 @@ async function run(browser, colorScheme, width, notchWidth) {
   }
 }
 
+// Inspect the real file:// rendering, including the antialiased edges of the mark.
+async function checkFoil(browser, scale) {
+  const page = await browser.newPage({
+    viewport: { width: 662, height: 460 }, deviceScaleFactor: scale, reducedMotion: 'no-preference',
+    serviceWorkers: 'block'
+  });
+  const fail = message => {
+    report.failures.push('foil ' + scale + 'x ' + message);
+    console.error('FAIL foil', scale + 'x', message);
+  };
+  page.setDefaultTimeout(3000);
+  page.on('pageerror', error => fail(error.message));
+  page.on('console', msg => { if (msg.type() === 'error') fail(msg.text()); });
+  await page.route(/^https?:/, route => { fail('unexpected network request'); return route.abort(); });
+  try {
+    await page.addInitScript(installBridge, { platform: 'macOS', maxWidth: 662, maxHeight: 460 });
+    await page.goto(url);
+    await page.waitForFunction(() => !!document.querySelector('#todayCount').textContent);
+    for (const id of ['expand', 'brand']) {
+      if (id === 'brand') {
+        await page.locator('#expand').evaluate(button => button.click());
+        await page.locator('#compact').waitFor({ state: 'hidden' });
+      }
+      const logo = page.locator('#' + id + ' .logo');
+      const box = await logo.boundingBox();
+      if (!box || box.width !== 16 || box.height !== 16) { fail(id + ' mark changed size'); continue; }
+      const frames = {};
+      for (const [name, time] of Object.entries({
+        idle: 500, early: 1400, late: 1750, rest: 2500, repeat: 16400, reduced: 1400
+      })) {
+        if (name === 'reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
+        // Seek the real CSS animation, including its delay and iteration boundaries.
+        const count = await logo.evaluate((element, ms) => {
+          const animations = element.getAnimations({ subtree: true });
+          for (const animation of animations) { animation.pause(); animation.currentTime = ms; }
+          return animations.length;
+        }, time);
+        if (name === 'reduced' && count) fail(id + ' animation runs with reduced motion');
+        const file = 'foil-' + scale + 'x-' + id + '-' + name + '.png';
+        frames[name] = (await logo.screenshot({ path: join(output, file) })).toString('base64');
+      }
+      const metrics = await page.evaluate(async images => {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        const pixels = {};
+        for (const [name, png] of Object.entries(images)) {
+          const image = new Image();
+          image.src = 'data:image/png;base64,' + png;
+          await image.decode();
+          canvas.width = image.width;
+          canvas.height = image.height;
+          ctx.drawImage(image, 0, 0);
+          pixels[name] = ctx.getImageData(0, 0, image.width, image.height).data;
+        }
+        const results = {};
+        for (const [name, data] of Object.entries(pixels)) {
+          let ink = 0, tinted = 0, outside = 0, weight = 0, position = 0, delta = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            const [r, g, b] = data.subarray(i, i + 3);
+            const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+            if (Math.max(r, g, b) > 40) ink++;
+            if (chroma > 6) {
+              tinted++;
+              weight += chroma;
+              position += chroma * ((i / 4) % canvas.width);
+              if (pixels.idle[i] < 5) outside++;
+            }
+            const ref = name === 'repeat' ? pixels.early : pixels.idle;
+            for (let c = 0; c < 3; c++) delta = Math.max(delta, Math.abs(data[i + c] - ref[i + c]));
+          }
+          results[name] = { ink, tinted, outside, x: weight ? position / weight / canvas.width : 0, delta };
+        }
+        return results;
+      }, frames);
+      report.foil.push({ scale, id, frames: Object.keys(frames), metrics });
+      for (const name of ['idle', 'rest', 'reduced']) {
+        const m = metrics[name];
+        if (m.ink < 25 * scale * scale || m.ink > 140 * scale * scale || m.tinted || m.delta > 2)
+          fail(id + ' ' + name + ' is not the same monochrome mark');
+      }
+      for (const name of ['early', 'late', 'repeat']) {
+        const m = metrics[name];
+        if (m.outside || m.tinted < 3 * scale * scale) fail(id + ' ' + name + ' missing or leaking foil');
+      }
+      if (metrics.late.x - metrics.early.x < .2) fail(id + ' sheen did not move across the mark');
+      if (metrics.repeat.delta > 3) fail(id + ' 15s recurrence differs');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
+  } finally {
+    await page.close();
+  }
+}
+
 const browser = await webkit.launch();
 try {
-  for (const scheme of ['dark', 'light']) {
+  if (!capture || foilOnly) for (const scale of [1, 2]) await checkFoil(browser, scale);
+  if (!foilOnly) for (const scheme of ['dark', 'light']) {
     for (const [width, notch] of [[662, 0], [662, 180], [420, 180], [520, 0], [390, 0]]) {
       await run(browser, scheme, width, notch);
     }
@@ -302,5 +397,7 @@ try {
   await browser.close();
   await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
 }
-console.log(report.screenshots.length + ' screenshots, ' + report.failures.length + ' failures in ' + output);
+const foilFrames = report.foil.reduce((count, sample) => count + sample.frames.length, 0);
+console.log(report.screenshots.length + ' screenshots, ' + foilFrames + ' foil frames, ' +
+  report.failures.length + ' failures in ' + output);
 if (report.failures.length && !capture) process.exitCode = 1;
