@@ -13,8 +13,9 @@ export TEUM_STORAGE_ROOT="$work/storage"
 mkdir -p "$TEUM_STORAGE_ROOT"
 
 # Use the host archive from the bridge test. No simulator, device build or account required.
-for module in TeumCore TeumApple; do
+for module in TeumCore TeumWidgetSupport TeumApple; do
   src="ios/Packages/$module/Sources/$module"
+  if [[ "$module" == TeumWidgetSupport ]]; then src="ios/Packages/TeumApple/Sources/$module"; fi
   sources=()
   while IFS= read -r file; do sources+=("$file"); done < <(find "$src" -name '*.swift' -type f | sort)
   swiftc -Xfrontend -disable-sandbox -swift-version 5 -parse-as-library -whole-module-optimization -module-name "$module" \
@@ -23,6 +24,6 @@ for module in TeumCore TeumApple; do
     "${sources[@]}"
 done
 swiftc -parse-as-library -I shared/include -I "$work" tools/tests/ZipExchange.swift \
-  "$work/TeumCore.o" "$work/TeumApple.o" target/release/libteum.a -framework Security -o "$work/exchange"
+  "$work/TeumCore.o" "$work/TeumWidgetSupport.o" "$work/TeumApple.o" target/release/libteum.a -framework Security -o "$work/exchange"
 "$work/exchange" "$input" "$work/ios.zip"
 java tools/tests/VerifyZip.java "$input" "$work/ios.zip"

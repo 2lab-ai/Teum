@@ -57,40 +57,44 @@ function report(error) {
 }
 const run = task => task.catch(report);
 
-// The same quadratic outline and interrupted reveal as NotchShape and
-// IslandMotion. Grow the backing window once. Shrink it only after settling.
+// Grow the backing window once. Shrink it only after settling.
 const island = $('island'), panel = $('panel'), compact = $('compact');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let opened = false, pinned = false, frame, hoverTimer, size;
 let pose = { width: 240, height: 38, reveal: 0 };
 function draw({ width: w, height: h, reveal: r }) {
   pose = { width: w, height: h, reveal: r };
-  const a = 6 + 13 * r, b = 14 + 10 * r;
   island.style.width = w + 'px';
   island.style.height = h + 'px';
-  $('silhouette').firstElementChild.setAttribute('d',
-    'M0 0 Q' + a + ' 0 ' + a + ' ' + a + ' V' + (h-b) +
-    ' Q' + a + ' ' + h + ' ' + (a+b) + ' ' + h + ' H' + (w-a-b) +
-    ' Q' + (w-a) + ' ' + h + ' ' + (w-a) + ' ' + (h-b) + ' V' + a +
-    ' Q' + (w-a) + ' 0 ' + w + ' 0 Z');
+  $('silhouette').firstElementChild.setAttribute('d', TeumIslandGeometry.shapePath(w, h, r, size.detached));
   compact.style.opacity = Math.max(0, 1 - 4 * r);
   panel.style.opacity = Math.min(1, Math.max(0, (r - .45) / .49));
   panel.style.setProperty('--scale', 1 - .058 * (1-r) * Math.cos(Math.PI * r));
-  panel.style.clipPath = 'inset(0 ' + (size.open.width - w) / 2 + 'px ' +
-    (size.open.height - h) + 'px round 0 0 ' + b + 'px ' + b + 'px)';
+  panel.style.clipPath = TeumIslandGeometry.panelClip(size.open.width, size.open.height, w, h, r, size.detached);
 }
 function resize({width, height}) {
   run(native('window', { action: 'resize', width, height: height + 6 }));
 }
 function setupScreen() {
   cancelAnimationFrame(frame);
-  const { notchWidth = 0, topInset = 0, maxWidth = 662, maxHeight = 460 } = window.teumHost || {};
+  const { notchWidth = 0, topInset = 0, maxWidth = 662, maxHeight = 460, detached = false } = window.teumHost || {};
   const head = Math.max(38, topInset);
   size = {
+    detached,
     closed: { width: Math.min(240 + notchWidth, maxWidth), height: head, reveal: 0 },
     open: { width: Math.min(662, maxWidth), height: Math.min(460, maxHeight) - 6, reveal: 1 }
   };
   document.documentElement.style.setProperty('--head', head + 'px');
+  island.classList.toggle('detached', detached);
+  updatePlaceholder();
+  // A centered notch divides the top row into two independent usable areas.
+  const wing = (size.closed.width - notchWidth) / 2;
+  compact.classList.toggle('notched', notchWidth > 0);
+  compact.style.setProperty('--notch', notchWidth + 'px');
+  compact.style.setProperty('--wing', wing + 'px');
+  compact.classList.toggle('narrow', wing < 112);
+  compact.classList.toggle('tight', wing < 92);
+  panel.classList.toggle('below-notch', notchWidth > 0 && (size.open.width - notchWidth) / 2 < 216);
   compact.style.width = size.closed.width + 'px';
   panel.style.width = size.open.width + 'px';
   panel.style.height = size.open.height + 'px';
@@ -151,7 +155,10 @@ island.addEventListener('mousedown', () => { if (opened) pinned = true; });
 window.addEventListener('blur', () => {
   if (!document.activeElement.matches('input,textarea') && tab !== 'settings') present(false);
 });
-$('expand').onclick = () => present(true);
+$('expand').onclick = () => {
+  present(true);
+  if (tab === 'home') $('quick').focus({preventScroll: true});
+};
 compact.querySelector('.voice').onmouseenter = () => clearTimeout(hoverTimer);
 $('collapse').onclick = () => present(false);
 
@@ -214,6 +221,8 @@ async function change(op, data) {
   }
 }
 $('syncNow').onclick = () => run(synchronize());
+$('packet').onchange = () => { $('packetName').textContent = $('packet').files[0]?.name || ''; };
+$('pair').onreset = () => { $('packetName').textContent = ''; };
 $('pair').onsubmit = event => {
   event.preventDefault();
   run((async () => {
@@ -241,8 +250,6 @@ function displayClock() {
   $('miniTime').textContent = $('clock').textContent = clock(now);
   if (!recording) $('miniProgress').textContent = pct + '%';
   $('progress').innerHTML = pct + '<small>%</small>';
-  $('meter').innerHTML = Array.from({length: 12}, (_, i) => i < Math.floor(pct * .12)
-    ? '<i class="lit"></i>' : '<i></i>').join('');
 }
 let minute = new Date().getMinutes(), lastDay = today();
 setInterval(() => {
@@ -260,11 +267,12 @@ function noteRow(n, deleted = false) {
   const preview = escapeHTML(n.text.trim() || (n.audio ? '음성 메모' : '첨부 메모'));
   const time = deleted ? escapeHTML(n.day) : clock(new Date(n.date));
   const content = '<time>' + time + '</time><span class="truncate">' + preview + '</span>';
+  const meta = [n.mediaCount && '첨부 ' + n.mediaCount, n.charCount && n.charCount + '자'].filter(Boolean);
   if (deleted) return '<div class="row item"><div class="row entry">' + content + '</div>' +
     '<button data-restore="' + id + '">복원</button><button class="danger" data-purge="' + id + '">영구 삭제</button></div>';
   return '<div class="row item"><button class="entry" data-edit="' + id + '">' + content + '</button>' +
     (n.audio ? '<button class="icon" data-play="' + id + '" aria-label="녹음 재생">' + icon('play') + '</button>' : '') +
-    '<span class="meta">' + (n.mediaCount ? '첨부 ' + n.mediaCount + ' · ' : '') + n.charCount + '자</span></div>';
+    (meta.length ? '<span class="meta">' + meta.join(' · ') + '</span>' : '') + '</div>';
 }
 function renderYear() {
   const day = today(), year = Number(day.slice(0,4));
@@ -287,12 +295,11 @@ function renderYear() {
     return '<button data-date="' + date + '" title="' + escapeHTML(label) + '" aria-label="' +
       escapeHTML(label) + '" tabindex="' + (date === day ? 0 : -1) + '" class="' + cls + '"></button>';
   }).join('');
-  $('yearHeading').textContent = year;
+  $('yearHeading').textContent = year + '년';
   $('logged').textContent = total;
   $('remaining').textContent = length - elapsed - 1;
-  $('yearStats').textContent = length + '일 중 ' + total + '일 기록';
-  $('voiceStreak').textContent = recording ? (recording === 'retry' ? '저장 재시도' : '녹음 정지') :
-    state.stats.voiceStreak ? '녹음하기 · 연속 ' + state.stats.voiceStreak + '일' : '오늘의 첫 녹음';
+  $('yearStats').textContent = total + ' / ' + length + '일 기록';
+  $('voiceStreak').textContent = state.stats.voiceStreak ? '녹음 ' + state.stats.voiceStreak + '일 연속' : '';
 }
 $('yearGrid').onkeydown = event => {
   const move = {ArrowLeft:-7,ArrowRight:7,ArrowDown:1,ArrowUp:-1}[event.key];
@@ -320,10 +327,10 @@ function renderHome() {
   $('streak').textContent = state.stats.current;
   const next = state.ddays.find(d => d.day >= today()) || state.ddays[state.ddays.length - 1];
   $('nearest').innerHTML = next ? '<span class="truncate">' + escapeHTML(next.title) + '</span><strong>' +
-    escapeHTML(next.label) + '</strong>' : '<span>D-Day</span><span class="row">' + icon('plus') + '기념일 추가</span>';
-  $('todayCount').textContent = '오늘의 메모 ' + notes.length;
-  $('latest').innerHTML = notes.length ? notes.slice(0, 1).map(n => noteRow(n)).join('') :
-    empty('첫 메모를 한 줄 남겨 보세요.') + '<div class="prompts">' +
+    escapeHTML(next.label) + '</strong>' : icon('plus') + '기념일 추가';
+  $('todayCount').innerHTML = '오늘의 메모 <span>' + notes.length + '</span>';
+  $('latest').innerHTML = notes.length ? notes.slice(0, 2).map(n => noteRow(n)).join('') :
+    '<div class="prompts">' +
     ['감사한 일','해낸 일','배운 것','지금 기분'].map(t => '<button data-prompt="' + t + '">' + t + '</button>').join('') + '</div>';
 }
 async function search() {
@@ -360,7 +367,12 @@ function renderCalendar() {
   $('record').innerHTML = '<span>연속 ' + state.stats.current + '일</span><span>최장 ' + state.stats.longest + '일</span>';
   $('chosen').textContent = dateLabel(selected);
   $('onDay').innerHTML = notes.filter(n => n.day === selected).map(n => noteRow(n)).join('') || empty('이날 남긴 메모가 없어요.');
-  $('quick').placeholder = dateLabel(selected) + '에 메모 남기기';
+  updatePlaceholder();
+}
+function updatePlaceholder() {
+  const narrow = size.open.width < 390;
+  $('quick').placeholder = tab === 'calendar' ? dateLabel(selected) + (narrow ? ' 메모' : '에 메모 남기기') :
+    narrow ? '메모 남기기' : '지금 떠오른 생각을 적어보세요';
 }
 function renderDays() {
   $('days').innerHTML = state.ddays.map(d => '<button class="dayItem" data-day="' + escapeHTML(d.id) +
@@ -370,23 +382,35 @@ function renderDays() {
   $('dayHeading').textContent = dayId ? 'D-Day 수정' : 'D-Day 추가';
   $('dayCalendar').hidden = $('deleteDay').hidden = !dayId;
   $('dayForm').querySelector('[data-action="resetDay"]').hidden = !dayId;
+  updateDaySave();
 }
 function selectDay(day) {
   dayId = day?.id;
   $('dayDate').value = day?.day || today();
   $('dayTitle').value = day?.title || '';
   renderDays();
+  if (day) $('dayForm').scrollIntoView({block: 'nearest'});
 }
+function updateDaySave() {
+  const form = $('dayForm');
+  form.querySelector('[type=submit]').disabled = form.hasAttribute('aria-busy') ||
+    !$('dayTitle').value.trim() || !$('dayDate').value;
+}
+$('dayForm').oninput = updateDaySave;
 $('dayForm').onsubmit = event => {
   event.preventDefault();
   const button = $('dayForm').querySelector('[type=submit]');
   if (button.disabled) return;
+  $('dayForm').setAttribute('aria-busy', 'true');
   button.disabled = true;
   const data = { dayId, day: $('dayDate').value, title: $('dayTitle').value };
   run(change('dday', data).then(() => {
     selectDay();
     notify('기념일을 저장했어요.');
-  }).finally(() => { button.disabled = false; }));
+  }).finally(() => {
+    $('dayForm').removeAttribute('aria-busy');
+    updateDaySave();
+  }));
 };
 
 function render() {
@@ -418,9 +442,14 @@ function navigate(name) {
     else button.removeAttribute('aria-current');
   }
   $('menu').classList.toggle('active', tab === 'settings');
-  $('composer').hidden = !['home','notes','calendar'].includes(tab);
-  $('quick').placeholder = '지금 떠오르는 생각을 적어보세요';
-  document.querySelector('main').scrollTop = 0;
+  $('menu').setAttribute('aria-expanded', String(tab === 'settings'));
+  const composer = $('composer');
+  composer.hidden = !['home','notes','calendar'].includes(tab);
+  const main = document.querySelector('main');
+  if (tab === 'home' && main.previousElementSibling !== composer) main.before(composer);
+  else if (tab !== 'home' && main.nextElementSibling !== composer) main.after(composer);
+  updatePlaceholder();
+  main.scrollTop = 0;
   render();
 }
 $('menu').onclick = () => navigate(tab === 'settings' ? previous : 'settings');
@@ -448,6 +477,16 @@ function newTimestamp() {
 // contain IDs only. Opening a note requests each photo from its local cache.
 const quickDraft = {items: [], busy: false};
 let editDraft;
+function updateQuick() {
+  const field = $('quick');
+  $('save').disabled = field.readOnly || quickDraft.busy || (!field.value.trim() && !quickDraft.items.length);
+  field.rows = Math.min(3, field.value.split('\n').length);
+}
+function updateEditor() {
+  $('commit').disabled = saving || editDraft.busy ||
+    (!$('text').value.trim() && !editing.audio && !editDraft.items.length);
+}
+$('quick').oninput = updateQuick;
 const dataPrefix = 'data:image/png;base64,';
 function pictureData(draft) {
   const images = draft.items.filter(item => !item.id).map(item => item.image.slice(dataPrefix.length));
@@ -462,6 +501,8 @@ function picturesChanged() {
 }
 function showPictures(draft) {
   const quick = draft === quickDraft;
+  if (quick) updateQuick();
+  else updateEditor();
   const strip = $(quick ? 'quickImages' : 'editImages');
   strip.replaceChildren();
   for (const item of draft.items) {
@@ -530,7 +571,11 @@ async function pasteImages(quick, files) {
   if (draft.items.length + (files?.length || 1) > 10) throw new Error('한 메모에 이미지 10장까지 첨부할 수 있어요.');
   const button = $(quick ? 'pasteQuick' : 'pasteEdit');
   draft.busy = button.disabled = true;
-  if (!quick) $('editError').hidden = true;
+  if (quick) updateQuick();
+  else {
+    updateEditor();
+    $('editError').hidden = true;
+  }
   try {
     const added = [];
     // The native fallback reads the clipboard only after an explicit user action.
@@ -554,6 +599,8 @@ async function pasteImages(quick, files) {
     field.focus();
   } finally {
     draft.busy = button.disabled = false;
+    if (quick) updateQuick();
+    else if (draft === editDraft) updateEditor();
   }
 }
 for (const quick of [true, false]) {
@@ -584,8 +631,8 @@ async function quickSave() {
     notify('메모를 저장했어요.');
   } finally {
     field.readOnly = false;
-    $('save').disabled = false;
-    field.focus();
+    updateQuick();
+    if (opened && !$('composer').hidden) field.focus({preventScroll: true});
   }
 }
 $('save').onclick = () => run(quickSave());
@@ -602,9 +649,8 @@ function openEditor(note) {
   $('deleteNote').hidden = !note.id;
   $('editError').hidden = true;
   $('text').value = note.text;
-  $('charCount').textContent = note.id ? note.charCount + '자' : '';
+  $('charCount').textContent = note.charCount ? note.charCount + '자' : '';
   $('audio').hidden = !note.audio;
-  $('commit').disabled = false;
   if (note.audio) displayAudio();
   editor.showModal();
   editDraft = {items: (note.photoIds || []).map(id => ({id})), busy: false};
@@ -623,7 +669,6 @@ function displayAudio() {
 }
 function voiceStatus(mode) {
   recording = mode;
-  if (state && tab === 'home') renderYear();
   compact.classList.toggle('recording', !!mode);
   for (const button of all('.voice')) {
     button.classList.toggle('live', mode === 'active');
@@ -660,10 +705,7 @@ async function transcribe(note, manual = false) {
     }
   } catch (error) {
     if (editor.open && editing.id === note.id) report(error);
-    else {
-      notify(error.message);
-      document.querySelectorAll('.voice').forEach(b => b.title = error.message);
-    }
+    else notify(error.message);
   } finally {
     transcribing.delete(note.audio);
     if (editor.open && editing.id === note.id) displayAudio();
@@ -717,9 +759,12 @@ async function cancelEditor() {
   editor.close();
 }
 editor.oncancel = event => { event.preventDefault(); run(cancelEditor()); };
-$('text').oninput = () => { $('charCount').textContent = ''; };
+$('text').oninput = () => {
+  $('charCount').textContent = '';
+  updateEditor();
+};
 async function commitEditor(remove = false) {
-  if (saving || editDraft.busy) return;
+  if (saving || editDraft.busy || (!remove && $('commit').disabled)) return;
   saving = true;
   $('commit').disabled = true;
   $('text').readOnly = true;
@@ -733,8 +778,8 @@ async function commitEditor(remove = false) {
     notify(remove ? '휴지통으로 옮겼어요.' : '메모를 저장했어요.');
   } finally {
     saving = false;
-    $('commit').disabled = false;
     $('text').readOnly = false;
+    if (editor.open) updateEditor();
   }
 }
 $('commit').onclick = () => run(commitEditor());
@@ -747,6 +792,7 @@ $('deleteDay').onclick = () => run((async () => {
 
 async function action(name) {
   switch (name) {
+    case 'open': if (tab === 'home') $('quick').focus({preventScroll: true}); break;
     case 'new': navigate('home'); $('quick').focus(); break;
     case 'search': navigate('notes'); $('query').focus(); $('query').select(); break;
     case 'voice': await startRecording(); break;
@@ -785,6 +831,7 @@ async function handleButton(button) {
   else if (d.prompt) {
     const quick = $('quick');
     quick.value += (quick.value ? '\n' : '') + d.prompt + ' — ';
+    updateQuick();
     quick.focus();
   } else if (d.edit || d.play) {
     if (recording) return notify('녹음을 마친 뒤 메모를 열어 주세요.');

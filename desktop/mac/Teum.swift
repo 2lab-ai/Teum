@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import WebKit
 import UniformTypeIdentifiers
 
@@ -38,31 +39,55 @@ private final class IslandWebView: WKWebView {
     }
 }
 
-private struct ScreenLayout {
-    let screen: NSScreen
+private struct ScreenLayout: Equatable {
+    static let level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+    let dock: IslandPlacement.Dock
+    let menuOnly: Bool
 
-    static var current: ScreenLayout {
-        ScreenLayout(screen: NSScreen.screens.first ?? NSScreen.main!)
+    init(screen: NSScreen, preference: IslandPlacement.Preference) {
+        var bounds = screen.frame
+        bounds.origin.y = screen.visibleFrame.minY
+        bounds.size.height = screen.frame.maxY - bounds.minY
+        var notch: CGFloat = 0
+        if screen.safeAreaInsets.top > 0,
+           let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
+            notch = max(0, right.minX - left.maxX)
+        }
+        let occupied = Self.occupied(on: screen.frame)
+        let sideTop = min(screen.visibleFrame.maxY, screen.frame.maxY - screen.safeAreaInsets.top)
+        var slot = IslandPlacement.select(screen: bounds, size: IslandPlacement.expanded, notchWidth: notch,
+                                          occupied: occupied, gap: 20, preference: preference, sideTop: sideTop)
+        menuOnly = slot.isNull
+        if menuOnly {
+            // Keep active controls in a detached margin even when no normal
+            // workspace fits. The idle island waits in the status menu.
+            slot = IslandPlacement.select(screen: bounds, size: IslandPlacement.expanded, notchWidth: notch,
+                                          occupied: occupied, gap: 20, preference: preference,
+                                          sideTop: sideTop, minimumSide: 120)
+            if slot.isNull {
+                slot = CGRect(x: screen.visibleFrame.minX, y: screen.visibleFrame.minY,
+                              width: min(240, screen.frame.width / 5), height: min(460, screen.visibleFrame.height))
+            }
+        }
+        dock = IslandPlacement.Dock(slot: slot, screen: screen.frame, notchWidth: notch, topInset: screen.safeAreaInsets.top)
     }
 
-    var notch: CGFloat {
-        guard screen.safeAreaInsets.top > 0,
-              let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { return 0 }
-        return max(0, right.minX - left.maxX)
-    }
-
-    var width: CGFloat { screen.frame.width }
-    var height: CGFloat { screen.frame.maxY - screen.visibleFrame.minY }
-
-    var properties: [String: Any] {
-        ["platform": "macOS", "notchWidth": notch, "topInset": screen.safeAreaInsets.top,
-         "maxWidth": width, "maxHeight": height]
-    }
-
-    func frame(_ requested: NSSize) -> NSRect {
-        let w = min(max(requested.width.rounded(), 120), width)
-        let h = min(max(requested.height.rounded(), 32), height)
-        return NSRect(x: (screen.frame.midX - w / 2).rounded(), y: screen.frame.maxY - h, width: w, height: h)
+    private static func occupied(on screen: CGRect) -> [CGRect] {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        guard let windows = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
+        ) as? [[String: Any]] else { return [] }
+        let ownLaunch = NSRunningApplication.current.launchDate
+        return windows.compactMap { info in
+            IslandPlacement.occupiedFrame(info, on: screen, level: level.rawValue,
+                                          currentPID: ownPID, currentLaunch: ownLaunch) { pid in
+                guard let id = Bundle.main.bundleIdentifier,
+                      let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == id else {
+                    return (false, nil)
+                }
+                return (true, app.launchDate)
+            }
+        }
     }
 }
 
@@ -77,6 +102,13 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
     private var engine: Engine!
     private var chooser: NSOpenPanel?
     private var calendarDialog: NSSavePanel?
+    private var layout: ScreenLayout!
+    private var hiddenByUser = false
+    private var panelExpanded = false
+    private var placementVisibility = IslandPlacement.Visibility()
+    private var spaceNotice: NSMenuItem?
+    private var placementTimer: Timer?
+    private let placementPreferenceKey = "teum.islandPlacement"
 
     static func main() {
         signal(SIGPIPE, SIG_IGN)
@@ -114,8 +146,9 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
     }
 
     private func presentPage() throws {
-        let layout = ScreenLayout.current
-        let rect = layout.frame(NSSize(width: 240 + layout.notch, height: max(38, layout.screen.safeAreaInsets.top) + 6))
+        guard let screen = NSScreen.screens.first else { throw CocoaError(.featureUnsupported) }
+        layout = ScreenLayout(screen: screen, preference: placementPreference)
+        let rect = layout.dock.frame(layout.dock.compact)
         panel = IslandPanel(contentRect: rect, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         panel.title = "Teum"
         panel.isFloatingPanel = true
@@ -127,16 +160,17 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
         panel.hasShadow = false
         panel.acceptsMouseMovedEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+        panel.level = ScreenLayout.level
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
-        let bootstrap = try JSONSerialization.data(withJSONObject: layout.properties)
+        let bootstrap = try JSONSerialization.data(withJSONObject: layout.dock.properties)
         let source = "window.teumHost = " + String(decoding: bootstrap, as: UTF8.self)
         config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(self, name: "teum")
         web = IslandWebView(frame: NSRect(origin: .zero, size: rect.size), configuration: config)
+        web.pageZoom = layout.dock.pageZoom
         web.underPageBackgroundColor = .clear
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -154,7 +188,9 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
     }
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-        panel.orderFrontRegardless()
+        refreshPlacement()
+        if !hiddenByUser && !layout.menuOnly { panel.orderFrontRegardless() }
+        if !hiddenByUser { watchPlacement() }
         #if TEUM_DEMO
         DesktopCapture.start(view)
         #endif
@@ -202,10 +238,11 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
                 guard let w = request["width"] as? Double, let h = request["height"] as? Double else {
                     return send(["ok": false, "error": "잘못된 창 크기예요."])
                 }
-                let rect = ScreenLayout.current.frame(NSSize(width: w, height: h))
-                panel.setFrame(rect, display: true)
-            case "show": panel.makeKeyAndOrderFront(nil)
-            case "hide": panel.orderOut(nil)
+                panelExpanded = h > 100
+                panel.setFrame(layout.dock.frame(NSSize(width: w, height: h)), display: true)
+                if layout.menuOnly && !hiddenByUser { updatePlacementVisibility() }
+            case "show": revealPanel()
+            case "hide": hidePanel()
             case "quit": NSApp.terminate(nil)
             default: return send(["ok": false, "error": "창 요청을 처리할 수 없어요."])
             }
@@ -271,10 +308,23 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
         status.button?.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: "Teum")
         status.button?.toolTip = "Teum"
         let menu = NSMenu()
+        spaceNotice = menu.addItem(withTitle: "아일랜드를 놓을 공간이 부족합니다", action: nil, keyEquivalent: "")
+        spaceNotice?.isEnabled = false
+        spaceNotice?.isHidden = !layout.menuOnly
         for (title, action) in [("Teum 열기", "open"), ("새 노트", "new"), ("음성 메모", "voice"),
                                 ("검색", "search"), ("접기", "close"), ("숨기기", "hide")] {
             let item = menu.addItem(withTitle: title, action: #selector(command(_:)), keyEquivalent: "")
             item.representedObject = action
+            item.target = self
+        }
+        menu.addItem(.separator())
+        let positions = NSMenu()
+        let position = menu.addItem(withTitle: "아일랜드 위치", action: nil, keyEquivalent: "")
+        position.submenu = positions
+        for (title, value) in [("자동", IslandPlacement.Preference.automatic), ("왼쪽", .left), ("오른쪽", .right)] {
+            let item = positions.addItem(withTitle: title, action: #selector(setPlacement(_:)), keyEquivalent: "")
+            item.representedObject = value.rawValue
+            item.state = value == placementPreference ? .on : .off
             item.target = self
         }
         menu.addItem(.separator())
@@ -288,6 +338,17 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
         status.menu = menu
     }
 
+    private var placementPreference: IslandPlacement.Preference {
+        IslandPlacement.Preference(rawValue: UserDefaults.standard.string(forKey: placementPreferenceKey) ?? "") ?? .automatic
+    }
+
+    @objc private func setPlacement(_ sender: NSMenuItem) {
+        guard let value = sender.representedObject as? String else { return }
+        UserDefaults.standard.set(value, forKey: placementPreferenceKey)
+        for item in sender.menu?.items ?? [] { item.state = item === sender ? .on : .off }
+        refreshPlacement()
+    }
+
     @objc private func openHelp(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String, ["PRIVACY", "SUPPORT"].contains(name),
               let url = URL(string: "https://github.com/2lab-ai/Teum/blob/main/store/site/\(name).md") else { return }
@@ -296,11 +357,12 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
 
     @objc private func command(_ sender: NSMenuItem) {
         guard let action = sender.representedObject as? String else { return }
-        if action == "hide" { panel.orderOut(nil) } else { show(action) }
+        if action == "hide" { hidePanel() } else { show(action) }
     }
 
     private func show(_ action: String) {
-        panel.makeKeyAndOrderFront(nil)
+        if action == "close" && layout.menuOnly && !panel.isVisible { return }
+        revealPanel()
         panel.makeFirstResponder(web)
         web.callAsyncJavaScript("window.teumShow(action)", arguments: ["action": action],
                                  in: nil, in: .page, completionHandler: nil)
@@ -311,12 +373,65 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
         return true
     }
 
+    private func hidePanel() {
+        hiddenByUser = true
+        placementTimer?.invalidate()
+        placementTimer = nil
+        panel.orderOut(nil)
+    }
+
+    private func revealPanel() {
+        hiddenByUser = false
+        refreshPlacement()
+        watchPlacement()
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    private var isBusy: Bool {
+        panelExpanded || audio?.busy == true || chooser != nil || calendarDialog != nil
+    }
+
+    private func watchPlacement() {
+        guard placementTimer == nil else { return }
+        // Nonparticipating panels can resize or disappear without launching
+        // or terminating an app. Poll only window metadata while active.
+        placementTimer = Timer.scheduledTimer(timeInterval: 0.8, target: self,
+                                              selector: #selector(refreshPlacement(_:)), userInfo: nil, repeats: true)
+        placementTimer?.tolerance = 0.15
+    }
+
     func applicationDidChangeScreenParameters(_ notification: Notification) {
-        guard let panel, let web, !NSScreen.screens.isEmpty else { return }
-        let layout = ScreenLayout.current
-        panel.setFrame(layout.frame(panel.frame.size), display: true)
-        web.callAsyncJavaScript("window.teumHost = info; window.dispatchEvent(new Event('teumHostChanged'))",
-                                 arguments: ["info": layout.properties], in: nil, in: .page, completionHandler: nil)
+        refreshPlacement()
+    }
+
+    @objc private func refreshPlacement(_ timer: Timer? = nil) {
+        guard let panel, let web, !hiddenByUser, let screen = NSScreen.screens.first else { return }
+        let next = ScreenLayout(screen: screen, preference: placementPreference)
+        let previous = layout!
+        layout = next
+        if previous != next {
+            let requested = panelExpanded ? IslandPlacement.expanded : next.dock.compact
+            web.pageZoom = next.dock.pageZoom
+            panel.setFrame(next.dock.frame(requested), display: true)
+            if previous.dock.properties as NSDictionary != next.dock.properties as NSDictionary {
+                web.callAsyncJavaScript("window.teumHost = info; window.dispatchEvent(new Event('teumHostChanged'))",
+                                         arguments: ["info": next.dock.properties], in: nil, in: .page, completionHandler: nil)
+            }
+        }
+        updatePlacementVisibility()
+    }
+
+    private func updatePlacementVisibility() {
+        spaceNotice?.isHidden = !layout.menuOnly
+        switch placementVisibility.transition(menuOnly: layout.menuOnly, active: isBusy) {
+        case .hide: panel.orderOut(nil)
+        case .restore: panel.orderFrontRegardless()
+        case .keep: break
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        placementTimer?.invalidate()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

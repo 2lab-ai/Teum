@@ -25,7 +25,7 @@ swift-test: apple-core
 
 test: check swift-test
 
-.PHONY: all desktop desktop-test
+.PHONY: all desktop desktop-test desktop-ui-test
 all: mobile desktop
 
 desktop:
@@ -37,6 +37,12 @@ desktop-test:
 	@cargo clippy --locked --manifest-path desktop/engine/Cargo.toml --all-targets -- -D warnings
 	@cargo test --locked --manifest-path desktop/engine/Cargo.toml
 	@node --check desktop/ui/app.js
+	@node tools/tests/island-ui.mjs
+	@if [ "$$(uname -s)" = Darwin ]; then bash tools/tests/island-placement.sh; fi
+
+# Requires Playwright with WebKit installed and available via NODE_PATH.
+desktop-ui-test:
+	@node tools/tests/island-webkit.mjs
 
 .PHONY: verify-packages
 verify-packages:
