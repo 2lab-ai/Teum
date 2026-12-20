@@ -30,6 +30,11 @@ final class LocalTranscriber {
     private var tail: Task<Void, Never>?
     private var active: SFSpeechRecognitionTask?
     private var window: UUID?
+    private var realtimeEngine: AVAudioEngine?
+    private var realtimeRequest: SFSpeechAudioBufferRecognitionRequest?
+    private var realtimeTask: SFSpeechRecognitionTask?
+    private(set) var realtimeText = ""
+    private(set) var realtimeLevel: Double = -96
 
     var needsAuthorization: Bool {
         SFSpeechRecognizer.authorizationStatus() == .notDetermined
@@ -53,6 +58,54 @@ final class LocalTranscriber {
         @unknown default:
             return false
         }
+    }
+
+    func startRealtime() throws {
+        stopRealtime()
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ko-KR")),
+              recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else {
+            throw CocoaError(.featureUnsupported)
+        }
+        let engine = AVAudioEngine()
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = true
+        realtimeText = ""
+        realtimeLevel = -96
+        let node = engine.inputNode
+        let format = node.outputFormat(forBus: 0)
+        node.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+            guard let self else { return }
+            let samples = Int(buffer.frameLength)
+            if samples > 0, let data = buffer.floatChannelData?[0] {
+                var sum: Double = 0
+                for index in 0..<samples {
+                    let sample = Double(data[index])
+                    sum += sample * sample
+                }
+                self.realtimeLevel = 20 * log10(max(sqrt(sum / Double(samples)), 0.0000001))
+            }
+            request.append(buffer)
+        }
+        realtimeTask = recognizer.recognitionTask(with: request) { [weak self] result, _ in
+            guard let self, let result else { return }
+            self.realtimeText = result.bestTranscription.formattedString
+        }
+        engine.prepare()
+        try engine.start()
+        realtimeEngine = engine
+        realtimeRequest = request
+    }
+
+    func stopRealtime() {
+        realtimeEngine?.stop()
+        realtimeEngine?.inputNode.removeTap(onBus: 0)
+        realtimeRequest?.endAudio()
+        realtimeTask?.cancel()
+        realtimeEngine = nil
+        realtimeRequest = nil
+        realtimeTask = nil
+        realtimeLevel = -96
     }
 
     func transcribe(_ url: URL, complete: @escaping ([String: Any]) -> Void) {

@@ -115,6 +115,10 @@ p { font-size: 13px; margin: 10px 0; color: var(--secondary); overflow-wrap: any
   transform-origin: top; transform: translateX(-50%) scale(var(--scale,1));
 }
 header.row { margin-inline: -6px; height: var(--head); flex: none; gap: 4px; justify-content: flex-start; }
+#captureLive { margin: -1px 0 8px; padding: 8px 10px 9px; border-radius: 10px; background: var(--surface); color: var(--secondary); }
+#liveWaveform { display: flex; align-items: center; justify-content: space-between; height: 18px; overflow: hidden; color: var(--fg); }
+#liveWaveform i { width: 3px; height: 8px; border-radius: 3px; background: currentColor; opacity: .3; transform: scaleY(.7); }
+#liveTranscription { min-height: 18px; margin-top: 4px; color: var(--fg); font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #panel.below-notch header { margin-top: var(--head); }
 #panel.below-notch .toolbar { height: 42px; }
 #panel.below-notch .subtitle { margin-top: 4px; }
@@ -208,6 +212,8 @@ main + #composer { margin-top: 10px; }
 #dayForm { position: sticky; top: 0; }
 #dayForm .row, .controls { flex-wrap: wrap; }
 #pair .primary { width: 100%; }
+#pair .github-links { gap: 8px; flex-wrap: wrap; }
+#pair .github-links button { flex: 1; min-width: 150px; }
 #dayForm .primary { margin-left: auto; }
 .dayItem { display: flex; width: 100%; padding: 10px; margin-bottom: 6px; text-align: left; justify-content: space-between; background: var(--surface); }
 .dayItem:hover, .dayItem[aria-pressed=true] { background: var(--hover); }

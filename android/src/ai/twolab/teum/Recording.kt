@@ -6,11 +6,16 @@ import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.media.MediaRecorder
 import android.os.*
 import android.service.quicksettings.TileService
 import android.view.Gravity
+import android.view.View
 import android.widget.Chronometer
+import android.widget.LinearLayout
+import android.widget.TextView
 import java.lang.ref.WeakReference
 
 class RecordTile : TileService() {
@@ -19,6 +24,27 @@ class RecordTile : TileService() {
         if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(
             PendingIntent.getActivity(this, 6100, target, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         ) else startActivityAndCollapse(target)
+    }
+}
+
+private class RecordingWaveform(context: android.content.Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val levels = FloatArray(28)
+    init { paint.color = 0xff101010.toInt(); paint.strokeCap = Paint.Cap.ROUND }
+    fun push(value: Float) {
+        System.arraycopy(levels, 1, levels, 0, levels.size - 1)
+        levels[levels.lastIndex] = ((value + 2f) / 12f).coerceIn(0.08f, 1f)
+        postInvalidate()
+    }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val step = width / levels.size.toFloat()
+        paint.strokeWidth = (step * .34f).coerceAtLeast(2f)
+        levels.forEachIndexed { i, value ->
+            val x = step * (i + .5f)
+            val half = (height * (.12f + value * .38f)).coerceAtLeast(2f)
+            canvas.drawLine(x, height / 2f - half, x, height / 2f + half, paint)
+        }
     }
 }
 
@@ -73,6 +99,8 @@ class VoiceService : Service() {
     private var recorder: MediaRecorder? = null
     private var take: Attachment? = null
     private var dialog: AlertDialog? = null
+    private var transcript: TextView? = null
+    private var waveform: RecordingWaveform? = null
     private var started = 0L
     private var transcribing = 0
     override fun onBind(intent: Intent?) = null
@@ -107,6 +135,13 @@ class VoiceService : Service() {
             take = file
             active = this
             foreground.get()?.let { show(it) }
+            if (OfflineSpeech.available(this)) {
+                OfflineSpeech.listen(this, partial = { text ->
+                    foreground.get()?.runOnUiThread { transcript?.text = text }
+                }, rms = { level ->
+                    foreground.get()?.runOnUiThread { waveform?.push(level) }
+                }) { }
+            }
         } catch (_: Exception) {
             recorder?.release()
             recorder = null
@@ -142,7 +177,21 @@ class VoiceService : Service() {
     private fun show(a: MainActivity) {
         if (dialog?.isShowing == true || a.isFinishing || a.isDestroyed) return
         val timer = Chronometer(a).apply { gravity = Gravity.CENTER; textSize = 36f; base = started; start() }
-        val d = a.alert().setTitle(local("녹음 중", "Recording")).setView(timer)
+        waveform = RecordingWaveform(a).apply { minimumHeight = a.dp(42) }
+        transcript = TextView(a).apply {
+            text = local("말하면 여기에 전사문이 나타나요", "Speak to see live transcription here")
+            textSize = 15f
+            setTextColor(a.ink)
+            setPadding(a.dp(4), a.dp(8), a.dp(4), a.dp(8))
+        }
+        val content = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(a.dp(22), a.dp(4), a.dp(22), a.dp(4))
+            addView(timer)
+            addView(waveform, LinearLayout.LayoutParams(-1, a.dp(52)))
+            addView(transcript)
+        }
+        val d = a.alert().setTitle(local("녹음 중", "Recording")).setView(content)
             .setPositiveButton(local("중지하고 저장", "Stop and save")) { _, _ -> finish(true) }
             .setNegativeButton(local("버리기", "Discard"), null)
             .setCancelable(false).show()
@@ -161,12 +210,15 @@ class VoiceService : Service() {
         val file = take ?: return idle()
         val mic = recorder ?: return
         val duration = (SystemClock.elapsedRealtime() - started) / 1000.0
+        OfflineSpeech.cancelLive()
         val success = runCatching { mic.stop() }.isSuccess
         mic.release()
         recorder = null
         active = null
         take = null
         dismiss()
+        transcript = null
+        waveform = null
         val attach = editor
         editor = null
         val audio = file.copy(duration = duration)

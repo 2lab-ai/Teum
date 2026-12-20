@@ -11,6 +11,8 @@ final class Audio {
     private var permissionRequest: UUID?
     var busy: Bool { recorder != nil || permissionRequest != nil }
     var needsSpeechAuthorization: Bool { transcriber.needsAuthorization }
+    var realtimeText: String { transcriber.realtimeText }
+    var realtimeLevel: Double { transcriber.realtimeLevel }
 
     init(home: URL) throws {
         folder = home.appendingPathComponent("attachments", isDirectory: true)
@@ -64,6 +66,7 @@ final class Audio {
                     take.isMeteringEnabled = true
                     guard take.record() else { throw CocoaError(.fileWriteUnknown) }
                     recorder = take
+                    try? transcriber.startRealtime()
                     complete(ok)
                 } catch {
                     try? FileManager.default.removeItem(at: url)
@@ -73,6 +76,7 @@ final class Audio {
         case "stop":
             guard let take = recorder else { return error("녹음 중이 아니에요.") }
             let duration = take.currentTime
+            transcriber.stopRealtime()
             take.stop()
             recorder = nil
             guard duration > 0, (try? AVAudioPlayer(contentsOf: take.url)) != nil else {

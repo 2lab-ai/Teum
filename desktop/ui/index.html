@@ -57,6 +57,10 @@
         <button class="icon" data-action="search" aria-label="메모 검색" title="메모 검색"><svg><use href="#search"/></svg></button>
         <button id="menu" aria-label="설정" title="설정" aria-expanded="false" aria-controls="settings"><i></i><i></i><i></i></button>
       </header>
+      <div id="captureLive" hidden>
+        <div id="liveWaveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div id="liveTranscription" aria-live="polite"></div>
+      </div>
       <div class="row toolbar">
         <h1 id="heading"></h1>
         <nav aria-label="화면 전환">
@@ -142,7 +146,12 @@
             <div class="card">
               <h2>GitHub 동기화</h2>
               <form id="pair" autocomplete="off">
-                <p>연결된 기기에서 만든 .teum-link 파일과 연결 코드를 입력하세요.</p>
+                <p>처음 연결한다면 GitHub 계정과 토큰을 만든 뒤, iPhone 또는 Android에서 백업을 연결하고 이 Mac으로 기기를 연결하세요.</p>
+                <div class="github-links row">
+                  <button type="button" class="secondary" data-action="githubAccount">GitHub 계정 만들기</button>
+                  <button type="button" class="secondary" data-action="githubToken">토큰 만들기</button>
+                </div>
+                <p>이미 연결된 기기에서 만든 .teum-link 파일과 연결 코드를 추가하세요.</p>
                 <label class="packet-picker">
                   <span>연결 파일 선택</span>
                   <span id="packetName" class="truncate" aria-live="polite"></span>

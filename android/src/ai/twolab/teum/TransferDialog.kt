@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
 import android.os.PersistableBundle
 import android.text.InputType
 import android.view.WindowManager
@@ -15,6 +17,10 @@ internal class GitHubDialog(private val a: Activity, private val refresh: () -> 
     private val prefs = a.getSharedPreferences("teum-sync", Activity.MODE_PRIVATE)
     private fun t(ko: String, en: String) = a.ioText(ko, en)
     private fun dialog() = AlertDialog.Builder(a).setNegativeButton(android.R.string.cancel, null)
+    private fun openExternal(url: String) {
+        runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { a.ioToast(url) }
+    }
     private fun AlertDialog.Builder.secure(): AlertDialog {
         val alert = create()
         alert.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -88,12 +94,20 @@ internal class GitHubDialog(private val a: Activity, private val refresh: () -> 
             orientation = LinearLayout.VERTICAL
             val inset = a.dp(20)
             setPadding(inset, 0, inset, 0)
+            addView(Button(a).apply {
+                text = t("GitHub 계정 만들기", "Create a GitHub account")
+                setOnClickListener { openExternal("https://github.com/signup") }
+            })
+            addView(Button(a).apply {
+                text = t("GitHub 토큰 만들기", "Create a GitHub token")
+                setOnClickListener { openExternal("https://github.com/settings/personal-access-tokens/new") }
+            })
             addView(key)
             addView(source)
         }
         val loginDialog = dialog().setTitle("GitHub")
-            .setMessage(t("비공개 백업 저장소를 읽고 쓸 수 있는 토큰을 입력하세요. 새 백업을 만들려면 비공개 저장소 생성 권한도 필요합니다.",
-                "Enter a token with read and write access to private backup repositories. New backups also need permission to create private repositories."))
+            .setMessage(t("1. GitHub 계정을 만들거나 로그인하세요.\n2. 토큰 만들기를 눌러 Contents 읽기·쓰기를 허용하세요.\n3. 발급된 토큰을 아래에 붙여 넣으세요.",
+                "1. Create or sign in to GitHub.\n2. Create a token with Contents read and write access.\n3. Paste the token below."))
             .setView(form).setPositiveButton(t("백업 찾기", "Find backups"), null).secure()
         loginDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val token = key.text.toString().trim()

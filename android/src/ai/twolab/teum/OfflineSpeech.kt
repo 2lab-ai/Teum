@@ -15,6 +15,7 @@ import java.util.concurrent.Executors
 internal object OfflineSpeech {
     private val lane = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+    @Volatile private var liveRecognizer: SpeechRecognizer? = null
     fun available(c: Context) = Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(c)
 
     fun transcribe(context: Context, audio: Attachment, done: (String?) -> Unit) {
@@ -101,7 +102,13 @@ internal object OfflineSpeech {
         }
     }
 
-    fun listen(c: Context, file: File? = null, channels: Int = 1, rate: Int = 16000, done: (String?) -> Unit) {
+    fun cancelLive() {
+        main.post { liveRecognizer?.destroy(); liveRecognizer = null }
+    }
+
+    fun listen(c: Context, file: File? = null, channels: Int = 1, rate: Int = 16000,
+               partial: ((String) -> Unit)? = null, rms: ((Float) -> Unit)? = null,
+               done: (String?) -> Unit) {
         var recognizer: SpeechRecognizer? = null
         var source: ParcelFileDescriptor? = null
         var closed = false
@@ -111,6 +118,7 @@ internal object OfflineSpeech {
             closed = true
             main.removeCallbacks(timeout)
             runCatching { recognizer?.destroy() }
+            if (liveRecognizer === recognizer) liveRecognizer = null
             runCatching { source?.close() }
             done(text)
         }
@@ -119,6 +127,7 @@ internal object OfflineSpeech {
             check(Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(c))
             val speech = SpeechRecognizer.createOnDeviceSpeechRecognizer(c)
             recognizer = speech
+            if (file == null) liveRecognizer = speech
             speech.setRecognitionListener(object : RecognitionListener {
                 override fun onResults(results: Bundle?) {
                     finish(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
@@ -128,10 +137,13 @@ internal object OfflineSpeech {
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onRmsChanged(value: Float) {}
+                override fun onRmsChanged(value: Float) { rms?.invoke(value) }
                 override fun onBufferReceived(data: ByteArray?) {}
                 override fun onEndOfSpeech() {}
-                override fun onPartialResults(results: Bundle?) {}
+                override fun onPartialResults(results: Bundle?) {
+                    results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                        ?.let { partial?.invoke(it) }
+                }
                 override fun onEvent(type: Int, params: Bundle?) {}
             })
             val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

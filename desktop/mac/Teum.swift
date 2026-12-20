@@ -258,6 +258,12 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
                 return send(["error": "클립보드에 붙여넣을 수 있는 이미지가 없어요."])
             }
             send(["image": "data:image/png;base64," + png.base64EncodedString()])
+        case "external":
+            guard let rawURL = request["url"] as? String, let url = URL(string: rawURL),
+                  ["github.com"].contains(url.host?.lowercased() ?? "") else {
+                return send(["error": "허용되지 않은 링크예요."])
+            }
+            send(["ok": NSWorkspace.shared.open(url)])
         case "copyImage":
             guard let encoded = request["png"] as? String, encoded.utf8.count <= 16_000_000,
                   let png = Data(base64Encoded: encoded), let image = NSImage(data: png),
@@ -299,6 +305,9 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
                 panel.makeKeyAndOrderFront(nil)
             }
             audio.handle(action: action, name: request["name"] as? String, complete: send)
+        case "captureStatus":
+            send(["ok": true, "recording": audio.busy, "text": audio.realtimeText,
+                  "level": audio.realtimeLevel])
         default:
             engine.call(data) { [weak self] json in self?.reply(id, json: json) }
         }

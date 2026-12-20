@@ -135,6 +135,9 @@ private struct BackupPanel: View {
 
     private var accountForm: some View {
         Section {
+            Link(destination: URL(string: "https://github.com/signup")!) {
+                Label("Create a GitHub account", systemImage: "person.badge.plus")
+            }
             SecureField("Personal access token", text: $token)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
                 .accessibilityIdentifier("github.token")

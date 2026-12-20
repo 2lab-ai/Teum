@@ -644,6 +644,7 @@ $('save').onclick = () => run(quickSave());
 let editing, recording, recordTimer, recordStarted, unsaved, saving = false;
 const transcribing = new Set();
 const transcriptionStates = new Map();
+let realtimeTimer, liveTranscript = '';
 const editor = $('editor');
 const record = (action, name) => native('record', {action, name});
 
@@ -664,7 +665,29 @@ function updateCaptureIndicator() {
   $('miniState').textContent = label;
   $('captureStatus').textContent = label === 'Teum' ? '' : label;
   $('captureStatus').className = processing ? 'processing' : recording ? '' : '';
+  $('captureLive').hidden = recording !== 'active';
+  $('liveTranscription').textContent = liveTranscript || '말하면 여기에 전사문이 나타나요';
   if (!recording && !processing) $('miniProgress').textContent = Math.floor((new Date().getHours() * 60 + new Date().getMinutes()) * 100 / 1440) + '%';
+}
+function stopRealtimePolling() {
+  clearInterval(realtimeTimer);
+  realtimeTimer = null;
+  liveTranscript = '';
+  if ($('liveTranscription')) $('liveTranscription').textContent = '';
+}
+function startRealtimePolling() {
+  stopRealtimePolling();
+  realtimeTimer = setInterval(async () => {
+    if (recording !== 'active') return;
+    try {
+      const status = await native('captureStatus');
+      liveTranscript = status.text || liveTranscript;
+      const level = Math.max(0, Math.min(1, ((status.level ?? -96) + 60) / 60));
+      const bars = [...$('liveWaveform').children];
+      bars.forEach((bar, index) => { bar.style.opacity = String(.25 + level * (.45 + index / bars.length * .55)); });
+      $('liveTranscription').textContent = liveTranscript || '말하면 여기에 전사문이 나타나요';
+    } catch { /* recording can finish while a poll is in flight */ }
+  }, 180);
 }
 function setTranscriptionState(note, status, error = '') {
   if (!note?.audio) return;
@@ -778,6 +801,7 @@ async function startRecording() {
   try {
     await record('start');
     recordStarted = Date.now();
+    startRealtimePolling();
     voiceStatus('active');
     recordTimer = setInterval(() => {
       const seconds = Math.max(0, Math.floor((Date.now() - recordStarted) / 1000));
@@ -792,6 +816,7 @@ async function startRecording() {
 async function stopRecording() {
   if (!['active','retry'].includes(recording)) return;
   clearInterval(recordTimer);
+  stopRealtimePolling();
   voiceStatus('stopping');
   try {
     unsaved = unsaved || await record('stop');
@@ -883,6 +908,8 @@ async function action(name) {
         await synchronize('disconnect');
       }
       break;
+    case 'githubAccount': await native('external', {url: 'https://github.com/signup'}); break;
+    case 'githubToken': await native('external', {url: 'https://github.com/settings/personal-access-tokens/new'}); break;
     case 'hide': present(false); await native('window', {action: 'hide'}); break;
     case 'quit':
       if ((!$('quick').value && !quickDraft.items.length && !quickDraft.busy) || await confirmAction('Teum을 종료할까요?', '입력 중인 메모는 저장되지 않아요.', '종료')) {
