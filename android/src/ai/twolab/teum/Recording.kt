@@ -258,6 +258,7 @@ class VoiceService : Service() {
 
     override fun onDestroy() {
         dismiss()
+        OfflineSpeech.cancelLive()
         recorder?.let { mic ->
             val ok = runCatching { mic.stop() }.isSuccess
             mic.release()
