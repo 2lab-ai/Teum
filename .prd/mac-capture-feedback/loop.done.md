@@ -19,3 +19,18 @@
 - `make desktop` — macOS 앱 패키지, Linux 패키지, strict deep signature 통과.
 - 설치본 `/Users/zhugehyuk/Applications/Teum.app` — 빌드 UI SHA256 세 파일 일치, 프로세스 실행, 기존 7개 메모 보존.
 - 네이티브 데모 캡처는 Python 부모에서 AppKit `RegisterApplication` 단계에 SIGABRT가 발생해 실패했다. 이는 새 상태 동작을 렌더 픽셀로 확인한 리시트가 아니며 C05는 열린 채 남긴다.
+
+## R2 — closed 2026-12-20
+
+수동 LaunchServices 실행으로 렌더 픽셀 리시트를 보완했다.
+
+### Closed rows
+
+| ID | 범위 | Status | 검증한 결과 |
+|---|---|---|---|
+| C05 | Build, install and rendered UI verification | ✅ | strict signature와 `make desktop-test`를 다시 통과했다. `/Users/zhugehyuk/2lab.ai/zbrain/workflow/receipts/2026-12-19-teum/mac-final/capture-feedback/expanded/home.png`에서 펼친 홈 화면을, `.../compact-recording/listening.png`에서 접힌 `듣는 중 00:00` 상태를 실제 WebKit snapshot 픽셀로 확인했다. |
+
+### Round evidence
+
+- 수동 LaunchServices 앱 번들에서 expanded home과 compact listening을 각각 768×512 PNG로 캡처했다.
+- 두 캡처는 기존 Island의 검은 실루엣, 투명 바깥 모서리와 새 녹음 상태 텍스트를 함께 보인다.

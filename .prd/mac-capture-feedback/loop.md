@@ -1,6 +1,6 @@
 # Mac 음성 캡처 피드백
 
-Status: in-progress
+Status: done
 
 리서치 근거는 [../research/2026-12-20-mac-capture-ux.md](../research/2026-12-20-mac-capture-ux.md), 계약은 [ssot.md](ssot.md)다.
 
@@ -10,4 +10,3 @@ Status: in-progress
 
 | ID | Scope | Status | Evidence |
 |---|---|---|---|
-| C05 | Build, install and rendered UI verification | 🟡 | `make desktop-test` and strict signature passed. Native demo capture aborts during AppKit registration under its Python parent, so new status pixels are not signed green. |
