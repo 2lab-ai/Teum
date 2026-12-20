@@ -41,7 +41,7 @@
     <svg id="silhouette" aria-hidden="true"><path fill="black"/></svg>
     <div id="compact" class="row">
       <button id="expand" aria-expanded="false" aria-controls="panel" aria-label="틈 열기">
-        <span class="row"><span class="logo" aria-hidden="true"></span>Teum <span id="miniTime"></span></span>
+        <span class="row"><span class="logo" aria-hidden="true"></span><span id="miniState">Teum</span> <span id="miniTime"></span></span>
         <span id="miniProgress"></span>
       </button>
       <button data-action="voice" class="icon voice" aria-label="녹음 시작" title="녹음 시작"><svg><use href="#mic"/></svg></button>
@@ -50,6 +50,7 @@
       <header class="row">
         <button id="brand" data-tab="home"><span class="logo" aria-hidden="true"></span>Teum</button>
         <button id="collapse" class="icon" title="접기 (Esc)" aria-label="접기"><svg><use href="#up"/></svg></button>
+        <span id="captureStatus" role="status" aria-live="polite"></span>
         <span id="voiceTime" aria-live="off"></span>
         <button class="icon voice" data-action="voice" aria-label="녹음 시작" title="녹음 시작"><svg><use href="#mic"/></svg></button>
         <button id="syncNow" class="icon" aria-label="지금 동기화" hidden><svg><use href="#sync"/></svg></button>

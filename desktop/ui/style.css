@@ -79,6 +79,11 @@ p { font-size: 13px; margin: 10px 0; color: var(--secondary); overflow-wrap: any
 #expand:active { transform: none; }
 #expand:hover #miniTime, #expand:hover #miniProgress { color: var(--fg); }
 #miniTime, #miniProgress { color: var(--secondary); font-weight: 540; }
+#miniState { white-space: nowrap; }
+#captureStatus { color: var(--secondary); font-size: 11px; font-weight: 600; white-space: nowrap; }
+#captureStatus:empty { display: none; }
+#captureStatus.processing { color: #b9e7ff; }
+#captureStatus.error, #captureStatus.silent { color: #ffd4a3; }
 #compact.notched { padding-left: 0; gap: 0; }
 #compact.notched #expand { pointer-events: none; height: 100%; padding: 0; gap: var(--notch); }
 #compact.notched #expand > span { pointer-events: auto; display: flex; align-items: center; height: 100%; }
@@ -230,7 +235,8 @@ dialog textarea:focus-visible { outline: 1px solid var(--muted); outline-offset:
 #editor textarea { margin: 12px 0; }
 #editor #charCount { margin-left: auto; margin-right: 8px; }
 #audio { padding: 6px; background-color: var(--surface); margin-bottom: 12px; border-radius: 8px; }
-#audio span { margin-right: auto; margin-left: 6px; }
+#audio span { margin-right: auto; margin-left: 6px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+#audio .audio-error { color: var(--muted); font-size: 11px; font-weight: 450; }
 .packet-picker { position: relative; display: flex; align-items: center; gap: 8px; padding: 7px 10px; min-height: 34px; border-radius: 8px; background: var(--surface); color: var(--fg); }
 .packet-picker > span:first-child { flex: none; padding: 2px 7px; border-radius: 5px; background: var(--line); }
 .packet-picker > #packetName { min-width: 0; color: var(--secondary); }

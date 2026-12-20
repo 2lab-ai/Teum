@@ -293,6 +293,11 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
             dialog.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
             dialog.makeKeyAndOrderFront(nil)
         case "record":
+            if action == "start", audio.needsSpeechAuthorization {
+                // Permission dialogs are otherwise easy to miss because Teum is an accessory app.
+                NSApp.activate(ignoringOtherApps: true)
+                panel.makeKeyAndOrderFront(nil)
+            }
             audio.handle(action: action, name: request["name"] as? String, complete: send)
         default:
             engine.call(data) { [weak self] json in self?.reply(id, json: json) }

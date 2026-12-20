@@ -31,20 +31,41 @@ final class LocalTranscriber {
     private var active: SFSpeechRecognitionTask?
     private var window: UUID?
 
+    var needsAuthorization: Bool {
+        SFSpeechRecognizer.authorizationStatus() == .notDetermined
+    }
+
+    func authorizationStatus() -> SFSpeechRecognizerAuthorizationStatus {
+        SFSpeechRecognizer.authorizationStatus()
+    }
+
+    func requestAccess() async -> Bool {
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized:
+            return true
+        case .denied, .restricted:
+            return false
+        case .notDetermined:
+            let status = await withCheckedContinuation { continuation in
+                SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
+            }
+            return status == .authorized
+        @unknown default:
+            return false
+        }
+    }
+
     func transcribe(_ url: URL, complete: @escaping ([String: Any]) -> Void) {
         let previous = tail
         tail = Task {
             await previous?.value
-            let permission = await withCheckedContinuation { continuation in
-                SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
-            }
-            guard permission == .authorized else {
-                complete(["ok": false, "error": "시스템 설정에서 Teum의 음성 인식을 허용해 주세요."])
+            guard await requestAccess() else {
+                complete(["ok": false, "code": "speechDenied", "error": "시스템 설정에서 Teum의 음성 인식을 허용해 주세요."])
                 return
             }
             guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ko-KR")),
                   recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else {
-                complete(["ok": false, "error": "이 Mac에서 한국어 온디바이스 음성 인식을 사용할 수 없어요."])
+                complete(["ok": false, "code": "speechUnavailable", "error": "이 Mac에서 한국어 온디바이스 음성 인식을 사용할 수 없어요."])
                 return
             }
             do {
@@ -55,12 +76,12 @@ final class LocalTranscriber {
                     if !text.isEmpty { parts.append(text) }
                 }
                 guard !parts.isEmpty else {
-                    complete(["ok": false, "error": "녹음에서 인식할 수 있는 말소리를 찾지 못했어요."])
+                    complete(["ok": false, "code": "empty", "error": "녹음에서 인식할 수 있는 말소리를 찾지 못했어요."])
                     return
                 }
                 complete(["ok": true, "text": parts.joined(separator: " ")])
             } catch {
-                complete(["ok": false, "error": "기기에서 녹음을 전사하지 못했어요. 잠시 후 다시 시도해 주세요."])
+                complete(["ok": false, "code": "transcriptionFailed", "error": "기기에서 녹음을 전사하지 못했어요. 잠시 후 다시 시도해 주세요."])
             }
         }
     }

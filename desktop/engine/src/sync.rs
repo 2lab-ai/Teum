@@ -327,11 +327,14 @@ fn publish_note(
         let rec = n.row["audioRecordingIds"][0].as_str().ok_or(MISSING)?;
         let id = require(&n.row, "id")?;
         let dir = format!("audio/{}/{id}", local(n.date)?.format("%Y/%m"));
-        let duration = n.row["audioMetadata"][0]["duration"]
-            .as_f64()
-            .unwrap_or(0.0);
+        let track = &n.row["audioMetadata"][0];
+        let duration = track["duration"].as_f64().unwrap_or(0.0);
         let meta = json!({"id":rec,"noteId":id,"fileName":name,"duration":duration,"fileSize":data.len(),
-            "createdAt":(n.date as f64/1000.)-978307200.,"transcription":"","sha256Hash":format!("{:x}",Sha256::digest(&data))});
+            "createdAt":(n.date as f64/1000.)-978307200.,
+            "transcription":track["transcription"].as_str().unwrap_or(""),
+            "transcriptionStatus":track["transcriptionStatus"].as_str().unwrap_or("pending"),
+            "transcriptionError":track["transcriptionError"].as_str().unwrap_or(""),
+            "sha256Hash":format!("{:x}",Sha256::digest(&data))});
         git.put(diff, &format!("{dir}/{name}"), crypt(key, data, true)?)?;
         git.put(
             diff,

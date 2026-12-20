@@ -38,7 +38,9 @@ window.teumReply = (id, result) => {
   if (!job) return;
   pending.delete(id);
   if (!result || result.error || result.ok === false) {
-    job.reject(new Error(result?.error || '요청을 처리할 수 없어요.'));
+    const error = new Error(result?.error || '요청을 처리할 수 없어요.');
+    if (result?.code) error.code = result.code;
+    job.reject(error);
   } else job.resolve(result);
 };
 let toastTimer;
@@ -264,10 +266,12 @@ setInterval(() => {
 
 function noteRow(n, deleted = false) {
   const id = escapeHTML(n.id);
-  const preview = escapeHTML(n.text.trim() || (n.audio ? '음성 메모' : '첨부 메모'));
+  const status = n.audio ? audioStatus(n) : '';
+  const statusLabel = n.audio ? audioStatusLabel(status) : '';
+  const preview = escapeHTML(n.text.trim() || (n.audio ? (statusLabel || '음성 메모') : '첨부 메모'));
   const time = deleted ? escapeHTML(n.day) : clock(new Date(n.date));
   const content = '<time>' + time + '</time><span class="truncate">' + preview + '</span>';
-  const meta = [n.mediaCount && '첨부 ' + n.mediaCount, n.charCount && n.charCount + '자'].filter(Boolean);
+  const meta = [statusLabel, n.mediaCount && '첨부 ' + n.mediaCount, n.charCount && n.charCount + '자'].filter(Boolean);
   if (deleted) return '<div class="row item"><div class="row entry">' + content + '</div>' +
     '<button data-restore="' + id + '">복원</button><button class="danger" data-purge="' + id + '">영구 삭제</button></div>';
   return '<div class="row item"><button class="entry" data-edit="' + id + '">' + content + '</button>' +
@@ -639,8 +643,42 @@ $('save').onclick = () => run(quickSave());
 
 let editing, recording, recordTimer, recordStarted, unsaved, saving = false;
 const transcribing = new Set();
+const transcriptionStates = new Map();
 const editor = $('editor');
 const record = (action, name) => native('record', {action, name});
+
+function currentNote(note) {
+  return state?.notes.find(item => item.id === note?.id) || note;
+}
+function audioStatus(note) {
+  return transcriptionStates.get(note?.audio) || note?.audioStatus || (note?.text?.trim() ? 'done' : 'pending');
+}
+function audioStatusLabel(status) {
+  return ({queued: '전사 대기', processing: '전사 중', done: '', silent: '입력이 약함',
+    permission: '권한 필요', error: '전사 실패', pending: '전사 필요'})[status] || '';
+}
+function updateCaptureIndicator() {
+  const processing = [...transcriptionStates.values()].some(status => status === 'processing');
+  const label = recording === 'active' ? '듣는 중' : recording === 'starting' ? '시작 중' :
+    recording === 'stopping' ? '저장 중' : processing ? '전사 중' : 'Teum';
+  $('miniState').textContent = label;
+  $('captureStatus').textContent = label === 'Teum' ? '' : label;
+  $('captureStatus').className = processing ? 'processing' : recording ? '' : '';
+  if (!recording && !processing) $('miniProgress').textContent = Math.floor((new Date().getHours() * 60 + new Date().getMinutes()) * 100 / 1440) + '%';
+}
+function setTranscriptionState(note, status, error = '') {
+  if (!note?.audio) return;
+  transcriptionStates.set(note.audio, status);
+  if (editor.open && editing?.id === note.id) displayAudio();
+  updateCaptureIndicator();
+  if (status === 'processing') render();
+}
+async function persistTranscriptionState(note, status, error = '') {
+  const current = currentNote(note);
+  if (!current?.id || !current.audio) return;
+  await change('save', {noteId: current.id, text: current.text, ifText: current.text,
+    audioStatus: status, audioError: error});
+}
 function openEditor(note) {
   editing = note;
   $('shareStatus').textContent = '';
@@ -662,9 +700,15 @@ editor.onclose = () => {
   $('editImages').replaceChildren();
 };
 function displayAudio() {
-  const active = transcribing.has(editing.audio);
-  $('audio').innerHTML = '<span>' + (active ? '기기에서 전사 중…' : '음성 메모') + '</span>' +
-    (!active && !recording ? '<button data-action="transcribe">기기 전사</button>' : '') +
+  const note = currentNote(editing);
+  const status = audioStatus(note);
+  const active = transcribing.has(note.audio) || status === 'processing';
+  const label = active ? '기기에서 전사 중…' : status === 'silent' ? '입력이 약한 음성' :
+    status === 'permission' ? '음성 인식 권한 필요' : status === 'error' ? '전사에 실패한 음성' : '음성 메모';
+  const actionLabel = status === 'silent' || status === 'error' || status === 'permission' ? '다시 전사' : '기기 전사';
+  const detail = note.audioError ? '<small class="audio-error">' + escapeHTML(note.audioError) + '</small>' : '';
+  $('audio').innerHTML = '<span>' + label + detail + '</span>' +
+    (!active && !recording ? '<button data-action="transcribe">' + actionLabel + '</button>' : '') +
     '<button data-action="play">' + icon('play') + '재생</button><button data-action="silence">정지</button>';
 }
 function voiceStatus(mode) {
@@ -683,20 +727,30 @@ function voiceStatus(mode) {
     $('voiceTime').textContent = $('miniProgress').textContent =
       mode === 'active' ? '00:00' : mode === 'retry' ? '재시도' : '…';
   }
+  updateCaptureIndicator();
 }
 async function transcribe(note, manual = false) {
   if (!note?.audio || transcribing.has(note.audio)) return;
   transcribing.add(note.audio);
-  if (editor.open && editing.id === note.id) displayAudio();
+  setTranscriptionState(note, 'processing');
   try {
+    await persistTranscriptionState(note, 'processing');
+    if (editor.open && editing.id === note.id) displayAudio();
     const {text} = await record('transcribe',note.audio);
-    if (!text?.trim()) throw new Error('인식한 말이 없어요.');
+    if (!text?.trim()) {
+      const error = new Error('인식한 말이 없어요.');
+      error.code = 'empty';
+      throw error;
+    }
     if (manual || (editor.open && editing.id === note.id && $('text').value.trim())) {
       if (!editor.open || editing.id !== note.id) return;
       $('text').value += ($('text').value ? '\n' : '') + text;
+      setTranscriptionState(note, 'done');
+      await persistTranscriptionState(note, 'done');
       $('shareStatus').textContent = '전사문을 추가했어요. 저장을 눌러 주세요.';
     } else {
-      await change('save', {noteId:note.id, text, ifText:'', transcribedAudio:note.audio});
+      await change('save', {noteId:note.id, text, ifText:'', transcribedAudio:note.audio, audioStatus:'done'});
+      setTranscriptionState(note, 'done');
       if (editor.open && editing.id === note.id) {
         editing = state.notes.find(n => n.id === note.id);
         if (!$('text').value.trim()) $('text').value = text;
@@ -704,11 +758,15 @@ async function transcribe(note, manual = false) {
       notify('녹음을 텍스트로 저장했어요.');
     }
   } catch (error) {
+    const status = error.code === 'empty' ? 'silent' : error.code === 'speechDenied' ? 'permission' : 'error';
+    setTranscriptionState(note, status, error.message);
+    await persistTranscriptionState(note, status, error.message).catch(() => {});
     if (editor.open && editing.id === note.id) report(error);
     else notify(error.message);
   } finally {
     transcribing.delete(note.audio);
     if (editor.open && editing.id === note.id) displayAudio();
+    updateCaptureIndicator();
   }
 }
 async function startRecording() {
@@ -739,12 +797,21 @@ async function stopRecording() {
     unsaved = unsaved || await record('stop');
     if (!unsaved.name) throw new Error('녹음을 저장하지 못했어요.');
     const audio = unsaved.name;
-    await change('save', {date: recordStarted, text:'', audio, duration:unsaved.duration});
+    const silent = !!unsaved.silent;
+    await change('save', {date: recordStarted, text:'', audio, duration:unsaved.duration,
+      audioStatus: silent ? 'silent' : 'queued',
+      audioError: silent ? '입력 장치에서 말소리가 거의 들리지 않았어요.' : ''});
     unsaved = null;
     voiceStatus(null);
     run(record('commit',audio));
-    notify('녹음을 저장했어요. 기기에서 전사 중…');
-    run(transcribe(state.notes.find(n => n.audio === audio)));
+    const note = state.notes.find(n => n.audio === audio);
+    if (silent) {
+      setTranscriptionState(note, 'silent');
+      notify('녹음을 저장했어요. 입력 장치와 마이크 권한을 확인해 주세요.');
+    } else {
+      notify('녹음을 저장했어요. 기기에서 전사 중…');
+      run(transcribe(note));
+    }
   } catch (error) {
     voiceStatus(unsaved?.name ? 'retry' : null);
     present(true);

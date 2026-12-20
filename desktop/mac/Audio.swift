@@ -10,6 +10,7 @@ final class Audio {
     private let transcriber = LocalTranscriber()
     private var permissionRequest: UUID?
     var busy: Bool { recorder != nil || permissionRequest != nil }
+    var needsSpeechAuthorization: Bool { transcriber.needsAuthorization }
 
     init(home: URL) throws {
         folder = home.appendingPathComponent("attachments", isDirectory: true)
@@ -43,16 +44,24 @@ final class Audio {
             let request = UUID()
             permissionRequest = request
             Task {
+                guard await transcriber.requestAccess() else {
+                    guard request == permissionRequest else { return error("녹음을 취소했어요.") }
+                    permissionRequest = nil
+                    return complete(["ok": false, "code": "speechDenied", "error": "시스템 설정에서 Teum의 음성 인식을 허용해 주세요."])
+                }
                 let granted = await AVCaptureDevice.requestAccess(for: .audio)
                 guard request == permissionRequest else { return error("녹음을 취소했어요.") }
                 permissionRequest = nil
-                guard granted else { return error("시스템 설정에서 Teum의 마이크 사용을 허용해 주세요.") }
+                guard granted else {
+                    return complete(["ok": false, "code": "micDenied", "error": "시스템 설정에서 Teum의 마이크 사용을 허용해 주세요."])
+                }
                 let url = folder.appendingPathComponent(UUID().uuidString + ".m4a")
                 do {
                     let take = try AVAudioRecorder(url: url, settings: [
                         AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100,
                         AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96000
                     ])
+                    take.isMeteringEnabled = true
                     guard take.record() else { throw CocoaError(.fileWriteUnknown) }
                     recorder = take
                     complete(ok)
@@ -71,7 +80,9 @@ final class Audio {
                 return error("녹음을 저장하지 못했어요. 다시 시도해 주세요.")
             }
             unsaved = take.url
-            complete(["ok": true, "name": take.url.lastPathComponent, "duration": duration])
+            let analysis = Self.analyze(take.url)
+            complete(["ok": true, "name": take.url.lastPathComponent, "duration": duration,
+                      "silent": analysis.silent, "level": analysis.level])
         case "commit":
             if let name, name == unsaved?.lastPathComponent { unsaved = nil }
             complete(ok)
@@ -115,5 +126,41 @@ final class Audio {
         guard let flags = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey]),
               flags.isSymbolicLink != true, flags.isRegularFile == true else { return nil }
         return url
+    }
+
+    static func analyze(_ url: URL) -> (silent: Bool, level: Double) {
+        guard let file = try? AVAudioFile(forReading: url) else { return (true, -96) }
+        let format = file.processingFormat
+        let channels = Int(format.channelCount)
+        guard channels > 0 else { return (true, -96) }
+        var sum: Double = 0
+        var count: Int = 0
+        let capacity: AVAudioFrameCount = 4096
+        while file.framePosition < file.length {
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity),
+                  (try? file.read(into: buffer)) != nil else { break }
+            let frames = Int(buffer.frameLength)
+            guard frames > 0 else { break }
+            if let data = buffer.floatChannelData {
+                for channel in 0..<channels {
+                    for frame in 0..<frames {
+                        let sample = Double(data[channel][frame])
+                        sum += sample * sample
+                    }
+                }
+                count += frames * channels
+            } else if let data = buffer.int16ChannelData {
+                for channel in 0..<channels {
+                    for frame in 0..<frames {
+                        let sample = Double(data[channel][frame]) / Double(Int16.max)
+                        sum += sample * sample
+                    }
+                }
+                count += frames * channels
+            }
+        }
+        let rms = count > 0 ? sqrt(sum / Double(count)) : 0
+        let level = 20 * log10(max(rms, 0.0000001))
+        return (rms < 0.008, level)
     }
 }

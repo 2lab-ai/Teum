@@ -143,6 +143,57 @@ impl Note {
             .as_array()
             .map_or(0, Vec::len)
     }
+
+    fn audio_status(&self) -> (&str, Option<&str>) {
+        let track = self.row["audioMetadata"]
+            .as_array()
+            .and_then(|tracks| tracks.first());
+        let transcription = track
+            .and_then(|item| item["transcription"].as_str())
+            .unwrap_or("");
+        let status = track
+            .and_then(|item| item["transcriptionStatus"].as_str())
+            .unwrap_or(if transcription.is_empty() {
+                "pending"
+            } else {
+                "done"
+            });
+        let error = track.and_then(|item| item["transcriptionError"].as_str());
+        (status, error)
+    }
+}
+
+fn update_audio_status(note: &mut Note, status: &str, error: Option<&str>) -> Result<()> {
+    if !matches!(
+        status,
+        "pending" | "queued" | "processing" | "done" | "silent" | "error"
+    ) {
+        return Err("Invalid transcription status".into());
+    }
+    let rec = note.row["audioRecordingIds"][0]
+        .as_str()
+        .ok_or("Missing audio")?
+        .to_string();
+    let mut metadata = note.row["audioMetadata"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    if let Some(track) = metadata.iter_mut().find(|item| item["id"] == rec) {
+        track["transcriptionStatus"] = json!(status);
+        track["transcriptionError"] = match error.filter(|message| !message.is_empty()) {
+            Some(message) => json!(message),
+            None => Value::Null,
+        };
+    } else {
+        metadata.push(json!({
+            "id": rec,
+            "transcription": "",
+            "transcriptionStatus": status,
+            "transcriptionError": error.filter(|message| !message.is_empty()).unwrap_or("")
+        }));
+    }
+    note.row["audioMetadata"] = json!(metadata);
+    Ok(())
 }
 impl Db {
     #[cfg(test)]
@@ -203,8 +254,11 @@ impl Db {
                         .unwrap_or_default();
                     if let Some(track) = metadata.iter_mut().find(|item| item["id"] == rec) {
                         track["transcription"] = json!(text);
+                        track["transcriptionStatus"] = json!("done");
+                        track["transcriptionError"] = Value::Null;
                     } else {
-                        metadata.push(json!({"id":rec,"transcription":text}));
+                        metadata.push(json!({"id":rec,"transcription":text,
+                            "transcriptionStatus":"done","transcriptionError":Value::Null}));
                     }
                     note.row["audioMetadata"] = json!(metadata);
                 }
@@ -227,6 +281,9 @@ impl Db {
                     }
                     note.audio = Some(name.into());
                     note.audio_local = true;
+                }
+                if let Some(status) = v["audioStatus"].as_str() {
+                    update_audio_status(&mut note, status, v["audioError"].as_str())?;
                 }
                 photos::edit(&mut note, v, stage)?;
                 let chars = teum::count(text);
@@ -297,6 +354,7 @@ impl Db {
                 }
             }
             let text = n.text();
+            let (audio_status, audio_error) = n.audio_status();
             // Both string slices are valid for the entire call.
             if !query.is_empty()
                 && unsafe {
@@ -307,7 +365,8 @@ impl Db {
             }
             notes.push(json!({"id":id,"date":n.date,"day":day.to_string(),"text":text,"deletedAt":n.deleted,
                 "photoIds":n.row["mediaAttachmentIds"],"availablePhotos":n.photos.keys().collect::<Vec<_>>(),
-                "audio":n.audio,"mediaCount":n.media_count(),"charCount":teum::count(text)}));
+                "audio":n.audio,"audioStatus":audio_status,"audioError":audio_error,
+                "mediaCount":n.media_count(),"charCount":teum::count(text)}));
         }
         notes.sort_by_key(|n| std::cmp::Reverse(n["date"].as_i64()));
         let mut ddays: Vec<_> = self
@@ -435,7 +494,17 @@ mod desktop_tests {
         db.update(&speech, &root).unwrap();
         let track = &db.notes[&id].row["audioMetadata"][0];
         assert_eq!(track["transcription"], "녹음 메모");
+        assert_eq!(track["transcriptionStatus"], "done");
         assert_eq!(track["duration"], 301.5);
+        db.update(
+            &json!({"op":"save","noteId":id,"text":"직접 수정","ifText":"녹음 메모",
+                "audioStatus":"error","audioError":"입력 장치를 확인하세요."}),
+            &root,
+        )
+        .unwrap();
+        let status = db.view("").unwrap()["notes"][0].clone();
+        assert_eq!(status["audioStatus"], "error");
+        assert_eq!(status["audioError"], "입력 장치를 확인하세요.");
         db.update(&json!({"op":"save","noteId":id,"text":"직접 수정"}), &root)
             .unwrap();
         assert!(db.update(&speech, &root).is_err());

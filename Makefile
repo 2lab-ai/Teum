@@ -37,6 +37,7 @@ desktop-test:
 	@cargo clippy --locked --manifest-path desktop/engine/Cargo.toml --all-targets -- -D warnings
 	@cargo test --locked --manifest-path desktop/engine/Cargo.toml
 	@node --check desktop/ui/app.js
+	@bash tools/test-desktop-audio.sh
 	@node tools/tests/island-ui.mjs
 	@if [ "$$(uname -s)" = Darwin ]; then bash tools/tests/island-placement.sh; fi
 
