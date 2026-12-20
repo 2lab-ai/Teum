@@ -36,7 +36,7 @@ b70251eaa8ce5eea257e1122a3d9904b377f3260c64ba3146ca301da52c7178f  android/src/ai
 15d2c062ceb216d2b8954aab0ad9daec861831024b4c26f5d070aed3f42c384e  android/src/ai/twolab/teum/Media.kt
 5f437b703b96bbddcce14fcaa36ab233307cee9d1148d59cfbc448f3842a5aed  android/src/ai/twolab/teum/OfflineSpeech.kt
 2a796c85c347c4df523033362ffc5225438f1971fdafe1a01d7039f183096119  android/src/ai/twolab/teum/Pairing.kt
-c74093a03b15b7bbdf240d9b6049b23ea47f59b5f13029803c2297ff7398568e  android/src/ai/twolab/teum/Recording.kt
+80a060a28a2ac44f4cfb1c8c3c5ea807a486a242fb1d7ec444694dd1682a4538  android/src/ai/twolab/teum/Recording.kt
 4a1239c44afa80edd73eea985f590d4b407b8da16d322df1e18666ea61a84c6f  android/src/ai/twolab/teum/Store.kt
 3709e303bb7a54dfa5092ce6e50141cdbc078fb919cdca4d7e184c645e0ffbde  android/src/ai/twolab/teum/Transfer.kt
 45e57704193a9cac2781c234564436be2d0062ce21c7382647426e5f4b00b59a  android/src/ai/twolab/teum/TransferDialog.kt
