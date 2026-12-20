@@ -274,6 +274,17 @@ async function exercise(width, height, notchWidth, colorScheme, platform) {
         await until('latest','직접 쓴 글');
         assert.equal(notes()[0].text,'직접 쓴 글');
         assert.equal(notes()[0].audioTranscript,preview + ' 즐거운 오후.');
+        await click('#latest [data-edit]');
+        await click('#clearTranscript');
+        await click('#confirm [value=no]');
+        assert.equal(notes()[0].audioTranscript,preview + ' 즐거운 오후.');
+        await click('#clearTranscript');
+        await click('#confirm [value=yes]');
+        await until('shareStatus','전사문을 지웠어요');
+        assert.equal(notes()[0].audioTranscript,'');
+        assert.equal(notes()[0].text,'직접 쓴 글');
+        assert.equal(notes()[0].audio,session);
+        await click('#editor [data-action="cancel"]');
       } else {
         await complete({text:preview + ' 즐거운 오후.'});
         await until('latest','즐거운 오후.');

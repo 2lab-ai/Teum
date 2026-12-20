@@ -35,6 +35,10 @@ struct Db {
     dirty: bool,
     #[serde(default)]
     media_ready: bool,
+    // Mobile backups keep duration in the audio sidecar. Cache it next to
+    // the local filename without changing the encrypted note's fingerprint.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    audio_durations: BTreeMap<String, f64>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Note {
@@ -149,8 +153,18 @@ impl Note {
             .map_or(0, Vec::len)
     }
 
+    // The player downloads the first supported codec, which may not be the
+    // first ID. Multiple recordings remain playable but cannot be transcribed
+    // or cleared by a desktop client without an unambiguous track identity.
+    fn single_recording_id(&self) -> Option<&str> {
+        let [id] = self.row["audioRecordingIds"].as_array()?.as_slice() else {
+            return None;
+        };
+        id.as_str().filter(|id| valid_id(id))
+    }
+
     fn track_index(&self) -> Option<usize> {
-        let id = self.row["audioRecordingIds"][0].as_str()?;
+        let id = self.single_recording_id()?;
         self.row["audioMetadata"]
             .as_array()?
             .iter()
@@ -163,6 +177,13 @@ impl Note {
 
     fn track(&self) -> Option<&Value> {
         self.row["audioMetadata"].get(self.track_index()?)
+    }
+
+    fn duration(&self, cache: &BTreeMap<String, f64>) -> Option<f64> {
+        self.track()
+            .and_then(|track| track["duration"].as_f64())
+            .filter(|d| *d > 0.0)
+            .or_else(|| cache.get(self.audio.as_ref()?).copied())
     }
 
     fn clear_transcript(&mut self, request: &Value) -> Result<()> {
@@ -221,9 +242,9 @@ impl Note {
         {
             return Err("Invalid transcription status".into());
         }
-        let rec = self.row["audioRecordingIds"][0]
-            .as_str()
-            .ok_or("Missing audio")?
+        let rec = self
+            .single_recording_id()
+            .ok_or("녹음이 여러 개인 메모는 모바일에서 전사하세요.")?
             .to_owned();
         let current = self.track_index();
         let raw = &mut self.row["audioMetadata"];
@@ -315,6 +336,9 @@ impl Db {
                         || !path.is_file()
                         || fs::metadata(path)?.len() == 0
                         || note.audio.is_some()
+                        || note.row["audioRecordingIds"]
+                            .as_array()
+                            .is_some_and(|a| !a.is_empty())
                     {
                         return Err("Invalid or duplicate recording".into());
                     }
@@ -429,7 +453,8 @@ impl Db {
                     })
             });
             let audio_error = track.and_then(|t| t["transcriptionError"].as_str());
-            let duration = track.and_then(|t| t["duration"].as_f64());
+            let duration = n.duration(&self.audio_durations);
+            let audio_read_only = n.audio.is_some() && n.single_recording_id().is_none();
             // Both string slices are valid for the entire call.
             if !query.is_empty()
                 && unsafe {
@@ -440,7 +465,7 @@ impl Db {
             }
             notes.push(json!({"id":id,"date":n.date,"day":day.to_string(),"text":text,"deletedAt":n.deleted,
                 "photoIds":n.row["mediaAttachmentIds"],"availablePhotos":n.photos.keys().collect::<Vec<_>>(),
-                "audio":n.audio,"audioStatus":audio_status,"audioError":audio_error,
+                "audio":n.audio,"audioStatus":audio_status,"audioError":audio_error,"audioReadOnly":audio_read_only,
                 "audioTranscript":transcript,"audioDuration":duration,
                 "mediaCount":n.media_count(),"charCount":teum::count(text)}));
         }
@@ -538,15 +563,16 @@ fn handle(v: &Value) -> Result<Value> {
     if v["op"] == "save" {
         stage.install(&db)?;
     }
-    if old != db.notes.len() || !matches!(require(v, "op")?, "state" | "search") {
-        save(&path, &serde_json::to_vec(&db)?)?;
-    }
-    stage.finish();
     let used: std::collections::BTreeSet<_> = db
         .notes
         .values()
         .flat_map(|n| n.audio.iter().chain(n.photos.values()))
         .collect();
+    db.audio_durations.retain(|name, _| used.contains(name));
+    if old != db.notes.len() || !matches!(require(v, "op")?, "state" | "search") {
+        save(&path, &serde_json::to_vec(&db)?)?;
+    }
+    stage.finish();
     for name in garbage {
         if !used.contains(&name) {
             if let Ok(p) = attachment(&home, &name) {

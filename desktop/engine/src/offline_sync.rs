@@ -541,8 +541,19 @@ fn relinking_downloaded_recording_to_another_backup_republishes_its_bytes() -> R
     fs::write(attachment(&first.0, &name)?, AUDIO)?;
     first.call(&json!({"op":"save","text":BODY,"audio":name,"duration":0.0005,"audioStatus":"done","audioTranscript":WORDS}))?;
     first.call(&old)?;
+    // Mobile exports store duration only in the JSON next to the audio.
+    let path = first.0.join("journal.json");
+    let mut db: Db = serde_json::from_slice(&fs::read(&path)?)?;
+    db.notes.values_mut().next().unwrap().row["audioMetadata"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("duration");
+    db.dirty = true;
+    fs::write(path, serde_json::to_vec(&db)?)?;
+    first.call(&json!({"op":"sync"}))?;
     old["op"] = json!("githubConnect");
     let restored = middle.call(&old)?;
+    assert_eq!(restored["notes"][0]["audioDuration"], 0.0005);
     assert_ne!(restored["notes"][0]["audio"], name);
     middle.call(&json!({"op":"disconnect"}))?;
     assert!(vault::get().is_err());
@@ -604,5 +615,168 @@ fn refuse_new_repository_before_writes_when_recordings_are_incomplete() -> Resul
     assert_eq!(fs::read(&journal)?, before);
     assert_eq!(fs::read(&path)?, AUDIO);
     assert_eq!(REMOTE.with_borrow(|r| r.writes), 0);
+    Ok(())
+}
+
+#[test]
+fn conflict_forks_the_recording_and_repeated_sync_preserves_both_takes() -> Result<()> {
+    let source = Device::new()?;
+    let second = Device::new()?;
+    let third = Device::new()?;
+    let mut request = setup(&source)?;
+    let recording = uuid()?;
+    let name = format!("{recording}.wav");
+    fs::write(attachment(&source.0, &name)?, AUDIO)?;
+    let saved = source.call(&json!({"op":"save","text":BODY,"audio":name,
+        "duration":0.0005,"audioStatus":"done","audioTranscript":WORDS}))?;
+    let id = require(&saved["notes"][0], "id")?;
+    source.call(&request)?;
+    request["op"] = json!("githubConnect");
+    let other = second.call(&request)?;
+    let remote_name = require(&other["notes"][0], "audio")?;
+    for (device, file, text, speech) in [
+        (&source, name.as_str(), "local edit", "local speech"),
+        (&second, remote_name, "remote edit", "remote speech"),
+    ] {
+        device.call(&json!({"op":"save","noteId":id,"ifText":BODY,"text":text}))?;
+        device.call(&json!({"op":"save","noteId":id,"ifText":text,"text":text,
+                            "ifAudio":file,"audioStatus":"done","audioTranscript":speech}))?;
+    }
+    // The original device still uses the recording UUID as its local file stem.
+    // A stale, unrelated metadata row before the actual track must not become
+    // the copy's transcript or remain as an unowned record in the new note.
+    let path = source.0.join("journal.json");
+    let mut db: Db = serde_json::from_slice(&fs::read(&path)?)?;
+    let row = &mut db.notes.get_mut(id).unwrap().row;
+    row["audioMetadata"][0]["id"] = json!(recording.to_ascii_lowercase());
+    row["audioMetadata"]
+        .as_array_mut()
+        .unwrap()
+        .insert(0, json!({"id":uuid()?,"transcription":"unrelated"}));
+    fs::write(&path, serde_json::to_vec(&db)?)?;
+    second.call(&json!({"op":"sync"}))?;
+    source.call(&json!({"op":"sync"}))?;
+    let original: Db = serde_json::from_slice(&fs::read(&path)?)?;
+    assert_eq!(original.notes.len(), 2);
+    let (copy_id, copy) = original
+        .notes
+        .iter()
+        .find(|(key, _)| key.as_str() != id)
+        .unwrap();
+    let copy_recording = copy.row["audioRecordingIds"][0].as_str().unwrap();
+    assert!(valid_id(copy_recording));
+    assert!(
+        !copy_recording.eq_ignore_ascii_case(&recording),
+        "a fork must own a different recording UUID"
+    );
+    let writes = REMOTE.with_borrow(|r| r.writes);
+    third.call(&request)?;
+    for device in [&source, &second, &third, &third] {
+        device.call(&json!({"op":"sync"}))?;
+        let journal: Db = serde_json::from_slice(&fs::read(device.0.join("journal.json"))?)?;
+        assert_eq!(journal.notes.len(), 2);
+        for (note_id, recording_id, body, speech) in [
+            (id, recording.as_str(), "remote edit", "remote speech"),
+            (
+                copy_id.as_str(),
+                copy_recording,
+                "local edit",
+                "local speech",
+            ),
+        ] {
+            let note = &journal.notes[note_id];
+            assert_eq!(note.text(), body);
+            assert_eq!(note.row["audioRecordingIds"], json!([recording_id]));
+            assert_eq!(note.row["audioMetadata"].as_array().unwrap().len(), 1);
+            let track = &note.row["audioMetadata"][0];
+            assert_eq!(track["id"], recording_id);
+            assert_eq!(track["transcription"], speech);
+            assert_eq!(track["duration"], 0.0005);
+            assert_eq!(
+                fs::read(attachment(&device.0, note.audio.as_deref().unwrap())?)?,
+                AUDIO
+            );
+            REMOTE.with_borrow(|r| {
+                let tail = format!("/{note_id}/{recording_id}.json");
+                let (meta_path, sha) = r
+                    .files()
+                    .iter()
+                    .find(|(key, _)| key.ends_with(&tail))
+                    .unwrap();
+                let meta: Value = serde_json::from_slice(&r.blobs[sha]).unwrap();
+                assert_eq!(meta["noteId"], note_id);
+                assert_eq!(meta["id"], recording_id);
+                assert_eq!(meta["transcription"], "");
+                assert_eq!(meta["fileName"], format!("{recording_id}.wav"));
+                let dir = meta_path.rsplit_once('/').unwrap().0;
+                assert!(r.files().contains_key(&format!("{dir}/{recording_id}.wav")));
+            });
+        }
+    }
+    assert_eq!(REMOTE.with_borrow(|r| r.writes), writes);
+    Ok(())
+}
+
+#[test]
+fn multiple_recordings_do_not_edit_the_first_when_only_the_second_plays() -> Result<()> {
+    let source = Device::new()?;
+    let second = Device::new()?;
+    let mut request = setup(&source)?;
+    let name = format!("{}.wav", uuid()?);
+    fs::write(attachment(&source.0, &name)?, AUDIO)?;
+    let saved=source.call(&json!({"op":"save","text":"","audio":name,"duration":0.0005,"audioStatus":"done","audioTranscript":WORDS}))?;
+    source.call(&request)?;
+    let id = require(&saved["notes"][0], "id")?;
+    let unsupported = uuid()?;
+    let path = source.0.join("journal.json");
+    let mut db: Db = serde_json::from_slice(&fs::read(&path)?)?;
+    let row = &mut db.notes.get_mut(id).unwrap().row;
+    row["audioRecordingIds"]
+        .as_array_mut()
+        .unwrap()
+        .insert(0, json!(unsupported));
+    row["audioMetadata"].as_array_mut().unwrap().insert(
+        0,
+        json!({"id":unsupported,"transcription":"first transcript"}),
+    );
+    db.dirty = true;
+    fs::write(&path, serde_json::to_vec(&db)?)?;
+    source.call(&json!({"op":"sync"}))?;
+    REMOTE.with_borrow_mut(|r| {
+        let revision=&r.commits[&r.head];
+        let tree=r.trees.get_mut(revision).unwrap();
+        let dir=format!("audio/2026/12/{id}");
+        let file = format!("{unsupported}.unsupported");
+        let sidecar=json!({"id":unsupported,"noteId":id,"fileName":file,"duration":7.5,"fileSize":AUDIO.len()});
+        let sha="a".repeat(40);
+        r.blobs.insert(sha.clone(),serde_json::to_vec(&sidecar).unwrap());
+        tree.insert(format!("{dir}/{unsupported}.json"),sha);
+        let blob=tree.iter().find(|(path,_)|path.ends_with(".wav")).unwrap().1.clone();
+        tree.insert(format!("{dir}/{file}"),blob);
+    });
+    request["op"] = json!("githubConnect");
+    let restored = second.call(&request)?;
+    let view = &restored["notes"][0];
+    let playable = require(view, "audio")?;
+    assert_eq!(fs::read(attachment(&second.0, playable)?)?, AUDIO);
+    assert_eq!(view["audioReadOnly"], true);
+    assert_ne!(view["audioTranscript"], "first transcript");
+    let journal = second.0.join("journal.json");
+    let before = fs::read(&journal)?;
+    for mutation in [
+        json!({"op":"save","noteId":id,"text":"","ifText":"","ifAudio":playable,"clearAudioTranscript":true}),
+        json!({"op":"save","noteId":id,"text":"","ifText":"","ifAudio":playable,"audioStatus":"done","audioTranscript":"wrong track"}),
+        json!({"op":"save","noteId":id,"text":"wrong track","ifText":"","transcribedAudio":playable}),
+    ] {
+        assert!(second.call(&mutation).is_err());
+        assert_eq!(fs::read(&journal)?, before);
+    }
+    second.call(&json!({"op":"save","noteId":id,"text":"updated title","ifText":""}))?;
+    let edited: Db = serde_json::from_slice(&fs::read(journal)?)?;
+    assert_eq!(edited.notes[id].text(), "updated title");
+    assert_eq!(
+        edited.notes[id].row["audioMetadata"],
+        db.notes[id].row["audioMetadata"]
+    );
     Ok(())
 }

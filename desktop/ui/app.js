@@ -826,13 +826,14 @@ function currentNote(note) {
   return state?.notes.find(n => n.id === note.id && n.audio === note.audio && n.deletedAt == null);
 }
 function audioStatus(note) {
+  if (note.audioReadOnly) return 'multiple';
   if (transcribing.has(note.audio)) return 'processing';
   // Only a live request can own a pending operation. After relaunch, offer to retry it.
   if (['queued', 'processing'].includes(note.audioStatus)) return 'interrupted';
   return note.audioStatus || (note.text.trim() ? 'done' : 'pending');
 }
 function audioStatusLabel(status) {
-  return ({processing: '전사 중', done: '', silent: '입력이 약함', permission: '권한 필요',
+  return ({multiple:'복수 녹음', processing: '전사 중', done: '', silent: '입력이 약함', permission: '권한 필요',
     error: '전사 실패', pending: '전사 필요', interrupted: '전사 중단'})[status] || '';
 }
 function durationLabel(seconds) {
@@ -996,17 +997,17 @@ function displayAudio() {
   const note = currentNote(editing) || editing;
   const status = audioStatus(note);
   const active = status === 'processing';
-  const label = audioStatusLabel(status) || '전사 완료';
+  const label = note.audioReadOnly ? '여러 녹음 · 모바일에서 전사 가능' : audioStatusLabel(status) || '전사 완료';
   const actionLabel = status === 'pending' ? '기기 전사' : '다시 전사';
   const detail = !active && note.audioError ? '<small class="audio-error">' + escapeHTML(note.audioError) + '</small>' : '';
-  const transcript = note.audioTranscript?.trim();
+  const transcript = note.audioReadOnly ? '' : note.audioTranscript?.trim();
   $('clearTranscript').hidden = !transcript || active;
   const showText = transcript && !$('text').value.includes(transcript);
   $('audio').innerHTML = '<span class="audio-copy">' + label +
     (note.audioDuration ? ' · ' + durationLabel(note.audioDuration) : '') + detail + '</span>' +
     (localCapture && status === 'permission' ? '<button data-action="speechSettings">권한 설정</button>' : '') +
     (localCapture && status === 'silent' ? '<button data-action="chooseInput">마이크 선택</button><button data-action="inputSettings">입력 설정</button>' : '') +
-    (!active && !recording ? '<button data-action="transcribe">' + actionLabel + '</button>' : '') +
+    (!note.audioReadOnly && !active && !recording ? '<button data-action="transcribe">' + actionLabel + '</button>' : '') +
     '<button data-action="play">' + icon('play') + '재생</button><button data-action="silence">정지</button>' +
     (showText ? '<details><summary>' + (status === 'done' ? '전사문 보기' : '임시 전사문 보기') +
       '</summary><p>' + escapeHTML(transcript) + '</p><button data-action="insertTranscript">본문에 추가</button></details>' : '');
@@ -1018,7 +1019,7 @@ $('editExtras').onclick = () => {
 };
 $('clearTranscript').onclick = () => run((async () => {
   const note = currentNote(editing);
-  if (!editor.open || saving || !note?.audioTranscript || transcribing.has(note.audio)) return;
+  if (!editor.open || saving || note?.audioReadOnly || !note?.audioTranscript || transcribing.has(note.audio)) return;
   if (!await confirmAction('녹음에 저장된 전사문을 지울까요?', '녹음 파일과 메모 본문은 그대로 남아요.', '전사문 지우기')) return;
   if (!inEditor(note) || transcribing.has(note.audio)) return;
   await change('save', {noteId:note.id, text:note.text, ifText:note.text, ifAudio:note.audio,
@@ -1039,7 +1040,7 @@ function insertTranscript() {
   field.focus();
 }
 async function transcribe(note) {
-  if (!note?.audio || transcribing.has(note.audio) || !currentNote(note)) return;
+  if (!note?.audio || note.audioReadOnly || transcribing.has(note.audio) || !currentNote(note)) return;
   transcribing.add(note.audio);
   updateCaptureIndicator();
   if (inEditor(note)) {

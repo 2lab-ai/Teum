@@ -239,16 +239,18 @@ fn reconcile(
                         return Err("첨부가 있는 메모가 양쪽에서 변경됐습니다. 모바일에서 먼저 동기화하세요.".into());
                     }
                     original.row["id"] = json!(copy);
-                    if let Some(name) = &original.audio {
-                        original.audio_local = true;
-                        let new_id = name.split('.').next().ok_or(MISSING)?.to_uppercase();
-                        original.row["audioRecordingIds"] = json!([new_id]);
-                        if let Some(a) = original.row["audioMetadata"]
-                            .as_array_mut()
-                            .and_then(|xs| xs.first_mut())
-                        {
-                            a["id"] = json!(new_id)
+                    if original.audio.is_some() {
+                        // A local file (or a shared cache entry) is not a globally
+                        // unique track. iOS assigns each ID to exactly one note.
+                        let new_id = uuid()?;
+                        let mut track = original.track().cloned().unwrap_or_else(|| json!({}));
+                        track["id"] = json!(new_id);
+                        if track.get("noteId").is_some() {
+                            track["noteId"] = json!(copy);
                         }
+                        original.row["audioRecordingIds"] = json!([new_id]);
+                        original.row["audioMetadata"] = json!([track]);
+                        original.audio_local = true;
                     }
                     if db.notes.insert(copy.clone(), original).is_some() {
                         return Err(MISSING.into());
@@ -293,6 +295,7 @@ fn remote_note(
     files: &BTreeMap<String, String>,
     key: &[u8],
     downloads: &mut Downloads<'_>,
+    durations: &mut BTreeMap<String, f64>,
     path: &str,
     sha: &str,
 ) -> Result<Note> {
@@ -349,6 +352,11 @@ fn remote_note(
                     return Err(MISSING.into());
                 }
                 audio = downloads.fetch(&ext, size, hash, || crypt(key, git.blob(blob)?, false))?;
+                if let (Some(name), Some(duration)) =
+                    (&audio, meta["duration"].as_f64().filter(|d| *d > 0.0))
+                {
+                    durations.insert(name.clone(), duration);
+                }
             }
         }
     }
@@ -362,11 +370,15 @@ fn remote_note(
     })
 }
 // This JSON is public to repository readers. Only the encrypted note contains speech.
-fn audio_sidecar(n: &Note, rec: &str, id: &str, name: &str, data: &[u8]) -> Value {
-    let duration = n
-        .track()
-        .and_then(|t| t["duration"].as_f64())
-        .unwrap_or(0.0);
+fn audio_sidecar(
+    n: &Note,
+    rec: &str,
+    id: &str,
+    name: &str,
+    data: &[u8],
+    durations: &BTreeMap<String, f64>,
+) -> Value {
+    let duration = n.duration(durations).unwrap_or(0.0);
     json!({"id":rec,"noteId":id,"fileName":name,"duration":duration,"fileSize":data.len(),
         "createdAt":(n.date as f64/1000.)-978307200., "transcription":"",
         "sha256Hash":format!("{:x}",Sha256::digest(data))})
@@ -401,6 +413,7 @@ fn publish_note(
     n: &Note,
     home: &Path,
     path: &str,
+    durations: &BTreeMap<String, f64>,
 ) -> Result<()> {
     if n.audio_local {
         let name = n.audio.as_deref().ok_or(MISSING)?;
@@ -408,11 +421,13 @@ fn publish_note(
         if !(1..=100_000_000).contains(&data.len()) {
             return Err("Invalid recording size".into());
         }
-        let rec = n.row["audioRecordingIds"][0].as_str().ok_or(MISSING)?;
+        let rec = n.single_recording_id().ok_or(MISSING)?;
         let id = require(&n.row, "id")?;
         let dir = format!("audio/{}/{id}", local(n.date)?.format("%Y/%m"));
-        let meta = audio_sidecar(n, rec, id, name, &data);
-        git.put(diff, &format!("{dir}/{name}"), crypt(key, data, true)?)?;
+        let ext = name.rsplit_once('.').ok_or(MISSING)?.1;
+        let filename = format!("{rec}.{ext}");
+        let meta = audio_sidecar(n, rec, id, &filename, &data, durations);
+        git.put(diff, &format!("{dir}/{filename}"), crypt(key, data, true)?)?;
         git.put(
             diff,
             &format!("{dir}/{rec}.json"),
@@ -569,7 +584,15 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
         .iter()
         .filter(|(path, _)| path.starts_with("notes/") && path.ends_with(".enc"))
     {
-        let mut n = remote_note(&git, &files, &key, downloads, path, sha)?;
+        let mut n = remote_note(
+            &git,
+            &files,
+            &key,
+            downloads,
+            &mut db.audio_durations,
+            path,
+            sha,
+        )?;
         manifest.download(&git, &files, &key, downloads, &mut n)?;
         let id = require(&n.row, "id")?.to_string();
         if paths.insert(id.clone(), path.clone()).is_some() {
@@ -599,7 +622,7 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
             local(n.date)?.format("%Y/%m"),
             id.to_lowercase()
         ));
-        publish_note(&git, &key, &mut diff, n, home, &path)?;
+        publish_note(&git, &key, &mut diff, n, home, &path, &db.audio_durations)?;
         n.audio_local = false;
     }
     for id in deletes {
@@ -676,7 +699,7 @@ mod tests {
         n.row["audioRecordingIds"] = json!([B]);
         n.row["audioMetadata"] = json!([{"id":A,"duration":2},{"id":B,"duration":13,
             "transcription":"private words","transcriptionError":"private error","transcriptionStatus":"permission"}]);
-        let value = audio_sidecar(&n, B, A, "take.m4a", &[1, 2, 3]);
+        let value = audio_sidecar(&n, B, A, "take.m4a", &[1, 2, 3], &BTreeMap::new());
         assert_eq!(value["transcription"], "");
         assert_eq!(value["duration"], 13.0);
         assert!(value.get("transcriptionStatus").is_none());

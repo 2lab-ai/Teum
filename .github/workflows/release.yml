@@ -30,12 +30,14 @@ jobs:
           test "$(gh api "$refs/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
 
   build:
-    if: github.repository == '2lab-ai/Teum' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    # Dispatching a candidate validates the package matrix with read-only permissions.
+    # The tag and publication steps are restricted to main.
+    if: github.repository == '2lab-ai/Teum' && github.event.repository.private == false && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     strategy:
       fail-fast: false
       matrix:
         platform: [ios, android, macos, linux]
-    runs-on: ${{ matrix.platform == 'ios' && 'xcode-27' || matrix.platform == 'macos' && 'macos-15' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.platform == 'ios' && 'xcode-27' || matrix.platform == 'macos' && 'macos-26' || 'ubuntu-24.04' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -63,6 +65,7 @@ jobs:
           retention-days: 7
 
   publish:
+    if: github.ref == 'refs/heads/main'
     needs: [tag, build]
     concurrency:
       group: teum-publish

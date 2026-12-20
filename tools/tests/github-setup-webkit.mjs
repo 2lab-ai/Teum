@@ -67,6 +67,19 @@ try {
     };
     await page.goto(url);
     await click('#expand');
+    await page.evaluate(() => {
+      const d = new Date();
+      const note = {id:'multiple',audio:'second.wav',audioReadOnly:true,text:'본문',date:d.getTime(),
+        audioTranscript:'other recording',day:dayOf(d),charCount:2,mediaCount:0};
+      state.notes=[note];
+      render();
+    });
+    await click('#latest [data-edit]');
+    assert.equal(await page.locator('#audio [data-action=transcribe]').count(),0);
+    assert.equal(await page.locator('#audio [data-action=play]').count(),1);
+    assert.equal(await page.locator('#clearTranscript').isVisible(),false);
+    assert.equal(await page.inputValue('#text'),'본문');
+    await click('#editor [data-action=cancel]');
     await click('#menu');
     await shot('start','[data-action=githubAccount]');
     await click('[data-action=githubAccount]');
