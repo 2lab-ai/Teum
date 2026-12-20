@@ -1,0 +1,608 @@
+//! Exercise the JSON entry point and real journal, codecs, and attachment staging.
+//! This test-only transport and vault never open a socket or the system keychain.
+use super::*;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use std::cell::RefCell;
+use zeroize::Zeroizing;
+
+const TOKEN: &str = "synthetic_teum_fixture";
+const WORDS: &str = "합성 음성 전사문";
+const ERROR: &str = "합성 음성 오류";
+const BODY: &str = "제목은 그대로";
+const MARKER: &str = ".2lab-backup.json";
+const IMAGE: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+// A one-channel PCM WAV with four 16-bit samples.
+const AUDIO: &[u8] = b"RIFF,\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x08\0\0\0\0\0\xff\x7f\0\0\0\x80";
+
+thread_local! {
+    static DEVICE: RefCell<PathBuf> = RefCell::default();
+    static REMOTE: RefCell<Remote> = RefCell::default();
+    static KEYS: RefCell<BTreeMap<PathBuf, Zeroizing<Vec<u8>>>> = RefCell::default();
+}
+
+pub(super) fn home() -> PathBuf {
+    DEVICE.with_borrow(Clone::clone)
+}
+
+pub(super) mod vault {
+    use super::*;
+
+    pub(crate) fn set(bytes: &[u8]) -> Result<()> {
+        KEYS.with_borrow_mut(|keys| keys.insert(home(), Zeroizing::new(bytes.to_vec())));
+        Ok(())
+    }
+
+    pub(crate) fn get() -> Result<Zeroizing<Vec<u8>>> {
+        KEYS.with_borrow(|keys| {
+            keys.get(&home())
+                .cloned()
+                .ok_or("No test credentials".into())
+        })
+    }
+
+    pub(crate) fn clear() -> Result<()> {
+        KEYS.with_borrow_mut(|keys| keys.remove(&home()));
+        Ok(())
+    }
+}
+
+struct Device(PathBuf);
+impl Device {
+    fn new() -> Result<Self> {
+        let path = std::env::temp_dir().join(uuid()?);
+        fs::create_dir(&path)?;
+        fs::create_dir(path.join("attachments"))?;
+        Ok(Self(path))
+    }
+
+    fn call(&self, request: &Value) -> Result<Value> {
+        DEVICE.set(self.0.clone());
+        handle(request)
+    }
+
+    fn rejected(&self, request: &Value) -> Result<()> {
+        let journal = self.0.join("journal.json");
+        let before = fs::read(&journal).ok();
+        let writes = REMOTE.with_borrow(|r| r.writes);
+        let err = self
+            .call(request)
+            .expect_err("Rejected setup changed the device");
+        assert!(!err.to_string().contains(TOKEN));
+        assert_eq!(fs::read(journal).ok(), before);
+        assert_eq!(REMOTE.with_borrow(|r| r.writes), writes);
+        assert!(vault::get().is_err());
+        assert_eq!(fs::read_dir(self.0.join("attachments"))?.count(), 0);
+        Ok(())
+    }
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[derive(Default)]
+struct Remote {
+    info: Value,
+    head: String,
+    commits: BTreeMap<String, String>,
+    trees: BTreeMap<String, BTreeMap<String, String>>,
+    blobs: BTreeMap<String, Vec<u8>>,
+    writes: usize,
+    deny: bool,
+}
+
+impl Remote {
+    fn files(&self) -> &BTreeMap<String, String> {
+        &self.trees[&self.commits[&self.head]]
+    }
+
+    fn respond(&mut self, req: &ureq::Request, payload: Option<Value>) -> (u16, Value) {
+        let path = req.url().strip_prefix("https://api.github.com").unwrap();
+        assert_eq!(req.header("Accept"), Some("application/vnd.github+json"));
+        assert!(!path.contains(TOKEN));
+        if req.header("Authorization") != Some(&format!("Bearer {TOKEN}")) {
+            return (401, Value::Null);
+        }
+        if self.deny {
+            return (403, Value::Null);
+        }
+        let body = payload.unwrap_or_default();
+        let method = req.method();
+        if method != "GET" {
+            self.writes += 1;
+        }
+        let sha = format!("{:040x}", self.writes);
+        match (method, path) {
+            ("GET", "/user") => return (200, json!({"login":"tester"})),
+            (
+                "GET",
+                "/user/repos?visibility=private&affiliation=owner&sort=updated&per_page=100&page=1",
+            ) => {
+                return (
+                    200,
+                    if self.info.is_null() {
+                        json!([])
+                    } else {
+                        json!([self.info])
+                    },
+                );
+            }
+            ("POST", "/user/repos") => {
+                assert!(self.info.is_null());
+                assert_eq!(body["private"], true);
+                assert_eq!(body["auto_init"], true);
+                let name = body["name"].as_str().unwrap();
+                assert!(name.starts_with("mono-backup-"));
+                self.info = json!({"id":314,"full_name":format!("tester/{name}"),"private":true,
+                    "owner":{"login":"tester"},"permissions":{"push":true},"default_branch":"trunk"});
+                let initial = "0".repeat(40);
+                // GitHub's auto_init creates a README which later commits must preserve.
+                let readme = "f".repeat(40);
+                self.blobs
+                    .insert(readme.clone(), b"# New repository".to_vec());
+                self.trees.insert(
+                    initial.clone(),
+                    BTreeMap::from([("README.md".to_string(), readme)]),
+                );
+                self.commits.insert(sha.clone(), initial);
+                self.head = sha;
+                return (201, self.info.clone());
+            }
+            _ => {}
+        }
+        let prefix = format!("/repos/{}", self.info["full_name"].as_str().unwrap());
+        let suffix = path.strip_prefix(&prefix).expect("Unexpected repository");
+        let response = match (method, suffix) {
+            ("GET", "") => self.info.clone(),
+            ("GET", "/contents/.2lab-backup.json") => {
+                let Some(id) = self.files().get(MARKER) else {
+                    return (404, Value::Null);
+                };
+                json!({"type":"file","size":self.blobs[id].len()})
+            }
+            ("GET", "/git/ref/heads/trunk") => json!({"object":{"sha":self.head}}),
+            ("GET", "/commits?per_page=1") => json!([{"sha":self.head}]),
+            ("GET", s) if s.starts_with("/git/commits/") => {
+                let id = s.strip_prefix("/git/commits/").unwrap();
+                json!({"tree":{"sha":self.commits[id]}})
+            }
+            ("GET", s) if s.starts_with("/git/trees/") => {
+                let id = s
+                    .strip_prefix("/git/trees/")
+                    .unwrap()
+                    .strip_suffix("?recursive=1")
+                    .unwrap();
+                let rows: Vec<_> = self.trees[id]
+                    .iter()
+                    .map(|(path, sha)| json!({"type":"blob","mode":"100644","path":path,"sha":sha}))
+                    .collect();
+                json!({"truncated":false,"tree":rows})
+            }
+            ("GET", s) if s.starts_with("/git/blobs/") => {
+                let blob = &self.blobs[s.strip_prefix("/git/blobs/").unwrap()];
+                json!({"encoding":"base64","content":STANDARD.encode(blob),"size":blob.len()})
+            }
+            ("POST", "/git/blobs") => {
+                assert_eq!(body["encoding"], "base64");
+                let bytes = STANDARD.decode(body["content"].as_str().unwrap()).unwrap();
+                self.blobs.insert(sha.clone(), bytes);
+                json!({"sha":sha})
+            }
+            ("POST", "/git/trees") => {
+                assert_eq!(body["base_tree"], self.commits[&self.head]);
+                let mut entries = self.files().clone();
+                for item in body["tree"].as_array().unwrap() {
+                    assert_eq!(item["type"], "blob");
+                    assert_eq!(item["mode"], "100644");
+                    let path = item["path"].as_str().unwrap();
+                    let id = item["sha"].as_str().unwrap();
+                    assert!(self.blobs.contains_key(id));
+                    entries.insert(path.to_owned(), id.to_owned());
+                }
+                self.trees.insert(sha.clone(), entries);
+                json!({"sha":sha})
+            }
+            ("POST", "/git/commits") => {
+                assert_eq!(body["parents"], json!([self.head]));
+                let id = body["tree"].as_str().unwrap();
+                assert!(self.trees.contains_key(id));
+                self.commits.insert(sha.clone(), id.to_owned());
+                json!({"sha":sha})
+            }
+            ("PATCH", "/git/refs/heads/trunk") => {
+                assert_eq!(body["force"], false);
+                let id = body["sha"].as_str().unwrap();
+                assert!(self.commits.contains_key(id));
+                self.head = id.to_owned();
+                json!({"object":{"sha":id}})
+            }
+            _ => panic!("Unexpected offline GitHub request"),
+        };
+        (if method == "POST" { 201 } else { 200 }, response)
+    }
+}
+
+#[expect(
+    clippy::result_large_err,
+    reason = "Match ureq::Request so the actual status handling runs in tests"
+)]
+pub(super) fn send(
+    req: &ureq::Request,
+    body: Option<Value>,
+) -> std::result::Result<ureq::Response, ureq::Error> {
+    let (status, result) = REMOTE.with_borrow_mut(|r| r.respond(req, body));
+    let response = ureq::Response::new(status, "fixture", &result.to_string())?;
+    if status >= 400 {
+        Err(ureq::Error::Status(status, response))
+    } else {
+        Ok(response)
+    }
+}
+
+fn setup(device: &Device) -> Result<Value> {
+    REMOTE.set(Remote::default());
+    KEYS.set(BTreeMap::new());
+    let discovery = device.call(&json!({"op":"githubDiscover","token":TOKEN}))?;
+    assert_eq!(
+        discovery,
+        json!({"login":"tester","repositories":[],"unavailable":0})
+    );
+    let draft = device.call(&json!({"op":"githubPrepare"}))?;
+    assert_eq!(
+        draft["seed"].as_str().unwrap().split_whitespace().count(),
+        20
+    );
+    assert_eq!(REMOTE.with_borrow(|r| r.writes), 0);
+    assert!(vault::get().is_err());
+    let repo = format!("tester/{}", draft["name"].as_str().unwrap());
+    Ok(
+        json!({"login":discovery["login"],"repo":repo,"token":TOKEN,"seed":draft["seed"],"confirmed":true,"op":"githubCreate"}),
+    )
+}
+
+#[test]
+fn create_discover_restore_and_update_encrypted_note_with_attachments() -> Result<()> {
+    let source = Device::new()?;
+    let target = Device::new()?;
+    let mut request = setup(&source)?;
+    let name = format!("{}.wav", uuid()?);
+    fs::write(attachment(&source.0, &name)?, AUDIO)?;
+    let saved = source.call(
+        &json!({"op":"save","text":BODY,"audio":name,"duration":0.0005,
+        "audioStatus":"error","audioTranscript":WORDS,"audioError":ERROR,"images":[IMAGE]}),
+    )?;
+    let original = &saved["notes"][0];
+    let connected = source.call(&request)?;
+    assert_eq!(connected["repo"], request["repo"]);
+    assert_eq!(connected["pending"], false);
+    assert!(vault::get().is_ok());
+    let seed = request["seed"].as_str().unwrap();
+    for text in [
+        connected.to_string(),
+        fs::read_to_string(source.0.join("journal.json"))?,
+    ] {
+        assert!(!text.contains(TOKEN) && !text.contains(seed));
+    }
+    let uploads = REMOTE.with_borrow(|r| {
+        assert_eq!(r.blobs[&r.files()["README.md"]], b"# New repository");
+        assert!(r
+            .files()
+            .keys()
+            .any(|p| p.starts_with("notes/") && p.ends_with(".enc")));
+        assert!(r
+            .files()
+            .keys()
+            .any(|p| p.starts_with("audio/") && p.ends_with(".wav")));
+        assert!(r
+            .files()
+            .keys()
+            .any(|p| p.starts_with("media/") && p.ends_with(".png")));
+        assert!(r.files().contains_key(MARKER));
+        assert!(r.files().contains_key(".2lab-manifest.json"));
+        let metadata: Value =
+            serde_json::from_slice(&r.blobs[&r.files()["metadata.json"]]).unwrap();
+        assert_eq!(metadata["version"], "3.0");
+        assert_eq!(metadata["noteCount"], 1);
+        let mut sidecars = 0;
+        for (path, sha) in r.files() {
+            let bytes = &r.blobs[sha];
+            for secret in [
+                TOKEN,
+                seed,
+                BODY,
+                WORDS,
+                ERROR,
+                "transcriptionError",
+                "transcriptionStatus",
+            ] {
+                assert!(!bytes
+                    .windows(secret.len())
+                    .any(|part| part == secret.as_bytes()));
+            }
+            if path.starts_with("audio/") && path.ends_with(".json") {
+                let meta: Value = serde_json::from_slice(bytes).unwrap();
+                assert_eq!(meta["transcription"], "");
+                assert_eq!(meta["fileName"], name);
+                assert_eq!(meta["fileSize"], AUDIO.len());
+                sidecars += 1;
+            }
+            if path.ends_with(".wav") {
+                assert_ne!(bytes, AUDIO);
+            }
+            if path.ends_with(".png") {
+                assert_ne!(bytes, &STANDARD.decode(IMAGE).unwrap());
+            }
+        }
+        assert_eq!(sidecars, 1);
+        r.writes
+    });
+    let found = target.call(&json!({"op":"githubDiscover","token":TOKEN}))?;
+    assert_eq!(found["repositories"], json!([request["repo"]]));
+    assert!(vault::get().is_err());
+    request["op"] = json!("githubConnect");
+    let mut wrong = request.clone();
+    wrong["seed"] = target.call(&json!({"op":"githubPrepare"}))?["seed"].clone();
+    target.rejected(&wrong)?;
+    let restored = target.call(&request)?;
+    assert!(vault::get().is_ok());
+    assert_eq!(restored["notes"].as_array().unwrap().len(), 1);
+    let row = &restored["notes"][0];
+    assert_eq!(row["id"], original["id"]);
+    assert_eq!(row["text"], BODY);
+    assert_eq!(row["audioTranscript"], WORDS);
+    assert_eq!(row["audioError"], ERROR);
+    assert_eq!(row["audioStatus"], "error");
+    assert_eq!(row["photoIds"], original["photoIds"]);
+    assert_eq!(
+        fs::read(attachment(&target.0, require(row, "audio")?)?)?,
+        AUDIO
+    );
+    let photo =
+        target.call(&json!({"op":"photo","noteId":row["id"],"photoId":row["photoIds"][0]}))?;
+    assert_eq!(photo["image"], format!("data:image/png;base64,{IMAGE}"));
+    assert_eq!(
+        target.call(&json!({"op":"state"}))?["notes"],
+        restored["notes"]
+    );
+    assert_eq!(REMOTE.with_borrow(|r| r.writes), uploads);
+    source.call(
+        &json!({"op":"save","noteId":original["id"],"text":BODY,"ifText":BODY,"ifAudio":name,
+        "audioTranscript":"revised fixture","audioStatus":"done"}),
+    )?;
+    source.call(&json!({"op":"sync"}))?;
+    let refreshed = target.call(&json!({"op":"sync"}))?;
+    assert_eq!(refreshed["notes"][0]["text"], BODY);
+    assert_eq!(refreshed["notes"][0]["audioTranscript"], "revised fixture");
+    assert!(refreshed["notes"][0]["audioError"].is_null());
+    REMOTE.with_borrow(|r| {
+        assert!(r
+            .blobs
+            .values()
+            .all(|b| !String::from_utf8_lossy(b).contains("revised fixture")));
+    });
+    Ok(())
+}
+
+#[test]
+fn rejected_setup_never_writes_credentials_files_or_remote_data() -> Result<()> {
+    let first = Device::new()?;
+    let other = Device::new()?;
+    let mut request = setup(&first)?;
+    request["confirmed"] = json!(false);
+    first.rejected(&request)?;
+    request["confirmed"] = json!(true);
+    let mut expired = request.clone();
+    expired["token"] = json!("expired-fixture");
+    first.rejected(&expired)?;
+    assert!(!first.0.join("journal.json").exists());
+    first.call(&request)?;
+    request["op"] = json!("githubConnect");
+    other.call(&json!({"op":"save","text":"keep this local note"}))?;
+    let mut wrong = request.clone();
+    wrong["repo"] = json!("someone-else/mono-backup-other");
+    wrong["login"] = json!("someone-else");
+    other.rejected(&wrong)?;
+    REMOTE.with_borrow_mut(|r| r.deny = true);
+    other.rejected(&request)?;
+    other.rejected(&json!({"op":"githubDiscover","token":TOKEN}))?;
+    REMOTE.with_borrow_mut(|r| {
+        r.deny = false;
+        r.info["private"] = json!(false);
+    });
+    other.rejected(&request)?;
+    REMOTE.with_borrow_mut(|r| {
+        r.info["private"] = json!(true);
+        r.info["permissions"]["push"] = json!(false);
+    });
+    other.rejected(&request)?;
+    REMOTE.with_borrow_mut(|r| r.info["permissions"]["push"] = json!(true));
+    let authorized = other.call(&request)?;
+    assert_eq!(authorized["notes"][0]["text"], "keep this local note");
+    Ok(())
+}
+
+#[test]
+fn incomplete_index_rolls_back_staged_audio_and_photos() -> Result<()> {
+    let first = Device::new()?;
+    let other = Device::new()?;
+    let mut request = setup(&first)?;
+    let name = format!("{}.wav", uuid()?);
+    fs::write(attachment(&first.0, &name)?, AUDIO)?;
+    first.call(
+        &json!({"op":"save","text":"remote","audio":name,"duration":0.0005,"images":[IMAGE]}),
+    )?;
+    first.call(&request)?;
+    request["op"] = json!("githubConnect");
+    other.call(&json!({"op":"save","text":"local"}))?;
+    // The engine obtains the index after downloading attachments into its stage.
+    REMOTE.with_borrow_mut(|r| {
+        let index = r.files()["metadata.json"].clone();
+        r.blobs.insert(
+            index,
+            json!({"syncType":"single_commit","version":"3.0","noteCount":2})
+                .to_string()
+                .into_bytes(),
+        );
+    });
+    other.rejected(&request)?;
+    assert_eq!(
+        other.call(&json!({"op":"state"}))?["notes"][0]["text"],
+        "local"
+    );
+    Ok(())
+}
+
+#[test]
+fn explicit_clear_preserves_the_note_and_audio_through_sync() -> Result<()> {
+    let source = Device::new()?;
+    let target = Device::new()?;
+    let mut request = setup(&source)?;
+    let name = format!("{}.wav", uuid()?);
+    fs::write(attachment(&source.0, &name)?, AUDIO)?;
+    let saved = source.call(
+        &json!({"op":"save","text":BODY,"audio":name,"duration":0.0005,
+        "audioStatus":"error","audioTranscript":WORDS,"audioError":ERROR}),
+    )?;
+    let id = &saved["notes"][0]["id"];
+    let path = source.0.join("journal.json");
+    let mut record: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    let row = &mut record["notes"][id.as_str().unwrap()]["row"];
+    row["transcriptionStatus"] = json!("failed");
+    row["audioMetadata"][0]["transcriptionLanguage"] = json!("ko");
+    fs::write(&path, serde_json::to_vec(&record)?)?;
+    source.call(&request)?;
+    request["op"] = json!("githubConnect");
+    let original = target.call(&request)?;
+    assert_eq!(original["notes"][0]["audioTranscript"], WORDS);
+
+    // Empty hypotheses or unrelated edits must never erase a saved transcript.
+    for value in [Value::Null, json!(""), json!("   ")] {
+        let snap = source.call(
+            &json!({"op":"save","noteId":id,"text":BODY,"ifText":BODY,"ifAudio":name,
+           "audioTranscript":value,"audioStatus":"error","audioError":ERROR}),
+        )?;
+        assert_eq!(snap["notes"][0]["audioTranscript"], WORDS);
+    }
+    let clear = json!({"op":"save","noteId":id,"text":BODY,"ifText":BODY,"ifAudio":name,"clearAudioTranscript":true});
+    let before = fs::read(&path)?;
+    for (field, value) in [
+        ("ifText", Value::Null),
+        ("ifAudio", Value::Null),
+        ("text", json!("mutated")),
+        ("ifAudio", json!("changed.wav")),
+        ("ifText", json!("stale")),
+        ("audioTranscript", json!("replacement")),
+        ("audioStatus", json!("done")),
+        ("images", json!([IMAGE])),
+        ("transcribedAudio", json!(name)),
+    ] {
+        let mut bad = clear.clone();
+        bad[field] = value;
+        assert!(
+            source.call(&bad).is_err(),
+            "unchecked clear accepted field {field}"
+        );
+        assert_eq!(fs::read(&path)?, before);
+    }
+    let cleared = source.call(&clear)?;
+    assert_eq!(cleared["notes"][0]["text"], BODY);
+    assert_eq!(cleared["notes"][0]["audioTranscript"], "");
+    assert_eq!(cleared["notes"][0]["audioStatus"], "pending");
+    assert!(cleared["notes"][0]["audioError"].is_null());
+    source.call(&json!({"op":"sync"}))?;
+    let next = target.call(&json!({"op":"sync"}))?;
+    let entry = &next["notes"][0];
+    assert_eq!(entry["id"], *id);
+    assert_eq!(entry["text"], BODY);
+    assert_eq!(entry["audioTranscript"], "");
+    assert_eq!(entry["audioStatus"], "pending");
+    assert!(entry["audioError"].is_null());
+    let db: Db = serde_json::from_slice(&fs::read(target.0.join("journal.json"))?)?;
+    let n = &db.notes[id.as_str().unwrap()];
+    assert!(n.track().unwrap()["transcriptionLanguage"].is_null());
+    assert!(n.row["transcriptionStatus"].is_null());
+    assert_eq!(
+        fs::read(attachment(&target.0, require(entry, "audio")?)?)?,
+        AUDIO
+    );
+    Ok(())
+}
+
+#[test]
+fn relinking_downloaded_recording_to_another_backup_republishes_its_bytes() -> Result<()> {
+    let first = Device::new()?;
+    let middle = Device::new()?;
+    let last = Device::new()?;
+    let mut old = setup(&first)?;
+    let name = format!("{}.wav", uuid()?);
+    fs::write(attachment(&first.0, &name)?, AUDIO)?;
+    first.call(&json!({"op":"save","text":BODY,"audio":name,"duration":0.0005,"audioStatus":"done","audioTranscript":WORDS}))?;
+    first.call(&old)?;
+    old["op"] = json!("githubConnect");
+    let restored = middle.call(&old)?;
+    assert_ne!(restored["notes"][0]["audio"], name);
+    middle.call(&json!({"op":"disconnect"}))?;
+    assert!(vault::get().is_err());
+
+    // Switch to a completely independent repository, key, and commit history.
+    let mut new = setup(&middle)?;
+    middle.call(&new)?;
+    REMOTE.with_borrow(|r| {
+        assert!(
+            r.files()
+                .keys()
+                .any(|p| p.starts_with("audio/") && p.ends_with(".wav")),
+            "new backup has no recording bytes"
+        );
+        assert!(
+            r.files()
+                .keys()
+                .any(|p| p.starts_with("audio/") && p.ends_with(".json")),
+            "new backup has no recording metadata"
+        );
+    });
+    new["op"] = json!("githubConnect");
+    let copy = last.call(&new)?;
+    let note = &copy["notes"][0];
+    assert_eq!(note["id"], restored["notes"][0]["id"]);
+    assert_eq!(note["text"], BODY);
+    assert_eq!(note["audioTranscript"], WORDS);
+    assert_eq!(note["audioDuration"], 0.0005);
+    assert_eq!(
+        fs::read(attachment(&last.0, require(note, "audio")?)?)?,
+        AUDIO
+    );
+    Ok(())
+}
+
+#[test]
+fn refuse_new_repository_before_writes_when_recordings_are_incomplete() -> Result<()> {
+    let device = Device::new()?;
+    let request = setup(&device)?;
+    let name = format!("{}.wav", uuid()?);
+    let path = attachment(&device.0, &name)?;
+    fs::write(&path, AUDIO)?;
+    let saved = device.call(&json!({"op":"save","text":BODY,"audio":name,"duration":0.0005}))?;
+    let note = require(&saved["notes"][0], "id")?;
+    let journal = device.0.join("journal.json");
+    let original = fs::read(&journal)?;
+    fs::remove_file(&path)?;
+    device.rejected(&request)?;
+    fs::write(&path, AUDIO)?;
+    let mut multi: Value = serde_json::from_slice(&original)?;
+    multi["notes"][note]["row"]["audioRecordingIds"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(uuid()?));
+    let before = serde_json::to_vec(&multi)?;
+    fs::write(&journal, &before)?;
+    assert!(device.call(&request).is_err());
+    assert!(vault::get().is_err());
+    assert_eq!(fs::read(&journal)?, before);
+    assert_eq!(fs::read(&path)?, AUDIO);
+    assert_eq!(REMOTE.with_borrow(|r| r.writes), 0);
+    Ok(())
+}

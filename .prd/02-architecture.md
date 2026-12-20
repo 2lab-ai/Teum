@@ -2,9 +2,15 @@
 
 Status: in-progress
 
+[1.0 기준 원본 iOS 동작과 인수 순서](10-ios-baseline.md) · [녹음과 계정 연결 검증](11-release-contract.md)
+
 [제품](01-spec.md) · **구조** · [백업](03-backup-contract.md) · [검증](04-verification.md) · [메모](05-notes.md) · [위젯](06-widgets.md) · [알람](07-talk-alarm.md) · [모바일](08-mobile.md) · [아일랜드](09-islands.md)
 
 **메모 하나의 상태를 확인하는 지점은 세 곳이다.** 앱이 로컬 저장소에 썼는지, 위젯이 그 값을 다시 읽었는지, 원격에서 첨부까지 복원할 수 있는지 각각 확인해야 한다. 앱은 저장 후 위젯 갱신과 동기화를 요청한다. 두 작업의 완료를 기다리지 않고 화면을 갱신한다.
+
+## 녹음과 연결의 경계
+
+마이크 입력 → PCM → 파일·파형·부분 인식 → 정지 → 저장한 파일의 최종 전사 → 최신 메모 확인 순으로 처리한다. iOS는 LiveVoiceCapture, Android는 CaptureAudio와 CaptureSpeech, Mac은 LiveCapture와 KoreanDictation을 사용한다. 데스크톱 첫 연결 화면은 계정과 토큰을 임시로 입력받고 Rust 엔진의 표준 입력으로 전달한다. 계정 조회, 개인 저장소 목록, 마커와 첨부 검증, 병합과 기기 키 보관을 거쳐 화면에는 연결 상태가 돌아온다. [1.0 계약](11-release-contract.md)
 
 ## 공통 코드와 운영체제의 책임
 

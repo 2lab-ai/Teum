@@ -82,7 +82,8 @@ internal fun MainActivity.notePage() {
 internal fun MainActivity.quickRecord() = media.record()
 
 private fun MainActivity.attachments(parent: LinearLayout, files: List<Attachment>,
-    remove: ((Attachment) -> Unit)? = null, transcribe: ((Attachment) -> Unit)? = null) {
+    remove: ((Attachment) -> Unit)? = null, status: String? = null, processing: String? = null,
+    bodyText: String = "", recordAgain: (() -> Unit)? = null, transcribe: ((Attachment) -> Unit)? = null) {
     val visual = files.filter { it.kind != "audio" }
     if (visual.isNotEmpty()) {
         val strip = row()
@@ -105,15 +106,69 @@ private fun MainActivity.attachments(parent: LinearLayout, files: List<Attachmen
     }
     files.filter { it.kind == "audio" }.forEach { file ->
         val line = parent.add(row(), top = 8)
-        val secs = file.duration.toInt()
-        val time = if (secs == 0) "" else "  %d:%02d".format(secs / 60, secs % 60)
-        line.fill(label("▶  " + t("녹음", "Audio") + time, 15, ink, true).pad(2, 13).tap { media.play(file) })
-        if (transcribe != null) line.add(label(t("전사", "Transcribe"), 14, ink, true).pad(8, 13).tap {
-            transcribe(file)
-        }, WRAP)
-        if (remove != null) line.add(label(t("빼기", "Remove"), 14, danger).pad(8, 13).tap { remove(file) }, WRAP)
-        if (!file.transcription.isNullOrBlank()) {
-            parent.add(label(t("전사 완료", "Transcribed"), 12, muted))
+        val play = label("", 15, ink, true).pad(2, 13).tap { media.play(file) }.voiceButton()
+        line.fill(play)
+        if (remove != null) line.add(label(t("빼기", "Remove"), 14, danger).pad(8, 14).tap { remove(file) }.voiceButton(), WRAP)
+        val busy = file.id == processing || VoiceService.transcribing(file)
+        val interrupted = !busy && status in listOf("pending", "processing")
+        val fallback = status == "failed" || interrupted
+        val partial = !file.transcription.isNullOrBlank() && (fallback || busy)
+        val info = parent.add(col())
+        val state = info.add(label("", 13, muted))
+        val actions = info.add(row(), top = 6)
+        var issue: CaptureIssue? = null
+        val help = label("", 14, ink, true).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+        }.pad(4, 10).tap { media.settings(issue) }.voiceButton()
+        val retry = label("", 14, ink, true).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+        }.pad(4, 10).tap {
+            if (issue == CaptureIssue.SILENT && recordAgain != null) recordAgain()
+            else transcribe?.invoke(file)
+        }.voiceButton()
+        actions.fill(help)
+        actions.fill(retry, 6)
+        media.audioInfo(file, fallback) { millis, reason ->
+            val time = if (millis > 0L) "  " + voiceTime(millis) else ""
+            play.text = "▶  " + t("녹음", "Audio") + time
+            issue = when {
+                busy -> null
+                interrupted -> CaptureIssue.INTERRUPTED
+                status == "failed" -> reason ?: if (!OfflineSpeech.available(this)) CaptureIssue.UNAVAILABLE else CaptureIssue.FAILED
+                else -> null
+            }
+            val problem = issue
+            state.text = when {
+                busy -> t("기기에서 전사 중…", "Transcribing on device…")
+                problem != null -> issueText(problem) + if (partial) t(" · 임시 전사문", " · Preview") else ""
+                !file.transcription.isNullOrBlank() -> t("전사 완료", "Transcribed")
+                else -> t("기기 내 전사", "On-device transcription")
+            }
+            state.setTextColor(if (problem != null) danger else muted)
+            info.visibility = if (transcribe != null || busy || fallback || !file.transcription.isNullOrBlank()) View.VISIBLE else View.GONE
+            actions.visibility = if (!busy && transcribe != null && (fallback || remove != null || file.transcription.isNullOrBlank()))
+                View.VISIBLE else View.GONE
+            help.visibility = if (problem != null) View.VISIBLE else View.GONE
+            help.text = if (problem in listOf(CaptureIssue.SILENT, CaptureIssue.WEAK, CaptureIssue.PERMISSION))
+                t("마이크 확인", "Check mic") else t("기기 내 전사", "Voice settings")
+            retry.text = when {
+                problem == CaptureIssue.SILENT && recordAgain != null -> t("다시 녹음", "Record again")
+                fallback -> t("다시 전사", "Retry")
+                else -> t("전사", "Transcribe")
+            }
+            retry.background = shape(panel, 24)
+        }
+        val transcript = file.transcription.orEmpty()
+        if (transcript.isNotBlank() && !bodyText.contains(transcript)) {
+            info.add(label(transcript, 14, muted).apply {
+                maxLines = 3
+                ellipsize = TextUtils.TruncateAt.END
+            }.tap {
+                alert().setTitle(if (partial) t("임시 전사문", "Partial transcript") else t("전사문", "Transcript"))
+                    .setMessage(transcript).setPositiveButton(t("닫기", "Close"), null).show()
+            }, top = 4)
         }
     }
 }
@@ -151,7 +206,10 @@ internal fun MainActivity.noteList(parent: LinearLayout, notes: List<Note>) {
                     text.setOnClickListener { if (text.selectionStart < 0) editNote(note) }
                 }
             }
-            attachments(entry, note.attachments)
+            attachments(entry, note.attachments, status = note.transcriptionStatus, bodyText = note.text,
+                recordAgain = { quickRecord() }) { file ->
+                VoiceService.retry(this, note, file)
+            }
         }
     }
     if (notes.size > pageLimit) parent.add(button(t("더 보기", "Show more")) {
@@ -206,15 +264,36 @@ internal fun MainActivity.editNote(note: Note? = null, pending: Note? = null) {
     }
     currentEdit = ::snapshot
     var saved = false
+    var savedId = id
+    var open = true
+    var processing: String? = null
+    lateinit var transcribe: (Attachment) -> Unit
+    lateinit var recordAgain: () -> Unit
     fun draw() {
         preview.removeAllViews()
-        attachments(preview, files, { files = files - it; draw() }) { file ->
+        attachments(preview, files, { files = files - it; draw() }, status, processing,
+            input.text.toString(), recordAgain, transcribe)
+    }
+    transcribe = { file ->
+        if (processing == null && !VoiceService.transcribing(file)) {
+            val originalText = input.text.toString()
+            processing = file.id
+            status = "pending"
+            draw()
             media.transcribe(file) { text ->
-                files = files.map { if (it.id == file.id) it.copy(transcription = text) else it }
-                status = "completed"
-                if (input.length() > 0) input.append("\n")
-                input.append(text)
-                draw()
+                processing = null
+                if (open && !saved && file in files) {
+                    status = if (text.isNullOrBlank()) "failed" else "completed"
+                    if (!text.isNullOrBlank()) {
+                        files = files.map { if (it == file) file.copy(transcription = text) else it }
+                        if (originalText.isEmpty() && input.text.isEmpty()) input.setText(text)
+                    }
+                    draw()
+                } else if (saved) {
+                    val current = store.notes().firstOrNull { it.id == savedId }
+                    current?.withRecognition(file, text)?.let { store.save(it, expected = current) }
+                    if (editorBack == null) render(true)
+                }
             }
         }
     }
@@ -226,16 +305,18 @@ internal fun MainActivity.editNote(note: Note? = null, pending: Note? = null) {
     pasteFiles = ::addFiles
     options.add(actionIcon("photo", t("사진", "Photos")) { media.photos(::addFiles) }, 48, 48)
     options.add(actionIcon("paste", t("사진 붙여넣기", "Paste image")) { media.paste(::addFiles) }, 48, 48)
-    options.add(actionIcon("mic", t("녹음", "Record")) { media.record { audio ->
-        addFiles(listOf(audio))
-        media.transcribe(audio) { text ->
-            files = files.map { if (it.id == audio.id) it.copy(transcription = text) else it }
-            status = "completed"
-            if (input.length() > 0) input.append("\n")
-            input.append(text)
-            draw()
+    recordAgain = {
+        media.record { audio ->
+            if (captureIssue(audio) == CaptureIssue.SILENT || !OfflineSpeech.available(this)) {
+                status = "failed"
+                addFiles(listOf(audio))
+            } else {
+                addFiles(listOf(audio))
+                transcribe(audio)
+            }
         }
-    } }, 48, 48)
+    }
+    options.add(actionIcon("mic", t("녹음", "Record"), recordAgain), 48, 48)
     options.fill(label(t("더 보기", "More"), 14, ink, true).apply { gravity = Gravity.END }.pad(6, 13).tap {
         alert().setItems(arrayOf(t("음성 파일", "Audio file"), t("받아쓰기", "Dictate"))) { _, i ->
             when (i) {
@@ -257,6 +338,7 @@ internal fun MainActivity.editNote(note: Note? = null, pending: Note? = null) {
     }
     editorBack = ::cancel
     dialog.setOnDismissListener {
+        open = false
         editorBack = null
         originalEdit = null
         currentEdit = null
@@ -281,7 +363,8 @@ internal fun MainActivity.editNote(note: Note? = null, pending: Note? = null) {
         if (note != null && store.notes().firstOrNull { it.id == note.id } != note) {
             confirm(t("원래 노트가 바뀌었어요. 새 노트로 저장할까요?", "The original has changed. Save as a new note?"),
                 t("새로 저장", "Save a copy")) {
-                if (store.save(snapshot().copy(id = uuid(), text = text))) {
+                savedId = uuid()
+                if (store.save(snapshot().copy(id = savedId, text = text))) {
                     saved = true
                     dialog.dismiss()
                     render(true)

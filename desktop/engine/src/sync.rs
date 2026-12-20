@@ -11,24 +11,71 @@ struct Git<'a> {
     token: &'a str,
     repo: &'a str,
 }
-impl Git<'_> {
+#[path = "onboarding.rs"]
+mod onboarding;
+pub(super) use onboarding::{discover, prepare};
+
+impl<'a> Git<'a> {
+    fn new(token: &'a str, repo: &'a str) -> Self {
+        Self {
+            agent: ureq::AgentBuilder::new()
+                .timeout(std::time::Duration::from_secs(40))
+                .redirects(0)
+                .build(),
+            token,
+            repo,
+        }
+    }
     fn request(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value> {
-        let uri = if path == "@owner" {
-            "https://api.github.com/user".into()
-        } else {
-            format!("https://api.github.com/repos/{}{}", self.repo, path)
-        };
+        self.api(
+            method,
+            &format!("/repos/{}{}", self.repo, path),
+            body,
+            false,
+        )
+    }
+    fn api(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+        allow_missing: bool,
+    ) -> Result<Value> {
+        let uri = format!("https://api.github.com{path}");
         let req = self
             .agent
             .request(method, &uri)
             .set("Accept", "application/vnd.github+json")
             .set("User-Agent", "Teum-Desktop")
             .set("Authorization", &format!("Bearer {}", self.token));
-        let res = match body {
+        #[cfg(test)]
+        let response = offline_sync::send(&req, body);
+        #[cfg(not(test))]
+        let response = match body {
             Some(v) => req.send_json(v),
             None => req.call(),
+        };
+        let res = response.or_else(|error| -> Result<ureq::Response> {
+            match error {
+                ureq::Error::Status(404, response) if allow_missing => Ok(response),
+                ureq::Error::Status(401, _) => {
+                    Err("토큰이 올바르지 않거나 만료됐어요. 새 토큰으로 다시 시도하세요.".into())
+                }
+                ureq::Error::Status(403 | 429, _) => {
+                    Err("GitHub의 저장소 권한과 요청 한도를 확인하세요.".into())
+                }
+                ureq::Error::Status(404, _) => {
+                    Err("비공개 저장소를 찾지 못했어요. 토큰의 접근 범위를 확인하세요.".into())
+                }
+                ureq::Error::Status(422, _) if path == "/user/repos" => {
+                    Err("저장소를 만들지 못했어요. 기존 백업을 다시 검색하세요.".into())
+                }
+                _ => Err("GitHub에 연결하지 못했어요. 네트워크와 권한을 확인하세요.".into()),
+            }
+        })?;
+        if allow_missing && res.status() == 404 {
+            return Ok(Value::Null);
         }
-        .map_err(|_| "GitHub에 연결하지 못했습니다. 권한과 원격 변경을 확인하세요.")?;
         if !(200..300).contains(&res.status()) {
             return Err(MISSING.into());
         }
@@ -54,7 +101,11 @@ impl Git<'_> {
         if let Some((_, tag)) = previous {
             req = req.set("If-None-Match", tag);
         }
-        let res = req.call().map_err(|_| "GitHub 변경 확인에 실패했습니다.")?;
+        #[cfg(test)]
+        let response = offline_sync::send(&req, None);
+        #[cfg(not(test))]
+        let response = req.call();
+        let res = response.map_err(|_| "GitHub 변경 확인에 실패했습니다.")?;
         if res.status() == 304 {
             return Ok(previous.is_some());
         }
@@ -310,6 +361,39 @@ fn remote_note(
         deleted: None,
     })
 }
+// This JSON is public to repository readers. Only the encrypted note contains speech.
+fn audio_sidecar(n: &Note, rec: &str, id: &str, name: &str, data: &[u8]) -> Value {
+    let duration = n
+        .track()
+        .and_then(|t| t["duration"].as_f64())
+        .unwrap_or(0.0);
+    json!({"id":rec,"noteId":id,"fileName":name,"duration":duration,"fileSize":data.len(),
+        "createdAt":(n.date as f64/1000.)-978307200., "transcription":"",
+        "sha256Hash":format!("{:x}",Sha256::digest(data))})
+}
+
+// A recording cached from an earlier backup is not present in the next
+// repository. A new note there must include its audio and JSON together.
+fn needs_audio_upload(n: &Note, home: &Path) -> Result<bool> {
+    let refs = &n.row["audioRecordingIds"];
+    if refs.is_null() && n.audio.is_none() {
+        return Ok(false);
+    }
+    let tracks = refs.as_array().ok_or(MISSING)?;
+    if tracks.is_empty() && n.audio.is_none() {
+        return Ok(false);
+    }
+    if tracks.len() != 1 || !tracks[0].as_str().is_some_and(valid_id) || n.audio.is_none() {
+        return Err("모든 녹음 원본이 있는 모바일 기기에서 먼저 백업을 연결하세요.".into());
+    }
+    let file = attachment(home, n.audio.as_deref().ok_or(MISSING)?)?;
+    let info = fs::metadata(file).map_err(|_| MISSING)?;
+    if !info.is_file() || !(1..=100_000_000).contains(&info.len()) {
+        return Err(MISSING.into());
+    }
+    Ok(true)
+}
+
 fn publish_note(
     git: &Git<'_>,
     key: &[u8],
@@ -321,17 +405,13 @@ fn publish_note(
     if n.audio_local {
         let name = n.audio.as_deref().ok_or(MISSING)?;
         let data = fs::read(attachment(home, name)?)?;
-        if data.len() > 100_000_000 {
-            return Err("Recording too large".into());
+        if !(1..=100_000_000).contains(&data.len()) {
+            return Err("Invalid recording size".into());
         }
         let rec = n.row["audioRecordingIds"][0].as_str().ok_or(MISSING)?;
         let id = require(&n.row, "id")?;
         let dir = format!("audio/{}/{id}", local(n.date)?.format("%Y/%m"));
-        let duration = n.row["audioMetadata"][0]["duration"]
-            .as_f64()
-            .unwrap_or(0.0);
-        let meta = json!({"id":rec,"noteId":id,"fileName":name,"duration":duration,"fileSize":data.len(),
-            "createdAt":(n.date as f64/1000.)-978307200.,"transcription":"","sha256Hash":format!("{:x}",Sha256::digest(&data))});
+        let meta = audio_sidecar(n, rec, id, name, &data);
         git.put(diff, &format!("{dir}/{name}"), crypt(key, data, true)?)?;
         git.put(
             diff,
@@ -359,14 +439,17 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
         db.marker = None;
         return Ok(());
     }
-    let new_link = op == "connect";
+    let creating = op == "githubCreate";
+    let new_link = matches!(op, "connect" | "githubConnect" | "githubCreate");
     if new_link && db.repo.is_some() {
         return Err("먼저 기존 연결을 해제하세요.".into());
     }
     if !new_link && db.repo.is_none() {
         return Ok(());
     }
-    let login: Value = if new_link {
+    let login: Value = if op == "githubConnect" || creating {
+        onboarding::credentials(v)?
+    } else if new_link {
         teum::dispatch(json!({"op":"pair.open","packet":v["packet"],"code":v["code"]}))?
     } else {
         serde_json::from_slice(&vault::get()?)?
@@ -376,16 +459,9 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
     if db.repo.as_ref().is_some_and(|name| name != repo) {
         return Err(MISSING.into());
     }
-    let git = Git {
-        agent: ureq::AgentBuilder::new()
-            .timeout(std::time::Duration::from_secs(40))
-            .redirects(0)
-            .build(),
-        repo,
-        token,
-    };
+    let git = Git::new(token, repo);
     if new_link {
-        let user = git.get("@owner")?;
+        let user = git.api("GET", "/user", None, false)?;
         if !require(&user, "login")?.eq_ignore_ascii_case(repo.split('/').next().ok_or(MISSING)?) {
             return Err(MISSING.into());
         }
@@ -402,13 +478,25 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
     {
         return Ok(());
     }
+    // Only the repository created by this call may start without a marker.
+    let created_id = if creating {
+        for note in db.notes.values().filter(|n| n.deleted.is_none()) {
+            needs_audio_upload(note, home)?;
+        }
+        Some(onboarding::create(&git)?)
+    } else {
+        None
+    };
     let info = git.get("")?;
     let identity = info["id"].as_u64().ok_or(MISSING)?;
-    if db.repo_id.is_some_and(|id| id != identity) {
+    if created_id.or(db.repo_id).is_some_and(|id| id != identity) {
         return Err(MISSING.into());
     }
     let branch = require(&info, "default_branch")?;
     if info["private"] != true
+        || info["archived"] == true
+        || info["disabled"] == true
+        || info["permissions"]["push"] == false
         || !require(&info, "full_name")?.eq_ignore_ascii_case(repo)
         || !branch
             .bytes()
@@ -445,22 +533,31 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
             return Err(MISSING.into());
         }
     }
-    let marker_sha = files.get(MARKER).ok_or(MISSING)?;
-    if db.marker.as_deref() != Some(marker_sha) {
-        db.base.clear();
-    }
     let keydata = teum::dispatch(json!({"op":"backup.derive","seed":login["seed"]}))?;
     let key = Zeroizing::new(STANDARD.decode(require(&keydata, "key")?)?);
-    let marker: Value = serde_json::from_slice(&crypt(
-        &key,
-        git.blob(files.get(MARKER).ok_or(MISSING)?)?,
-        false,
-    )?)?;
-    if marker["encryption"]["algorithm"] != "AES-256-GCM"
-        || marker["encryption"]["keyDerivation"] != "BIP39"
-        || marker["version"] != "3.0"
-    {
-        return Err(MISSING.into());
+    let mut diff = vec![];
+    let marker_sha = if creating {
+        if files.keys().any(|k| k != "README.md") {
+            return Err(MISSING.into());
+        }
+        let data = serde_json::to_vec(&onboarding::marker()?)?;
+        git.put(&mut diff, MARKER, crypt(&key, data, true)?)?;
+        require(&diff[0], "sha")?.to_owned()
+    } else {
+        let sha = files.get(MARKER).ok_or(MISSING)?;
+        let bytes = crypt(&key, git.blob(sha)?, false)
+            .map_err(|_| "복구 문구로 백업을 열지 못했어요. 단어와 순서를 확인하세요.")?;
+        let marker: Value = serde_json::from_slice(&bytes)?;
+        if marker["encryption"]["algorithm"] != "AES-256-GCM"
+            || marker["encryption"]["keyDerivation"] != "BIP39"
+            || marker["version"] != "3.0"
+        {
+            return Err(MISSING.into());
+        }
+        sha.clone()
+    };
+    if db.marker.as_deref() != Some(&marker_sha) {
+        db.base.clear();
     }
     let manifest = match files.get(media::PATH) {
         Some(sha) => media::Manifest::parse(&git.blob(sha)?)?,
@@ -487,12 +584,16 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
         Some(sha) => Some(serde_json::from_slice(&git.blob(sha)?)?),
         None => None,
     };
-    verify_index(&db.base, &paths, index.as_ref())?;
+    if !creating {
+        verify_index(&db.base, &paths, index.as_ref())?;
+    }
     let (writes, deletes) = reconcile(db, remote)?;
     downloads.install(db)?;
-    let mut diff = vec![];
     for id in writes {
         let n = db.notes.get_mut(&id).ok_or(MISSING)?;
+        if !paths.contains_key(&id) {
+            n.audio_local = needs_audio_upload(n, home)?;
+        }
         let path = paths.get(&id).cloned().unwrap_or(format!(
             "notes/{}/{}.enc",
             local(n.date)?.format("%Y/%m"),
@@ -545,7 +646,7 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
         vault::set(&Zeroizing::new(serde_json::to_vec(&login)?))?;
     }
     db.repo_id = Some(identity);
-    db.marker = Some(marker_sha.clone());
+    db.marker = Some(marker_sha);
     db.repo = Some(repo.to_string());
     db.base = base;
     db.head = Some(final_head);
@@ -569,6 +670,21 @@ mod tests {
             photos: BTreeMap::new(),
         }
     }
+    #[test]
+    fn clear_sidecar_has_no_speech_or_recognition_state() {
+        let mut n = note(A, "private words");
+        n.row["audioRecordingIds"] = json!([B]);
+        n.row["audioMetadata"] = json!([{"id":A,"duration":2},{"id":B,"duration":13,
+            "transcription":"private words","transcriptionError":"private error","transcriptionStatus":"permission"}]);
+        let value = audio_sidecar(&n, B, A, "take.m4a", &[1, 2, 3]);
+        assert_eq!(value["transcription"], "");
+        assert_eq!(value["duration"], 13.0);
+        assert!(value.get("transcriptionStatus").is_none());
+        assert!(value.get("transcriptionError").is_none());
+        assert!(!value.to_string().contains("private"));
+        assert_eq!(n.track().unwrap()["transcription"], "private words");
+    }
+
     #[test]
     fn partial_tree_cannot_remove_a_local_note() {
         let mut remote = BTreeMap::from([(A.to_string(), "note".to_string())]);

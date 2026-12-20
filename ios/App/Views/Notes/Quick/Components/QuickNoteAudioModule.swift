@@ -77,7 +77,7 @@ import SwiftUI
                 duration: metadata.duration,
                 fileSize: metadata.fileSize,
                 createdAt: metadata.createdAt,
-                transcription: nil
+                transcription: audioService.savedPreview.isEmpty ? nil : audioService.savedPreview
             )
 
             dayNoteManager.saveAudioRecordingDirectly(audioRecording)
@@ -85,7 +85,7 @@ import SwiftUI
             let newNote = DayNote(
                 id: noteID,
                 date: Date(),
-                text: "🎙️ Voice note",
+                text: "",
                 audioRecordingIds: [metadata.id],
                 transcriptionStatus: .pending
             )
@@ -123,7 +123,7 @@ import SwiftUI
             let note = DayNote(
                 id: noteId,
                 date: Date(),
-                text: "🎙️ Voice note",
+                text: "",
                 audioRecordingIds: [pending.id],
                 transcriptionStatus: .pending
             )
@@ -141,29 +141,33 @@ import SwiftUI
     @MainActor
     enum SavedVoiceTranscription {
         private static var tail: Task<Void, Never>?
+        private static var queued: Set<UUID> = []
+
+        static func isQueued(_ note: DayNote) -> Bool {
+            guard let id = note.audioRecordingIds?.first else { return false }
+            return queued.contains(id)
+        }
 
         static func enqueue(_ url: URL, note: DayNote, recording: AudioRecording, manager: DayNoteManager) {
+            guard url.lastPathComponent == recording.fileName, queued.insert(recording.id).inserted else { return }
+            let job = VoiceTranscriptionJob(note: note, recording: recording)
             let previous = tail
             tail = Task {
+                defer { queued.remove(recording.id) }
                 await previous?.value
                 let result = try? await SpeechRecognitionService.shared.transcribeAudioFile(at: url)
-                // Avoid reviving a deleted note, replacing an edit or reattaching a removed take.
-                guard var latest = manager.loadNotes().first(where: { $0.id == note.id }),
-                      latest.audioRecordingIds?.contains(recording.id) == true,
-                      var audio = manager.audioRecordings(for: note.id).first(where: { $0.id == recording.id }),
-                      audio.fileName == url.lastPathComponent else { return }
-                if let result {
-                    audio.transcription = result.text
-                    audio.transcriptionLanguage = result.detectedLanguage
-                    manager.saveAudioRecordingDirectly(audio)
-                    if latest.text == note.text, latest.text.isEmpty || latest.text == "🎙️ Voice note" {
-                        latest.text = result.text
+                guard let latest = manager.loadNotes().first(where: { $0.id == note.id }),
+                      let audio = manager.audioRecordings(for: note.id).first(where: { $0.id == recording.id }),
+                      let update = job.resolve(note: latest, audio: audio, result: result) else { return }
+                var updated = update.note
+                if result != nil {
+                    manager.saveAudioRecordingDirectly(update.audio)
+                    if manager.loadAudioRecordings().first(where: { $0.id == audio.id })?.transcription != update.audio.transcription,
+                       latest.audioRecordingIds?.first == audio.id {
+                        updated.transcriptionStatus = .failed
                     }
-                    latest.transcriptionStatus = .completed
-                } else {
-                    latest.transcriptionStatus = .failed
                 }
-                manager.saveNote(latest)
+                manager.saveNote(updated)
             }
         }
     }

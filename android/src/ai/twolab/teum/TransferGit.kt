@@ -24,7 +24,7 @@ private fun JSONObject.sha(): String = getString("sha").also { require(shaPatter
 private val month = DateTimeFormatter.ofPattern("yyyy/MM", Locale.ROOT).withZone(ZoneId.systemDefault())
 private fun Long.ym() = month.format(Instant.ofEpochMilli(this))
 private fun ByteArray.hash() = MessageDigest.getInstance("SHA-256").digest(this).syncHex()
-private class GitHttpError(val status: Int) : IllegalStateException(when (status) {
+internal class GitHttpError(val status: Int) : IllegalStateException(when (status) {
     401 -> "GitHub rejected this token. Check the token or its expiration date."
     403 -> "GitHub denied access. Check repository permissions and API limits."
     404 -> "Backup not found. Check the repository name and token access."
@@ -38,6 +38,25 @@ internal fun ownedBackupName(login: String, source: String): String {
     val name = repoName(if ('/' in path) path else "$login/$path")
     require(name.substringBefore('/').equals(login, true)) { "Use the account that owns this backup." }
     return name
+}
+
+internal fun validGitCredential(value: String) = value.matches(Regex("[A-Za-z0-9_-]{1,1024}"))
+
+/** The null option always starts a new backup. Selecting an existing backup is explicit even with one result. */
+internal class GitBackups(val login: String) {
+    init { require(login.matches(Regex("[a-zA-Z0-9-]{1,39}"))) }
+
+    private val found = linkedSetOf<String>()
+    val options: List<String?> get() = found.toList() + listOf(null)
+    var unverified = 0
+        private set
+
+    fun consider(fullName: String, privateRepo: Boolean, marked: (String) -> Boolean) {
+        if (!privateRepo || !fullName.substringBefore('/').equals(login, true) ||
+            !fullName.substringAfter('/', "").startsWith("mono-backup-")) return
+        val name = repoName(fullName)
+        if (marked(name)) found.add(name) else unverified++
+    }
 }
 
 // Unindexed nonempty legacy snapshots are readable. Before any remote deletion can reach
@@ -65,7 +84,7 @@ private fun InputStream.body(size: Int): ByteArray {
 internal class GitApi(private val token: String) {
     // This is a read-only hint. Never trust it for a write, or if local changes are pending.
     fun unchanged(repo: String, head: String, p: android.content.SharedPreferences): Boolean {
-        require(token.all { it.isLetterOrDigit() || it == '_' || it == '-' })
+        require(validGitCredential(token))
         val base = repoName(repo)
         val tag = if (p.getString("validatorHead", null) == head) p.getString("validator", null) else null
         val c = URL("https://api.github.com/repos/$base/commits?per_page=1").openConnection() as HttpURLConnection
@@ -92,7 +111,7 @@ internal class GitApi(private val token: String) {
 
     private fun request(path: String, method: String = "GET", json: JSONObject? = null, blob: ByteArray? = null, raw: Boolean = false): ByteArray {
         checkActive()
-        require(token.all { it.isLetterOrDigit() || it == '_' || it == '-' }) { "Invalid GitHub token" }
+        require(validGitCredential(token)) { "Invalid GitHub token" }
         val c = URL("https://api.github.com/$path").openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 15000
@@ -134,8 +153,8 @@ internal class GitApi(private val token: String) {
         require(shaPattern.matches(sha))
         return request("$base/git/blobs/$sha", raw = true)
     }
-    fun discover(source: String = ""): List<String> {
-        val login = get("user").getString("login")
+    fun discover(source: String = ""): GitBackups {
+        val account = GitBackups(get("user").getString("login"))
         fun marked(name: String): Boolean {
             // A candidate only. Envelope.verify must decrypt the marker before any local or remote change.
             return try {
@@ -146,29 +165,25 @@ internal class GitApi(private val token: String) {
             }
         }
         if (source.isNotBlank()) {
-            val name = ownedBackupName(login, source)
+            val name = ownedBackupName(account.login, source)
             val info = get("repos/$name")
             val full = repoName(info.getString("full_name"))
-            require(full.equals(name, true) && info.getBoolean("private") && marked(full)) {
-                "Check the private backup repository and Contents permission."
-            }
-            return listOf(full)
+            require(full.equals(name, true) && info.getBoolean("private"))
+            account.consider(full, true, ::marked)
+            check(account.unverified == 0) { "Check the private backup repository and Contents permission." }
+            return account
         }
-        val found = mutableListOf<String>()
         var page = 1
         while (true) {
             val data = request("user/repos?visibility=private&affiliation=owner&sort=updated&per_page=100&page=$page")
             val repos = JSONArray(String(data, Charsets.UTF_8))
             for (r in repos.objects()) {
-                val name = r.getString("full_name")
-                if (!r.getBoolean("private") || !name.startsWith("$login/mono-backup-")) continue
-                repoName(name)
-                if (marked(name)) found.add(name)
+                account.consider(r.getString("full_name"), r.getBoolean("private"), ::marked)
             }
             if (repos.length() < 100) break
             page++
         }
-        return found
+        return account
     }
 }
 
@@ -440,30 +455,38 @@ private class Restore(private val rev: Revision, private val crypto: Envelope, p
 internal object GitBackup {
     private fun prefs(c: Context) = c.getSharedPreferences("teum-sync", Context.MODE_PRIVATE)
 
-    @Synchronized fun connect(c: Context, token: String, seed: String, source: String?) {
+    @Synchronized fun connect(c: Context, token: String, seed: String, source: String?, expectedOwner: String? = null) {
         val p = prefs(c)
         check(!p.contains("repo")) { "Disconnect the existing repository first" }
         val api = GitApi(token)
         val crypto = Envelope(seed)
         try {
-            val repo = source ?: api.post("user/repos", obj("name" to "mono-backup-" + uuid().take(6).lowercase(Locale.ROOT),
+            val owner = api.get("user").getString("login")
+            require(expectedOwner == null || owner.equals(expectedOwner, true))
+            val repo = source?.let { ownedBackupName(owner, it) } ?: api.post("user/repos", obj("name" to "mono-backup-" + uuid().take(6).lowercase(Locale.ROOT),
                 "private" to true, "auto_init" to true)).getString("full_name")
-            require(api.get("user").getString("login").equals(repo.substringBefore('/'), true)) {
+            require(owner.equals(repo.substringBefore('/'), true)) {
                 "The backup must belong to the authenticated account"
             }
             val revision = Revision(api, repo)
-            if (source != null) crypto.verify(revision)
-            Vault(c).save("github", obj("token" to token, "seed" to seed).toString())
-            check(p.edit().clear().putString("repo", repo).putLong("identity", revision.identity)
-                .putBoolean("auto", true).putString("initialHead", if (source == null) revision.head else null)
-                .putString("pending", uuid()).commit())
             try {
-                runSync(c, revision, crypto, automatic = false, restore = false)
+                runSync(c, revision, crypto, automatic = false, restore = false, creating = source == null) { pending ->
+                    // No credentials or active sync jobs before the selected tree and every attachment validate.
+                    val vault = Vault(c)
+                    vault.save("github", obj("token" to token, "seed" to seed).toString())
+                    if (!p.edit().clear().putString("repo", repo).putLong("identity", revision.identity)
+                        .putBoolean("auto", true).putString("initialHead", if (source == null) revision.head else null)
+                        .putString("pending", pending).commit()) {
+                        p.edit().clear().apply()
+                        vault.remove("github")
+                        error("Could not save GitHub settings")
+                    }
+                }
             } catch (error: Exception) {
-                p.edit().putBoolean("error", true).apply()
+                if (p.contains("repo")) p.edit().putBoolean("error", true).apply()
                 throw error
             } finally {
-                Transfer.schedule(c)
+                if (p.contains("repo")) Transfer.schedule(c)
             }
         } finally { crypto.clear() }
     }
@@ -492,20 +515,26 @@ internal object GitBackup {
         }
     }
 
-    private fun runSync(c: Context, revision: Revision, crypto: Envelope, automatic: Boolean, restore: Boolean) {
+    private fun runSync(c: Context, revision: Revision, crypto: Envelope, automatic: Boolean, restore: Boolean,
+        creating: Boolean = false, activate: ((String) -> Unit)? = null) {
         val p = prefs(c)
         val store = Store(c)
+        var opening = activate != null
         fun ensureActive() {
             checkActive()
+            if (opening) {
+                check(!p.contains("repo") && !automatic && !restore)
+                return
+            }
             check(p.getString("repo", null) == revision.repo && (!automatic || p.getBoolean("auto", true)))
             check(p.getLong("identity", revision.identity) == revision.identity) { "Repository identity changed" }
         }
         ensureActive()
-        val pending = p.getString("pending", null)
+        val pending = if (opening) uuid() else p.getString("pending", null)
         val original = store.readAllStrict()
-        val previous = JSONObject(p.getString("blobs", "{}")!!)
-        val base = if (!restore && previous.optString(MARKER) == revision.files[MARKER]) baseline(c) else null
-        val first = revision.head == p.getString("initialHead", null) && !revision.files.containsKey(MARKER)
+        val previous = if (opening) JSONObject() else JSONObject(p.getString("blobs", "{}")!!)
+        val base = if (!opening && !restore && previous.optString(MARKER) == revision.files[MARKER]) baseline(c) else null
+        val first = creating || (!opening && revision.head == p.getString("initialHead", null) && MARKER !in revision.files)
         if (first) {
             check(revision.files.keys.all { it == "README.md" }) { "Unexpected files in new backup repository" }
         }
@@ -548,8 +577,14 @@ internal object GitBackup {
             val notes = outcome.notes
             val merged = fileStore.index(notes)
             ensureActive()
+            if (opening || notes != original) revision.verifyHead()
+            if (activate != null) {
+                check(store.readAllStrict() == original) { "Local notes changed during setup" }
+                activate(requireNotNull(pending))
+                opening = false
+                ensureActive()
+            }
             if (notes != original) {
-                revision.verifyHead()
                 install(c, original, notes, stage, sync = true)
                 p.edit().putString("revision", uuid()).putInt("conflicts", outcome.conflicts).apply()
             }

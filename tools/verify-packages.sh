@@ -19,10 +19,19 @@ test "$(plutil -extract NSSupportsLiveActivities raw "$app/Info.plist")" = true
 echo 'iOS app and widget ARM64, Live Activities capability and stop intent registration passed'
 mac=build/desktop/Teum.app
 linux=build/desktop/Teum-linux-x86_64
+for bundle in "$app" "$widget" "$mac/Contents"; do
+  test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Info.plist")" = 1.0
+  test "$(plutil -extract CFBundleVersion raw "$bundle/Info.plist")" = 10
+done
+test -s "$widget/Assets.car"
+if grep -aq 'TeumVoiceFixture.wav' "$app/Mono"; then echo "Capture fixture in release" >&2; exit 1; fi
+"$BT/aapt2" dump badging "$apk" > build/android/package-info.txt
+grep -q "name='ai.twolab.teum' versionCode='10' versionName='1.0'" build/android/package-info.txt
+echo 'Teum 1.0 (10) app, widget, APK and desktop versions passed'
 codesign --verify --deep --strict "$mac"
 test -x "$linux/Teum"
 file "$linux/teum-engine" | grep -E 'ELF 64-bit .*x86-64'
-for name in index.html app.js style.css; do
+for name in index.html app.js style.css island-geometry.js teum-mark.svg; do
   cmp "desktop/ui/$name" "$mac/Contents/Resources/ui/$name"
   cmp "desktop/ui/$name" "$linux/ui/$name"
 done

@@ -9,7 +9,7 @@
 Teum의 모든 기능은 무료입니다. GitHub 동기화를 사용하려면 본인의 GitHub 계정이 필요합니다.
 
 1. 기존 기기에만 남은 메모를 먼저 안전한 곳에 내보냅니다. 앱을 지우거나 전체 교체를 선택하면 기기에만 있는 메모를 잃을 수 있습니다.
-2. iOS 또는 Android의 GitHub 설정에서 원래 계정의 본인 소유 비공개 저장소에 접근할 수 있는 토큰으로 백업을 찾습니다. 목록에 없으면 토큰의 만료일, 대상 저장소와 Contents 읽기·쓰기 권한을 확인합니다.
+2. iOS, Android 또는 데스크톱의 GitHub 설정에서 원래 계정의 본인 소유 비공개 저장소에 접근할 수 있는 토큰으로 백업을 찾습니다. 목록에 없으면 토큰의 만료일, 대상 저장소와 Contents 읽기·쓰기 권한을 확인합니다.
 3. 이전에 사용한 `mono-backup-*` 저장소를 고르고 원래 복구 문구 20단어를 입력해 메모를 합칩니다. 새 저장소를 만들면 예전 기록이 열리지 않습니다. 앱 소스 저장소에 개인 기록을 올리지 마세요.
 
 ## 새 기기에서 자동 동기화가 안 돼요
@@ -19,6 +19,8 @@ Teum의 모든 기능은 무료입니다. GitHub 동기화를 사용하려면 �
 두 기기에서 저장소 소유자와 이름이 같은지 확인합니다. 두 앱을 열고 먼저 작성한 기기에서 동기화를 실행한 뒤 다른 기기에서 다시 시도하세요. 절전 모드, 네트워크, 첨부 크기나 토큰 만료로 늦어질 수 있습니다. 같은 글을 두 곳에서 동시에 고치면 사본이 생길 수 있습니다. 삭제하기 전에 두 내용을 비교하세요.
 
 ## 녹음과 전사
+
+iOS, Android, Mac에서는 녹음 중에 파형이 움직이는지 확인하세요. 부분 전사는 기기에서 지원하는 모델과 권한이 필요합니다. MacBook은 덮개를 닫으면 내장 마이크가 꺼집니다. 덮개를 열거나 Teum의 마이크 옆 메뉴에서 다른 장치를 선택하고 새로 녹음하세요.
 
 - iPhone에서는 단축어에 Teum 녹음 동작을 추가할 수 있습니다. Android에서는 빠른 설정 타일이나 홈 화면 바로가기를 사용하세요. macOS와 Linux에서는 상단 패널의 마이크를 누릅니다.
 - 마이크 권한과 여유 공간을 확인하고 녹음을 중지해 저장합니다. 전사에 실패해도 먼저 원본이 재생되는지 확인하세요. 지원되는 언어 모델과 음성 인식 권한이 필요할 수 있습니다.
@@ -47,7 +49,7 @@ Teum의 모든 기능은 무료입니다. GitHub 동기화를 사용하려면 �
 All Teum features are free. GitHub sync requires your own GitHub account.
 
 1. First export any local-only entries to safe storage. Removing the app or replacing all data can lose entries that exist only on this device.
-2. In GitHub settings on iOS or Android, look for backups with a token for the original account and a private repository you own. If the list is empty, check token expiry, repository access and read/write permission for Contents.
+2. In GitHub settings on iOS, Android or desktop, look for backups with a token for the original account and a private repository you own. If the list is empty, check token expiry, repository access and read/write permission for Contents.
 3. Select the original `mono-backup-*` repository and enter its 20 recovery words to merge notes. A new repository will not open the old records. Never put personal records in the app’s source repository.
 
 ## Sync another device
@@ -57,6 +59,8 @@ Create a device link file on a connected phone. Open it in Teum on the new devic
 Check that the repository owner and name match on both devices. Open both apps, sync from the device where you last made changes, then try the other one. Power saving, connectivity, attachment size and expired tokens can delay sync. Concurrent edits can create a second copy. Compare both before deleting either.
 
 ## Record and transcribe
+
+Check the waveform while recording on iOS, Android or Mac. Live text needs a supported local model and permission. Closing a MacBook lid disconnects its built-in microphone. Open the lid or choose another input next to the microphone in Teum and record again.
 
 - Add the Teum recording action in Shortcuts on iPhone, or use a Quick Settings tile or home screen shortcut on Android. On macOS and Linux, select the microphone in the top panel.
 - Check microphone access and free space. Stop to save the recording. If transcription fails, first check that the original plays. You may need speech recognition permission and a supported language model.

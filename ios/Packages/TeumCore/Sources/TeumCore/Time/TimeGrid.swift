@@ -44,6 +44,13 @@ public struct TimeGrid: Sendable {
     public static let minutesPerSlot = 15
     public static let slotsPerDay = 24 * 60 / minutesPerSlot
 
+    /// The storage format is always quarter-hour counts, including small widget placeholders.
+    public static func noteCount(in slots: [Int], dot: Int, hourly: Bool) -> Int {
+        let stride = hourly ? 60 / minutesPerSlot : 1
+        guard (0..<(slotsPerDay / stride)).contains(dot) else { return 0 }
+        return slots.dropFirst(dot * stride).prefix(stride).reduce(0, +)
+    }
+
     public let timeZone: TimeZone
     public let weekStart: WeekStart
     private let calendar: Calendar

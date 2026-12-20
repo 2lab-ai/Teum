@@ -47,6 +47,12 @@ make verify-packages
 3. [화면 녹화](../.github/workflows/demos.yml)는 테스트 데이터로 별도 실행한다. iPhone 시뮬레이터와 Android 에뮬레이터에서는 메모를 작성한 뒤 저장 결과를 확인한다. macOS와 Linux에서는 앱의 패널만 캡처하고 Rust 엔진에서 저장된 메모와 D-Day를 다시 읽는다.
 4. 영상은 앱 화면이나 녹화 스크립트가 바뀔 때 갱신된다. `demo-media` 브랜치의 각 `.commit` 파일은 해당 영상을 만든 소스 커밋을 가리킨다. 녹화가 실패한 플랫폼은 이전 영상을 유지한다.
 
+## 데스크톱 아일랜드
+
+macOS의 `make desktop-test`에서 기본 위치와 노치, 창 간격, 공간이 부족한 화면, 다른 앱을 닫은 뒤의 복귀를 검사한다. Node와 Playwright의 WebKit을 쓸 수 있으면 `node tools/tests/island-webkit.mjs desktop/ui /tmp/teum-island-check`로 화면과 검사 결과를 남긴다. 별도 설치한 Playwright는 `NODE_PATH`에 해당 `node_modules` 경로를 지정한다. 이 검사는 임시 기록을 사용하며 실제 마이크나 GitHub에 접근하지 않는다.
+
+실제 Mac에서는 상단 중앙에 다른 앱이 있을 때와 없을 때 각각 접고 펼친다. 클릭 영역이 서로 겹치지 않는지, 메뉴 막대를 가리지 않는지, 창을 바꿔도 작성하던 한글이 남는지 확인한다. 같은 화면 크기에서 밝은 모드와 어두운 모드를 비교하고 모달 바깥에 사각 배경이나 두 번째 테두리가 생기지 않아야 한다.
+
 ## 실제 기기에서 확인할 시나리오
 
 개인 기록이 없는 테스트 기기와 전용 비공개 저장소를 사용한다. 기존 기기를 사용한다면 먼저 ZIP으로 내보내서 다른 위치에서 열리는지 확인한다. 연결 시 양방향 전송이 시작된다. 토큰·복구 문구·연결 파일·인증 코드는 오류 보고에 첨부하지 않는다.
@@ -65,3 +71,11 @@ make verify-packages
 | 연결된 두 기기 | 두 앱을 전경에 두고 한쪽에서 편집한다. 커밋과 상대 기기 갱신 시간을 각각 기록한다. 변경이 없을 때와 오프라인 후 재연결 때도 비교한다. | 별도 새로고침 없이 같은 ID로 반영된다. 변경이 없으면 새 커밋이 생기지 않는다. 오프라인에서 쓴 글이 복구 후 양쪽에 남는다. |
 
 실패를 보고할 때 운영체제와 기기 종류, 실행한 명령 또는 누른 버튼, 기대한 결과와 실제 결과를 기록한다. 녹음 자체와 전사문, 첨부 파일 이름 등 개인 정보는 지운다.
+
+## 1.0 입력과 최초 연결 검사
+
+- Mac에서 `make desktop-test`는 마이크를 열지 않고 PCM에서 AAC로의 왕복과 음량을 검사한다. 이미 한국어 모델이 설치된 macOS 26 이상에서는 `TEUM_KOREAN_FIXTURE`를 허가된 합성 모노 WAV 경로로 지정한다. 인식 모델의 첫 응답, 정지 전 변경 횟수와 저장 파일의 한글 인식 결과를 확인한다.
+- Playwright와 WebKit이 설치돼 있다면 `node tools/tests/island-webkit.mjs`, `node tools/tests/github-setup-webkit.mjs`, `node tools/tests/mac-capture-webkit.mjs`를 실행한다. 마지막 검사는 `make desktop`을 먼저 실행한다. 사용자 저널은 열지 않는다. 가상 인식기 결과로 화면·저장·재시도 동작을 확인한다.
+- Android는 `tools/test-bridge.sh`의 CaptureProbe 및 TransferProbe에서 PCM, 인식 결과 교체와 저장 보호, 기기 내 백업 검사를 수행한다. API 33 이상의 Android에서 인식 모델이 없으면 설정 동작과 재시도를 확인한다. 모델이 있을 때의 정지 전 실제 문장 표시는 별도 검사한다.
+- iOS 시뮬레이터 데모만 `--teum-voice-fixture`와 Documents/TeumVoiceFixture.wav (44.1kHz, 모노) 시험 입력을 받는다. `--teum-setup-preview`로 빈 계정 안내 화면을 연다. 기기용 바이너리에는 시험 음성 경로가 없어야 한다.
+- 데스크톱의 오프라인 GitHub 통합 테스트는 `cargo test --locked --manifest-path desktop/engine/Cargo.toml offline_sync`로 실행한다. 실제 네트워크와 인증 저장소를 대체한 상태에서 요청부터 저널 저장과 다른 기기의 복원까지 검사한다.

@@ -34,7 +34,10 @@
         @MainActor @Published public var currentRecording: AudioRecordingMetadata?
         @MainActor @Published public var recordingTime: TimeInterval = 0
         @MainActor @Published public var playbackTime: TimeInterval = 0
-        @MainActor @Published public var audioLevel: Float = 0
+        @MainActor @Published public private(set) var audioLevel: Float = -160
+        @MainActor @Published public private(set) var lowInput = false
+        @MainActor @Published public private(set) var captureEnded = false
+        @MainActor public private(set) var savedPreview = ""
         @MainActor @Published public var isPermissionGranted = false
 
         // MARK: - Computed Properties
@@ -45,7 +48,7 @@
         }
 
         public var recordingURL: URL? {
-            recorderLock.withLock { audioRecorder?.url }
+            recorderLock.withLock { audioRecorder?.writer.url }
         }
 
         // MARK: - Private Properties
@@ -56,19 +59,11 @@
         @MainActor private var playbackCleanup: Task<Void, Never>?
         @MainActor private var playbackStart: Task<Void, Error>?
         private let recorderLock = NSLock()
-        private var audioRecorder: AVAudioRecorder?
+        private var audioRecorder: MicrophoneCapture?
         private var audioPlayer: AVAudioPlayer?
         private var recordingSession: AVAudioSession
-        private var recordingTimer: Timer?
+        private var recordingTimer: Task<Void, Never>?
         private var playbackTimer: Timer?
-        private var levelTimer: DispatchSourceTimer?
-        private let levelTimerQueue = DispatchQueue(label: "com.mono.audio.levelTimer", qos: .userInteractive)
-
-        // Enhanced duration tracking
-        private var recordingStartTime: Date?
-        private var pausedDuration: TimeInterval = 0
-        private var lastPauseTime: Date?
-
         // Session state management
         private var previousAudioCategory: AVAudioSession.Category?
         private var previousAudioMode: AVAudioSession.Mode?
@@ -102,9 +97,8 @@
         deinit {
             NotificationCenter.default.removeObserver(self)
             // Clean up timers
-            recordingTimer?.invalidate()
+            recordingTimer?.cancel()
             playbackTimer?.invalidate()
-            levelTimer?.cancel()
         }
 
         // MARK: - Directory Management
@@ -159,6 +153,12 @@
         }
 
         private func checkPermissionAsync() async {
+            #if TEUM_CAPTURE && targetEnvironment(simulator)
+            if MicrophoneCapture.useFixture {
+                await MainActor.run { isPermissionGranted = true }
+                return
+            }
+            #endif
             #if os(iOS) && !EXTENSION && canImport(AVFAudio)
                 if #available(iOS 17.0, *) {
                     let permission = AVAudioApplication.shared.recordPermission
@@ -207,6 +207,12 @@
         }
 
         public func requestPermission() async -> Bool {
+            #if TEUM_CAPTURE && targetEnvironment(simulator)
+            if MicrophoneCapture.useFixture {
+                await MainActor.run { isPermissionGranted = true }
+                return true
+            }
+            #endif
             #if os(iOS) && !EXTENSION && canImport(AVFAudio)
                 if #available(iOS 17.0, *) {
                     let granted = await AVAudioApplication.requestRecordPermission()
@@ -251,32 +257,24 @@
             currentRecording = nil
             let url = recordingsDirectory.appendingPathComponent("recording_\(UUID().uuidString).m4a")
             do {
+                #if TEUM_CAPTURE && targetEnvironment(simulator)
+                if !MicrophoneCapture.useFixture { try await activateSession(recording: true) }
+                #else
                 try await activateSession(recording: true)
-                let recorder = try await Task.detached(priority: .userInitiated) { [self] in
-                    let settings: [String: Any] = [
-                        AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-                        AVSampleRateKey: 44100,
-                        AVNumberOfChannelsKey: 1,
-                        AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
-                    ]
-                    let recorder = try AVAudioRecorder(url: url, settings: settings)
-                    recorder.delegate = self
-                    recorder.isMeteringEnabled = true
-                    guard recorder.prepareToRecord(), recorder.record() else {
-                        throw AudioRecordingError.recordingFailed
-                    }
-                    return recorder
+                #endif
+                let recorder = try await Task.detached(priority: .userInitiated) {
+                    try MicrophoneCapture(url: url)
                 }.value
                 guard recorder.isRecording else { throw AudioRecordingError.recordingFailed }
                 recorderLock.withLock { audioRecorder = recorder }
                 recordingTime = 0
-                recordingStartTime = Date()
-                pausedDuration = 0
-                lastPauseTime = nil
+                savedPreview = ""
+                lowInput = false
+                captureEnded = false
                 wasRecordingBeforeInterruption = false
                 state = .recording
+                SpeechRecognitionService.shared.startRealtimeTranscription(for: recorder.writer)
                 startRecordingTimer()
-                startLevelTimer()
             } catch {
                 try? FileManager.default.removeItem(at: url)
                 await finishCapture()
@@ -291,12 +289,13 @@
             let id = Self.signpostLogger.makeSignpostID()
             let interval = Self.signpostLogger.beginInterval("stopRecording", id: id)
             defer { Self.signpostLogger.endInterval("stopRecording", interval) }
-            let url = recorder.url
+            let url = recorder.writer.url
             recordingTime = actualRecordingDuration
             invalidateRecordingTimers()
-            await Task.detached(priority: .userInitiated) { [self] in
-                recorderLock.withLock { recorder.stop() }
-            }.value
+            let speech = SpeechRecognitionService.shared
+            savedPreview = speech.preview.text
+            speech.stopRealtimeTranscription(for: recorder.writer)
+            await Task.detached(priority: .userInitiated) { recorder.stop() }.value
             // A recorder may fail after start (for example when the disk fills up).
             // A nonempty file with decodable samples is required before reporting success.
             let duration = await Task.detached(priority: .userInitiated) { () -> TimeInterval? in
@@ -319,13 +318,9 @@
                 guard lease.beginClose(.recording) else { return }
             }
             invalidateRecordingTimers()
-            recorderLock.withLock {
-                audioRecorder?.delegate = nil
-                audioRecorder = nil
-            }
+            recorderLock.withLock { audioRecorder = nil }
             wasRecordingBeforeInterruption = false
-            lastPauseTime = nil
-            recordingStartTime = nil
+            lowInput = false
             await restoreAudioSessionAsync()
             endBackgroundTask()
             lease.release(.recording)
@@ -334,43 +329,30 @@
 
         @MainActor
         public func pauseRecording() {
-            guard isRecording, state == .recording else { return }
-            recorderLock.withLock { audioRecorder?.pause() }
+            guard isRecording, state == .recording, let recorder = recorderLock.withLock({ audioRecorder }) else { return }
+            recorder.pause()
+            SpeechRecognitionService.shared.stopRealtimeTranscription(for: recorder.writer, pausing: true)
             recordingTime = actualRecordingDuration
-            invalidateRecordingTimers()
-            lastPauseTime = Date()
             state = .paused
+            invalidateRecordingTimers()
         }
 
         @MainActor
         public func resumeRecording() {
-            guard isRecording, state == .paused else { return }
-            // The system can deny resumption during another interruption. Leave
-            // the take paused and stoppable rather than advancing a false timer.
-            guard recorderLock.withLock({ audioRecorder?.record() == true }) else { return }
-            if let pauseTime = lastPauseTime {
-                pausedDuration += Date().timeIntervalSince(pauseTime)
-                lastPauseTime = nil
-            }
-            startRecordingTimer()
-            startLevelTimer()
+            guard isRecording, state == .paused, let recorder = recorderLock.withLock({ audioRecorder }) else { return }
+            // A failed route activation must leave Stop available and the timer frozen.
+            do { try recorder.resume() } catch { return }
+            SpeechRecognitionService.shared.startRealtimeTranscription(for: recorder.writer, resuming: true)
+            lowInput = false
             state = .recording
+            startRecordingTimer()
         }
 
-        // MARK: - Duration Management
-
+        /// Counting written frames excludes audio-session interruptions, pauses,
+        /// and time spent waiting for the microphone or the first buffer.
         @MainActor
         public var actualRecordingDuration: TimeInterval {
-            guard let startTime = recordingStartTime else { return 0 }
-
-            let totalElapsed = Date().timeIntervalSince(startTime)
-
-            // If currently paused, add current pause duration
-            if state == .paused, let pauseTime = lastPauseTime {
-                return totalElapsed - pausedDuration - Date().timeIntervalSince(pauseTime)
-            }
-
-            return totalElapsed - pausedDuration
+            recorderLock.withLock { audioRecorder?.writer.snapshot.elapsed ?? 0 }
         }
 
         // MARK: - File Management
@@ -512,12 +494,25 @@
 
         @MainActor
         private func startRecordingTimer() {
-            recordingTimer?.invalidate()
-            recordingTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    guard isRecording, state == .recording else { return }
-                    recordingTime = actualRecordingDuration
+            recordingTimer?.cancel()
+            guard let recorder = recorderLock.withLock({ audioRecorder }) else { return }
+            recordingTimer = Task { @MainActor [weak self, weak recorder] in
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+                    guard let self, let recorder, isRecording, state == .recording,
+                          recorderLock.withLock({ self.audioRecorder === recorder }) else { return }
+                    let sample = recorder.writer.snapshot
+                    if sample.failed || sample.reachedEnd {
+                        if !captureEnded { captureEnded = true }
+                        return
+                    }
+                    guard recorder.isRecording else {
+                        pauseRecording()
+                        return
+                    }
+                    recordingTime = sample.elapsed
+                    audioLevel = sample.level
+                    if lowInput != sample.lowInput { lowInput = sample.lowInput }
                 }
             }
         }
@@ -536,46 +531,10 @@
         }
 
         @MainActor
-        private func startLevelTimer() {
-            // Cancel any existing timer
-            levelTimer?.cancel()
-
-            // Create a new dispatch source timer that runs on background queue
-            let timer = DispatchSource.makeTimerSource(queue: levelTimerQueue)
-            levelTimer = timer
-
-            // Configure timer to fire every 50ms
-            timer.schedule(deadline: .now(), repeating: .milliseconds(50))
-
-            // Set the event handler
-            timer.setEventHandler { [weak self] in
-                guard let self else { return }
-
-                // Update meters in background
-                let level = recorderLock.withLock {
-                    self.audioRecorder?.updateMeters()
-                    return self.audioRecorder?.averagePower(forChannel: 0) ?? -160
-                }
-
-                Task { @MainActor in
-                    guard self.isRecording, self.state == .recording else { return }
-                    self.audioLevel = level
-                }
-            }
-
-            // Start the timer
-            timer.resume()
-        }
-
-        @MainActor
         private func invalidateRecordingTimers() {
-            recordingTimer?.invalidate()
+            recordingTimer?.cancel()
             recordingTimer = nil
-
-            // Cancel dispatch source timer
-            levelTimer?.cancel()
-            levelTimer = nil
-            audioLevel = 0
+            audioLevel = -160
         }
 
         // MARK: - Metadata Management
@@ -846,28 +805,6 @@
                     pauseRecording()
                 }
                 await checkPermissionAsync()
-            }
-        }
-    }
-
-    // MARK: - AVAudioRecorderDelegate
-
-    extension AudioRecordingService: AVAudioRecorderDelegate {
-        public nonisolated func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
-            if !flag { abortCapture(recorder) }
-        }
-
-        public nonisolated func audioRecorderEncodeErrorDidOccur(_ recorder: AVAudioRecorder, error _: Error?) {
-            abortCapture(recorder)
-        }
-
-        private func abortCapture(_ recorder: AVAudioRecorder) {
-            Task { @MainActor [self] in
-                // Ignore callbacks belonging to a prior take, or to a stop
-                // already validating the file and completing its normal save.
-                guard !lease.closing, recorderLock.withLock({ audioRecorder === recorder }) else { return }
-                recorder.stop()
-                await finishCapture()
             }
         }
     }

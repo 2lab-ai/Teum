@@ -8,7 +8,6 @@
     struct AudioRecordingButton: View {
         @StateObject private var audioService = AudioRecordingService.shared
         @State private var showingPermissionDenied = false
-        @State private var isAnimating = false
         @State private var isBusy = false
         @State private var showingRecordingError = false
         @State private var recordingErrorMessage = ""
@@ -22,25 +21,18 @@
                         .fill(Color.primary)
                         .frame(width: 44, height: 44)
 
-                    if audioService.state == .recording {
-                        Circle()
-                            .stroke(Color.primary.opacity(0.3), lineWidth: 3)
-                            .frame(width: 52, height: 52)
-                            .scaleEffect(isAnimating ? 1.2 : 1.0)
-                            .opacity(isAnimating ? 0 : 1)
-                            .animation(
-                                .easeOut(duration: 1.0)
-                                    .repeatForever(autoreverses: false),
-                                value: isAnimating
-                            )
+                    if isBusy {
+                        ProgressView().tint(Color("backgroundPrimary"))
+                    } else {
+                        Image(systemName: audioService.isRecording ? "stop.fill" : "mic.fill")
+                            .foregroundStyle(Color("backgroundPrimary"))
+                            .font(.system(size: 18, weight: .medium))
                     }
-
-                    Image(systemName: audioService.isRecording ? "stop.fill" : "mic.fill")
-                        .foregroundColor(Color("backgroundPrimary"))
-                        .font(.system(size: 20))
                 }
             }
+            .buttonStyle(.plain)
             .disabled(isBusy)
+            .accessibilityIdentifier(audioService.isRecording ? "editor.stop" : "editor.record")
             .accessibilityLabel(audioService.isRecording ? Text("Stop recording") : Text("Start recording"))
             .alert("Microphone Access Required", isPresented: $showingPermissionDenied) {
                 Button("OK", role: .cancel) {}
@@ -58,9 +50,6 @@
             .onAppear {
                 // Reads the permission; the first tap asks for it.
                 audioService.checkPermission()
-            }
-            .onChange(of: audioService.state, initial: true) { _, newState in
-                isAnimating = newState == .recording
             }
         }
 

@@ -785,3 +785,31 @@
 "settings_section_privacy" = "Privacy";
 "settings.link_previews" = "Show link previews";
 "settings.link_previews.notice" = "When you view a note, Teum requests previews directly from linked websites. They can see the URL and your IP address.";
+
+/* On-device voice preview */
+"voice.saving" = "Saving audio…";
+"voice.paused" = "Paused";
+"voice.pause" = "Pause recording";
+"voice.resume" = "Resume recording";
+"voice.preparing" = "Recording · Preparing speech recognition";
+"voice.live" = "Recording · Live transcript";
+"voice.permission" = "Recording · Allow Speech Recognition in Settings for live text.";
+"voice.unavailable" = "Recording · Live transcription is unavailable on this device.";
+"voice.lowInput" = "Low input. Check your microphone and its connection.";
+"voice.retry" = "Transcribe again on this device";
+"voice.fixture" = "Test audio · Microphone off";
+
+/* First-device GitHub setup */
+"Create a GitHub account" = "Create a GitHub account";
+"1 · GitHub account" = "1 · GitHub account";
+"Have an account? Skip this step. Backup is optional." = "Have an account? Skip this step. Backup is optional.";
+"Which permissions do I need?" = "Which permissions do I need?";
+"Select your own account. For an existing backup, select its private mono-backup repository and allow Contents read and write." = "Select your own account. For an existing backup, select its private mono-backup repository and allow Contents read and write.";
+"To create a private backup, GitHub also requires Administration write access and access to the new repository. You can replace the token after setup." = "To create a private backup, GitHub also requires Administration write access and access to the new repository. You can replace the token after setup.";
+"2 · Create a token" = "2 · Create a token";
+"Choose an expiration date. Tap Generate token, copy it, then return here." = "Choose an expiration date. Tap Generate token, copy it, then return here.";
+"3 · Paste your token" = "3 · Paste your token";
+"Only GitHub receives this token. Searching does not create a repository." = "Only GitHub receives this token. Searching does not create a repository.";
+"voice.settings" = "See microphone levels and a live draft while you record. Audio is saved even when on-device speech recognition is unavailable.";
+"voice.review" = "Audio saved · Review transcription";
+"voice.draft" = "Live transcript draft";

@@ -3,6 +3,8 @@ package ai.twolab.teum
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
+import android.content.res.ColorStateList
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -13,6 +15,8 @@ import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.text.InputType
 import android.view.View
 import android.webkit.MimeTypeMap
@@ -66,7 +70,7 @@ internal fun secretField(a: Activity, title: String) = EditText(a).apply {
     hint = title
 }
 
-class Media(private val a: Activity) {
+class Media(private val a: MainActivity) {
     companion object {
         private const val PHOTOS = 7701
         private const val AUDIO = 7702
@@ -82,7 +86,9 @@ class Media(private val a: Activity) {
             return File(dir, leaf(attachment.fileName)).also { require(it.canonicalFile.parentFile == dir.canonicalFile) }
         }
         fun delete(context: Context, attachment: Attachment) {
-            runCatching { file(context, attachment).delete() }
+            runCatching {
+                if (file(context, attachment).delete() && attachment.kind == "audio") context.markCapture(attachment, null)
+            }
         }
     }
 
@@ -90,8 +96,10 @@ class Media(private val a: Activity) {
     private var onAudio: ((Attachment) -> Unit)? = null
     private var onRecord: ((Attachment) -> Unit)? = null
     private var onSpeech: ((String) -> Unit)? = null
+    private var cancelDictation: (() -> Unit)? = null
 
-    private var playback: AlertDialog? = null
+    private var playback: Dialog? = null
+    private val audioLengths = android.util.LruCache<String, Long>(120)
     private fun t(ko: String, en: String) = a.ioText(ko, en)
 
     private fun open(intent: Intent, code: Int) {
@@ -139,7 +147,9 @@ class Media(private val a: Activity) {
             return
         }
         a.ioToast(t("지금 말하세요.", "Speak now."))
-        OfflineSpeech.listen(a) { text ->
+        cancelDictation?.invoke()
+        cancelDictation = OfflineSpeech.listen(a) { text ->
+            cancelDictation = null
             if (!a.isDestroyed && !a.isFinishing) {
                 if (text.isNullOrBlank()) settings() else done(text)
             }
@@ -221,24 +231,40 @@ class Media(private val a: Activity) {
     fun record(done: ((Attachment) -> Unit)? = null) {
         if (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             onRecord = done
-            a.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), RECORD)
+            val permissions = if (Build.VERSION.SDK_INT >= 33)
+                arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+            else arrayOf(Manifest.permission.RECORD_AUDIO)
+            a.requestPermissions(permissions, RECORD)
             return
         }
-        playback?.dismiss()
-        VoiceService.begin(a as MainActivity, done)
+        stop()
+        VoiceService.begin(a, done)
     }
 
     fun permission(requestCode: Int, grantResults: IntArray) {
         if (requestCode != RECORD && requestCode != SPEECH) return
-        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
-        if (!granted) a.ioToast(t("마이크 사용 권한이 필요합니다.", "Microphone permission is required."))
-        else if (requestCode == RECORD) record(onRecord)
+        // A declined notification request does not prevent recording or saving from Teum.
+        val granted = grantResults.isNotEmpty() &&
+            a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            AlertDialog.Builder(a).setTitle(t("마이크 권한이 필요해요", "Microphone access needed"))
+                .setMessage(t("권한에서 마이크를 허용한 뒤 다시 녹음해 주세요.",
+                    "Allow microphone access in Permissions, then try recording again."))
+                .setPositiveButton(t("설정 열기", "Open settings")) { _, _ ->
+                    runCatching { a.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", a.packageName, null))) }
+                }.setNegativeButton(android.R.string.cancel, null).show()
+        } else if (requestCode == RECORD) record(onRecord)
         else onSpeech?.let(::dictate)
         onRecord = null
         onSpeech = null
     }
 
-    fun stop() { playback?.dismiss() }
+    fun stop() {
+        cancelDictation?.invoke()
+        cancelDictation = null
+        playback?.dismiss()
+    }
 
     fun thumbnail(attachment: Attachment): View {
         val size = (84 * a.resources.displayMetrics.density).toInt()
@@ -302,62 +328,178 @@ class Media(private val a: Activity) {
         video?.start()
     }
 
+    internal fun audioInfo(audio: Attachment, failed: Boolean, show: (Long, CaptureIssue?) -> Unit) {
+        val known = a.captureIssue(audio)
+        val cached = audioLengths.get(audio.fileName)
+        show(voiceDuration(audio.duration, cached), known)
+        if (cached != null && (!failed || known != null)) return
+        val app = a.applicationContext
+        imagePool.execute {
+            val source = runCatching { file(app, audio) }.getOrNull() ?: return@execute
+            val millis = voiceDuration(audio.duration, cached ?: encodedDuration(source))
+            val legacy = if (failed && known == null && millis in 1L..120_000L)
+                OfflineSpeech.inspectInput(app, source) else null
+            a.runOnUiThread {
+                if (!a.isDestroyed && !a.isFinishing) {
+                    if (millis > 0) audioLengths.put(audio.fileName, millis)
+                    show(millis, known ?: legacy)
+                }
+            }
+        }
+    }
+
     fun play(attachment: Attachment) {
-        playback?.dismiss()
+        stop()
         val player = MediaPlayer()
-        val seek = SeekBar(a)
-        val pause = Button(a).apply { text = "Ⅱ" }
-        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; addView(seek); addView(pause) }
-        val dialog = AlertDialog.Builder(a).setTitle(t("녹음 재생", "Recording"))
-            .setView(box).setNegativeButton(android.R.string.cancel, null).create()
+        val body = a.col().pad(20, 18)
+        val header = body.add(a.row())
+        header.add(a.icon("wave", a.ink), 20, 20)
+        header.fill(a.label(t("녹음 재생", "Recording"), 16, a.ink, true), 8)
+        val time = header.add(a.label("00:00", 21, a.ink, true).apply { fontFeatureSettings = "tnum" }, WRAP, left = 8)
+        val total = header.add(a.label("", 14, a.muted).apply { fontFeatureSettings = "tnum" }, WRAP, left = 5)
+        val seek = body.add(SeekBar(a).apply {
+            contentDescription = t("재생 위치", "Playback position")
+            progressTintList = ColorStateList.valueOf(a.ink)
+            thumbTintList = ColorStateList.valueOf(a.ink)
+            progressBackgroundTintList = ColorStateList.valueOf(a.rule)
+            isEnabled = false
+        }, h = 52, top = 12)
+        val actions = body.add(a.row(), top = 10)
+        val dialog = a.voicePanel(body, cancelable = true)
+        actions.add(a.button(t("닫기", "Close")) { dialog.dismiss() }.voiceButton(), 0, weight = 1f)
+        val toggle = a.button(t("준비 중", "Loading"), true) {}.voiceButton()
+        toggle.isEnabled = false
+        actions.add(toggle, 0, weight = 1.45f, left = 10)
+        var dragging = false
+        var ended = false
+        var second = -1
+        fun progress(millis: Int) {
+            if (second == millis / 1000) return
+            second = millis / 1000
+            val clock = voiceTime(millis.toLong())
+            time.text = clock
+            if (Build.VERSION.SDK_INT >= 30) seek.stateDescription = "$clock ${total.text}"
+        }
         val ticker = object : Runnable {
             override fun run() {
                 if (!dialog.isShowing) return
-                if (!seek.isPressed) seek.progress = player.currentPosition
-                seek.postDelayed(this, 250)
+                if (!dragging) {
+                    seek.progress = player.currentPosition
+                    progress(seek.progress)
+                }
+                seek.postDelayed(this, 150)
             }
         }
-        dialog.setOnDismissListener { seek.removeCallbacks(ticker); player.release() }
-        player.setOnErrorListener { _, _, _ -> dialog.dismiss(); a.ioToast(t("재생할 수 없습니다.", "Playback failed.")); true }
-        player.setOnCompletionListener { pause.text = "▶" }
-        player.setOnPreparedListener {
-            seek.max = player.duration
-            seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) { if (user) player.seekTo(value) }
-                override fun onStartTrackingTouch(bar: SeekBar) {}
-                override fun onStopTrackingTouch(bar: SeekBar) {}
-            })
-            pause.setOnClickListener {
-                if (player.isPlaying) { player.pause(); pause.text = "▶" }
-                else { player.start(); pause.text = "Ⅱ" }
+        fun resume() {
+            if (ended) {
+                player.seekTo(0L, MediaPlayer.SEEK_CLOSEST)
+                ended = false
             }
             player.start()
+            toggle.text = t("일시정지", "Pause")
+            seek.removeCallbacks(ticker)
             seek.post(ticker)
         }
+        dialog.setOnDismissListener {
+            seek.removeCallbacks(ticker)
+            player.release()
+            if (playback === dialog) playback = null
+        }
+        player.setOnErrorListener { _, _, _ ->
+            if (dialog.isShowing) {
+                dialog.dismiss()
+                a.ioToast(t("재생할 수 없어요.", "Playback failed."))
+            }
+            true
+        }
+        player.setOnCompletionListener {
+            if (!dialog.isShowing) return@setOnCompletionListener
+            seek.removeCallbacks(ticker)
+            ended = true
+            toggle.text = t("다시 재생", "Replay")
+            if (!dragging) {
+                seek.progress = seek.max
+                progress(seek.max)
+            }
+        }
+        player.setOnPreparedListener {
+            if (!dialog.isShowing) return@setOnPreparedListener
+            seek.max = player.duration.coerceAtLeast(1)
+            audioLengths.put(attachment.fileName, seek.max.toLong())
+            total.text = "/ " + voiceTime(seek.max.toLong())
+            progress(0)
+            seek.isEnabled = true
+            toggle.isEnabled = true
+            fun moveTo(value: Int) {
+                ended = false
+                player.seekTo(value.toLong(), MediaPlayer.SEEK_CLOSEST)
+                if (!player.isPlaying) toggle.text = t("재생", "Play")
+            }
+            seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
+                    if (user) {
+                        progress(value)
+                        if (!dragging) moveTo(value) // Keyboard and accessibility actions
+                    }
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) { dragging = true }
+                override fun onStopTrackingTouch(bar: SeekBar) { dragging = false; moveTo(bar.progress) }
+            })
+            toggle.setOnClickListener {
+                if (player.isPlaying) {
+                    player.pause()
+                    seek.removeCallbacks(ticker)
+                    toggle.text = t("재생", "Play")
+                } else resume()
+            }
+            resume()
+        }
         playback = dialog
-        dialog.show()
         runCatching { player.setDataSource(file(a, attachment).path); player.prepareAsync() }.onFailure {
             dialog.dismiss()
-            a.ioToast(t("녹음 파일이 없습니다.", "Missing audio file."))
+            a.ioToast(t("녹음 파일이 없어요.", "Missing audio file."))
         }
     }
 
-    fun settings() {
-        val message = t("Android 13 이상에서 기기의 음성 인식 모델로 녹음을 전사합니다. 해당 언어의 오프라인 모델이 필요해요. 지원되지 않으면 녹음만 남겨요.",
-            "On Android 13 or newer, install the matching offline speech model. If unavailable, only audio is saved.")
-        AlertDialog.Builder(a).setTitle(t("기기 내 전사", "On-device transcription"))
-            .setMessage(message).setPositiveButton(android.R.string.ok, null).show()
+    internal fun settings(issue: CaptureIssue? = null) {
+        val checkMic = issue in listOf(CaptureIssue.SILENT, CaptureIssue.WEAK, CaptureIssue.PERMISSION)
+        val body = a.col().pad(20, 18)
+        val title = t("기기 내 전사", "On-device transcription")
+        body.add(a.label(title, 20, a.ink, true))
+        if (issue != null) body.add(a.label(a.issueText(issue), 15, a.ink, true), top = 14)
+        if (checkMic) body.add(a.label(t("마이크 권한, 음소거와 연결된 이어폰을 확인한 뒤 다시 녹음하세요.",
+            "Check microphone access, mute and connected headsets before recording again."), 14, a.muted), top = 8)
+        val message = when {
+            Build.VERSION.SDK_INT < 33 -> t("녹음 전사는 Android 13 이상이 필요해요. 녹음과 재생은 계속 사용할 수 있어요.",
+                "Transcribing a recording requires Android 13 or later. Recording and playback are still available.")
+            !OfflineSpeech.available(a) -> t("기기 내 음성 인식기가 없어요. 음성 설정에서 지원 여부를 확인하세요.",
+                "No on-device recognizer found. Check support in voice settings.")
+            else -> t("음성 설정에서 한국어 오프라인 모델을 확인하세요. 설치를 마치면 노트에서 다시 전사할 수 있어요.",
+                "Check the English offline model in voice settings. After installation, retry from the note.")
+        }
+        body.add(a.label(message, 14, a.muted).apply { setLineSpacing(a.dp(4).toFloat(), 1f) }, top = 10)
+        val dialog = a.voicePanel(body, cancelable = true)
+        fun open(intent: Intent) {
+            runCatching { a.startActivity(intent) }.onSuccess { dialog.dismiss() }
+                .onFailure { a.ioToast(t("시스템 설정에서 마이크와 음성 인식을 확인하세요.",
+                    "Check microphone and speech recognition in system settings.")) }
+        }
+        if (checkMic) body.add(a.button(t("마이크 설정 열기", "Microphone settings"), true) {
+            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", a.packageName, null)))
+        }.voiceButton(), top = 18)
+        if (Build.VERSION.SDK_INT >= 33) body.add(a.button(t("음성 설정 열기", "Voice settings"), !checkMic) {
+            open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+        }.voiceButton(), top = if (checkMic) 8 else 18)
+        body.add(a.button(t("닫기", "Close")) { dialog.dismiss() }.voiceButton(), top = 8)
     }
 
-    fun transcribe(attachment: Attachment, done: (String) -> Unit) {
-        if (!OfflineSpeech.available(a)) return settings()
-        val progress = AlertDialog.Builder(a).setMessage(t("기기에서 전사 중", "Transcribing on device"))
-            .setCancelable(false).show()
+    fun transcribe(attachment: Attachment, done: (String?) -> Unit) {
+        if (!OfflineSpeech.available(a)) {
+            done(null)
+            return settings()
+        }
         OfflineSpeech.transcribe(a, attachment) { text ->
-            if (!a.isDestroyed && !a.isFinishing) {
-                progress.dismiss()
-                if (text == null) settings() else done(text)
-            }
+            if (!a.isDestroyed && !a.isFinishing) done(text)
         }
     }
 }

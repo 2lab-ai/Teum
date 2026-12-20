@@ -12,7 +12,7 @@ struct DayWidgetEntry: TimelineEntry {
     let filledCount: Int
     let totalCount: Int
     let todayNotes: [DayNote]
-    let hourlyNoteCounts: [Int] // 시간대별 노트 갯수 (0-23시)
+    let hourlyNoteCounts: [Int] // 15분 단위로 저장하고 소형 화면에서만 시간별로 합산한다.
     let currentStreak: Int // 현재 연속 작성 일수
     let hasMemories: Bool // 오늘의 추억 여부
     let audioNoteCount: Int // 오디오가 포함된 노트 수
@@ -46,7 +46,7 @@ struct DayWidgetProvider: TimelineProvider {
 
             let total = totalDots(family: context.family)
             let sampleNote = DayNote(id: UUID(), date: Date(), text: "Sample note")
-            let sampleHourlyCounts = Array(repeating: 0, count: 24)
+            let sampleHourlyCounts = Array(repeating: 0, count: TimeGrid.slotsPerDay)
             // 안전한 기본값 제공
             let entry = DayWidgetEntry(
                 date: Date(),
@@ -394,28 +394,8 @@ struct DayWidgetContentView: View {
         }
     }
 
-    // 시간 슬롯에 해당하는 노트 갯수 계산 - 최적화된 버전
     private func getNoteCountForTimeSlot(index: Int, family: WidgetFamily) -> Int {
-        // Small 위젯은 시간당 카운트, Medium/Large는 15분 단위 카운트
-        if family == .systemSmall {
-            // Small: 시간 단위 (hourlyNoteCounts는 시간당 집계로 변경 필요)
-            let hour = index
-            guard hour >= 0, hour < 24 else { return 0 }
-            // hourlyNoteCounts가 15분 단위로 저장되어 있으므로 해당 시간의 4개 구간 합산
-            let startInterval = hour * 4
-            let endInterval = min(startInterval + 4, entry.hourlyNoteCounts.count)
-            var totalCount = 0
-            for index in startInterval ..< endInterval {
-                totalCount += entry.hourlyNoteCounts[index]
-            }
-            return totalCount
-        } else {
-            // Medium/Large: 15분 단위 직접 사용
-            guard index >= 0, index < entry.hourlyNoteCounts.count else {
-                return 0
-            }
-            return entry.hourlyNoteCounts[index]
-        }
+        TimeGrid.noteCount(in: entry.hourlyNoteCounts, dot: index, hourly: family == .systemSmall)
     }
 
     // 위젯 크기에 따른 글자 크기

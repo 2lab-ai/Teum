@@ -29,7 +29,7 @@ import SwiftUI
 
                 VStack(alignment: .leading, spacing: 5) {
                     Label("On-device transcription", systemImage: "waveform")
-                    Text("Teum saves your audio first. Transcription requires on-device recognition for your language.")
+                    Text("voice.settings")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

@@ -21,5 +21,6 @@ javac --release 8 -Xlint:-options -classpath "$ANDROID_JAR" -d "$work/r" "$work/
 java -Djava.library.path="$work" -cp "$work/probe.jar:$ANDROID_JAR:$work/r" ai.twolab.teum.CoreProbeKt "$work"
 "$work/exchange" "$work" read
 java -cp "$work/probe.jar:$ANDROID_JAR:$work/r" ai.twolab.teum.PlatformProbeKt
+java -cp "$work/probe.jar:$ANDROID_JAR:$work/r" ai.twolab.teum.CaptureProbeKt
 java -Djava.library.path="$work" -cp "$work/probe.jar:$ANDROID_JAR:$work/r" ai.twolab.teum.TransferProbeKt "$work/android-interop.zip" android/res/drawable-xxxhdpi/ic_teum.jpg
 bash tools/tests/zip-interop.sh "$work/android-interop.zip"

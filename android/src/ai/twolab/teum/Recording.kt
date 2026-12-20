@@ -1,16 +1,11 @@
 @file:Suppress("DEPRECATION")
 package ai.twolab.teum
 
-import android.Manifest
 import android.app.*
 import android.content.*
-import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
-import android.media.MediaRecorder
-import android.os.*
+import android.os.Build
 import android.service.quicksettings.TileService
-import android.view.Gravity
-import android.widget.Chronometer
 import java.lang.ref.WeakReference
 
 class RecordTile : TileService() {
@@ -34,15 +29,36 @@ internal fun MainActivity.addRecordTile() {
     } else toast(t("빠른 설정의 편집에서 Teum 녹음을 추가하세요.", "Edit Quick Settings and add Record in Teum."))
 }
 
-/** Only this service owns the microphone. Leaving the Activity never discards a take. */
+/** The foreground service, never the dialog, owns the recording. */
 class VoiceService : Service() {
     companion object {
         private const val CHANNEL = "recording"
         private const val ID = 6101
+        private const val SAVE = "ai.twolab.teum.SAVE."
         private var active: VoiceService? = null
         private var foreground = WeakReference<MainActivity>(null)
         private var editor: ((Attachment) -> Unit)? = null
         private var launching = false
+        private val pending = mutableSetOf<String>()
+
+        fun transcribing(audio: Attachment) = audio.id in pending
+
+        fun retry(a: MainActivity, note: Note, audio: Attachment) {
+            if (!OfflineSpeech.available(a)) return a.media.settings()
+            if (!pending.add(audio.id)) return
+            a.render(true)
+            val store = a.store
+            OfflineSpeech.transcribe(a, audio) { result ->
+                pending.remove(audio.id)
+                val current = store.notes().firstOrNull { it.id == note.id }
+                if (current != null && current.transcriptionStatus == note.transcriptionStatus) {
+                    current.copy(transcriptionStatus = "pending").withRecognition(audio, result)?.let {
+                        store.save(it, expected = current)
+                    }
+                }
+                foreground.get()?.takeIf { it.editorBack == null }?.render(true)
+            }
+        }
 
         fun resume(a: MainActivity) {
             foreground = WeakReference(a)
@@ -70,69 +86,120 @@ class VoiceService : Service() {
         }
     }
 
-    private var recorder: MediaRecorder? = null
-    private var take: Attachment? = null
-    private var dialog: AlertDialog? = null
-    private var started = 0L
-    private var transcribing = 0
+    private var session: Take? = null
+    private var sheet: CaptureDialog? = null
+    private var jobs = 0
+    private var destroyed = false
+
+    private inner class Take(val audio: Attachment) {
+        var ready = false
+        var save = true
+        var quiet: CaptureIssue? = null
+        var elapsed = 0L
+        val speech = CaptureSpeech(applicationContext) { if (session === this) preview() }
+        val worker: CaptureAudio = CaptureAudio(Media.file(this@VoiceService, audio), speech::offer,
+            { level, millis, low ->
+                if (session === this && !workerPaused()) {
+                    elapsed = millis
+                    if (!ready) {
+                        ready = true
+                        speech.start()
+                        refreshControls()
+                    }
+                    if (low != quiet) { quiet = low; preview() }
+                    sheet?.sample(level, millis)
+                }
+            },
+            { seconds, issue, interrupted -> complete(this, seconds, issue, interrupted) })
+
+        private fun workerPaused() = worker.paused || worker.closing
+
+        fun preview() { sheet?.preview(speech.text, quiet, speech.issue) }
+
+        fun refreshControls() {
+            sheet?.phase(ready, worker.paused, worker.closing)
+            if (!destroyed) updateNotification()
+        }
+
+        fun toggle() {
+            if (!ready || session !== this || worker.closing) return
+            worker.paused = !worker.paused
+            if (worker.paused) speech.stop() else speech.start()
+            refreshControls()
+            preview()
+        }
+
+        fun finish(keep: Boolean) {
+            if (session !== this || worker.closing) return
+            save = keep
+            worker.closing = true
+            speech.stop()
+            refreshControls()
+        }
+    }
+
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        launching = false
-        if (intent?.action == "save") {
-            finish(true)
+        if (intent?.action?.startsWith(SAVE) == true) {
+            // A queued tap from an old notification must never end a subsequent take.
+            val current = session
+            if (current != null && intent.action == SAVE + current.audio.id) current.finish(true)
+            else idle()
             return START_NOT_STICKY
         }
-        if (active != null) return START_NOT_STICKY
+        launching = false
+        if (active != null || destroyed) return START_NOT_STICKY
         val id = uuid()
-        val file = Attachment(id, "audio", "recording_$id.m4a", mime = "audio/mp4")
+        val audio = Attachment(id, "audio", "recording_$id.m4a", mime = "audio/mp4")
         try {
             val manager = getSystemService(NotificationManager::class.java)!!
             manager.createNotificationChannel(NotificationChannel(CHANNEL,
                 local("음성 녹음", "Voice recording"), NotificationManager.IMPORTANCE_LOW))
-            startForeground(ID, notification(true))
-            val mic = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
-            recorder = mic
-            mic.setAudioSource(MediaRecorder.AudioSource.MIC)
-            mic.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            mic.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            mic.setAudioChannels(1)
-            mic.setAudioSamplingRate(16000)
-            mic.setAudioEncodingBitRate(48000)
-            mic.setOutputFile(Media.file(this, file).path)
-            mic.setOnErrorListener { source, _, _ -> if (source == recorder) finish(true) }
-            mic.prepare()
-            mic.start()
-            started = SystemClock.elapsedRealtime()
-            take = file
+            val take = Take(audio)
+            session = take
             active = this
-            foreground.get()?.let { show(it) }
+            startForeground(ID, notification())
+            take.speech.prepare()
+            take.worker.start()
         } catch (_: Exception) {
-            recorder?.release()
-            recorder = null
+            session?.speech?.stop()
             editor = null
-            take = null
+            session = null
             active = null
-            Media.delete(this, file)
             ioToast(local("마이크를 시작할 수 없어요.", "Microphone unavailable."))
             idle()
         }
+        foreground.get()?.let { show(it) }
         return START_NOT_STICKY
     }
 
-    private fun notification(recording: Boolean): Notification {
+    private fun updateNotification() {
+        runCatching { getSystemService(NotificationManager::class.java)?.notify(ID, notification()) }
+    }
+
+    private fun notification(): Notification {
+        val current = session
+        val title = when {
+            current == null -> local("저장 완료 · 기기에서 전사 중", "Saved · Transcribing on device")
+            current.worker.closing -> local("녹음을 마치는 중", "Finishing recording")
+            !current.ready -> local("마이크 준비 중", "Preparing microphone")
+            current.worker.paused -> local("Teum 녹음 일시정지", "Teum recording paused")
+            else -> local("Teum 녹음 중", "Teum recording")
+        }
         val tap = PendingIntent.getActivity(this, ID, Intent(this, MainActivity::class.java)
             .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
         val builder = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mic)
-            .setContentIntent(tap).setOngoing(true).setOnlyAlertOnce(true).setUsesChronometer(recording)
-            .setContentTitle(if (recording) local("Teum 녹음 중", "Teum recording")
-                else local("저장 완료 · 기기에서 전사 중", "Saved · Transcribing on device"))
+            .setContentIntent(tap).setOngoing(true).setOnlyAlertOnce(true).setContentTitle(title)
         if (Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         }
-        if (recording) {
-            val save = PendingIntent.getService(this, ID, Intent(this, VoiceService::class.java).setAction("save"),
-                PendingIntent.FLAG_IMMUTABLE)
+        if (current != null && !current.worker.closing) {
+            builder.setWhen(System.currentTimeMillis() - current.elapsed)
+                .setUsesChronometer(current.ready && !current.worker.paused)
+            val save = PendingIntent.getService(this, ID,
+                Intent(this, VoiceService::class.java).setAction(SAVE + current.audio.id),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
             builder.addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_mic),
                 local("중지하고 저장", "Stop and save"), save).build())
         }
@@ -140,80 +207,92 @@ class VoiceService : Service() {
     }
 
     private fun show(a: MainActivity) {
-        if (dialog?.isShowing == true || a.isFinishing || a.isDestroyed) return
-        val timer = Chronometer(a).apply { gravity = Gravity.CENTER; textSize = 36f; base = started; start() }
-        val d = a.alert().setTitle(local("녹음 중", "Recording")).setView(timer)
-            .setPositiveButton(local("중지하고 저장", "Stop and save")) { _, _ -> finish(true) }
-            .setNegativeButton(local("버리기", "Discard"), null)
-            .setCancelable(false).show()
-        dialog = d
-        d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
-            a.confirm(local("녹음을 버릴까요?", "Discard this recording?"), local("버리기", "Discard")) { finish(false) }
+        val take = session ?: return
+        if (sheet != null || a.isFinishing || a.isDestroyed) return
+        sheet = CaptureDialog(a, take::toggle, take::finish).apply {
+            phase(take.ready, take.worker.paused, take.worker.closing)
+            sample(0f, take.elapsed)
         }
+        take.preview()
     }
 
     private fun dismiss() {
-        dialog?.dismiss()
-        dialog = null
+        sheet?.dismiss()
+        sheet = null
     }
 
-    private fun finish(save: Boolean) {
-        val file = take ?: return idle()
-        val mic = recorder ?: return
-        val duration = (SystemClock.elapsedRealtime() - started) / 1000.0
-        val success = runCatching { mic.stop() }.isSuccess
-        mic.release()
-        recorder = null
-        active = null
-        take = null
+    private fun complete(take: Take, seconds: Double, input: CaptureIssue?, interrupted: Boolean) {
+        if (take !== session) return
+        take.speech.stop()
+        session = null
         dismiss()
-        val attach = editor
-        editor = null
-        val audio = file.copy(duration = duration)
-        if (!save || !success) {
-            if (!save || Media.file(this, audio).length() == 0L) Media.delete(this, audio)
-            if (save) ioToast(local("녹음을 완료하지 못했어요.", "Unable to finalize recording."))
-        } else if (attach != null && foreground.get()?.isDestroyed == false) {
-            attach(audio)
+        val audio = take.audio.copy(duration = seconds, transcription = take.speech.text.takeIf { it.isNotBlank() })
+        val attach = if (active === this) editor else null
+        if (active === this) {
+            active = null
+            editor = null
+        }
+        if (!take.save || seconds <= 0) {
+            if (!take.save || Media.file(this, audio).length() == 0L) Media.delete(this, audio)
+            if (take.save) ioToast(local("녹음을 저장할 수 없어요. 마이크와 저장 공간을 확인하세요.",
+                "Check microphone access and free storage. The recording could not be saved."))
         } else {
-            val store = Store(this)
-            val note = Note(date = audio.createdAt, attachments = listOf(audio), transcriptionStatus = "pending")
-            if (store.save(note)) {
-                foreground.get()?.render()
-                transcribing++
-                OfflineSpeech.transcribe(this, audio) { text ->
-                    val current = store.notes().firstOrNull { it.id == note.id }
-                    if (current != null && current.deletedAt == null && current.attachments.any { it.id == audio.id }) {
-                        val files = current.attachments.map { if (it.id == audio.id) it.copy(transcription = text) else it }
-                        store.save(current.copy(text = current.text.ifBlank { text.orEmpty() }, attachments = files,
-                            transcriptionStatus = if (text == null) "failed" else "completed"), expected = current)
-                    }
-                    if (text == null) ioToast(local("녹음은 저장했어요. 기기에서 전사할 수 없어요.", "Audio saved. On-device transcription unavailable."))
-                    foreground.get()?.takeIf { it.editorBack == null }?.render(true)
-                    transcribing--
-                    idle()
-                }
-            } else foreground.get()?.let { it.photos += audio; it.render() }
+            if (interrupted) ioToast(local("입력이 중단되어 여기까지 녹음했어요.", "Input interrupted. Recording stopped."))
+            val issue = input ?: if (destroyed) CaptureIssue.INTERRUPTED else take.speech.issue
+            markCapture(audio, issue)
+            val activity = foreground.get()
+            if (attach != null && activity != null && !activity.isDestroyed && activity.editorBack != null) {
+                attach(audio)
+            } else saveNote(audio, issue)
         }
         idle()
     }
 
+    private fun saveNote(audio: Attachment, issue: CaptureIssue?) {
+        val store = Store(this)
+        val canTranscribe = !destroyed && issue != CaptureIssue.SILENT && OfflineSpeech.available(this)
+        val note = Note(date = audio.createdAt, attachments = listOf(audio),
+            transcriptionStatus = if (canTranscribe) "pending" else "failed")
+        if (!store.save(note)) {
+            foreground.get()?.let { it.photos += audio; it.render() }
+            return
+        }
+        if (canTranscribe) {
+            jobs++
+            pending.add(audio.id)
+            OfflineSpeech.transcribe(this, audio) { result ->
+                pending.remove(audio.id)
+                val current = store.notes().firstOrNull { it.id == note.id }
+                current?.withRecognition(audio, result)?.let { updated ->
+                    if (store.save(updated, expected = current) && updated.transcriptionStatus == "failed") {
+                        ioToast(local("녹음은 저장했어요. 노트에서 다시 전사할 수 있어요.",
+                            "Audio saved. Retry transcription from the note."))
+                    }
+                }
+                foreground.get()?.takeIf { it.editorBack == null }?.render(true)
+                jobs--
+                idle()
+            }
+        } else if (!destroyed) {
+            ioToast(issueText(issue ?: CaptureIssue.UNAVAILABLE) + local(" · 녹음 저장됨", " · Audio saved"))
+        }
+        foreground.get()?.takeIf { it.editorBack == null }?.render(true)
+    }
+
     private fun idle() {
-        if (recorder != null) return
-        if (transcribing > 0) startForeground(ID, notification(false))
+        if (session != null || destroyed) return
+        if (jobs > 0) updateNotification()
         else { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
     }
 
     override fun onDestroy() {
+        destroyed = true
         dismiss()
-        recorder?.let { mic ->
-            val ok = runCatching { mic.stop() }.isSuccess
-            mic.release()
-            if (ok) take?.let { Store(this).save(Note(date = it.createdAt, attachments = listOf(it))) }
+        session?.finish(true)
+        if (active === this) {
+            active = null
+            editor = null
         }
-        active = null
-        launching = false
-        editor = null
         super.onDestroy()
     }
 }

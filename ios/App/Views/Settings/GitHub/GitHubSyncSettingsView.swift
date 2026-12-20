@@ -124,7 +124,7 @@ private struct BackupPanel: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text("Local notes and the private backup will be kept.") }
         .onAppear {
-            if !state.isGitHubSyncEnabled, token.isEmpty { token = state.githubToken ?? "" }
+
             #if TEUM_CAPTURE && targetEnvironment(simulator)
             CaptureDemo.openedGitHub = true
             #endif
@@ -134,23 +134,49 @@ private struct BackupPanel: View {
     }
 
     private var accountForm: some View {
-        Section {
-            SecureField("Personal access token", text: $token)
-                .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
-                .accessibilityIdentifier("github.token")
-            Button {
-                if state.isGitHubSyncEnabled {
-                    perform { try await service.replaceToken(credential); reset() }
-                } else { scan() }
-            } label: {
-                if state.isGitHubSyncEnabled { Text("Verify and replace token") }
-                else { Label("Find my backups", systemImage: "magnifyingglass") }
-            }.disabled(busy || credential.isEmpty)
-            Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new")!) {
-                Label("Create a token on GitHub", systemImage: "arrow.up.right")
+        Group {
+            if !state.isGitHubSyncEnabled {
+                Section {
+                    Link(destination: URL(string: "https://github.com/signup")!) {
+                        Label("Create a GitHub account", systemImage: "person.badge.plus")
+                    }
+                    .accessibilityIdentifier("github.signup")
+                } header: { Text("1 · GitHub account") } footer: {
+                    Text("Have an account? Skip this step. Backup is optional.")
+                }
             }
-        } header: { Text("GitHub account") } footer: {
-            Text("Allow Contents read and write on your private backup. Creating a repository also requires Administration write access. Searching never creates a repository.")
+            Section {
+                Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&contents=write")!) {
+                    Label("Create a token on GitHub", systemImage: "arrow.up.right")
+                }
+                .accessibilityIdentifier("github.issue")
+                DisclosureGroup("Which permissions do I need?") {
+                    Text("Select your own account. For an existing backup, select its private mono-backup repository and allow Contents read and write.")
+                    Text("To create a private backup, GitHub also requires Administration write access and access to the new repository. You can replace the token after setup.")
+                }.font(.subheadline)
+            } header: {
+                if state.isGitHubSyncEnabled { Text("Replace token") }
+                else { Text("2 · Create a token") }
+            } footer: {
+                Text("Choose an expiration date. Tap Generate token, copy it, then return here.")
+            }
+            Section {
+                SecureField("Personal access token", text: $token)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                    .accessibilityIdentifier("github.token")
+                Button {
+                    if state.isGitHubSyncEnabled {
+                        perform { try await service.replaceToken(credential); reset() }
+                    } else { scan() }
+                } label: {
+                    if state.isGitHubSyncEnabled { Text("Verify and replace token") }
+                    else { Label("Find my backups", systemImage: "magnifyingglass") }
+                }.disabled(busy || credential.isEmpty)
+            } header: {
+                if !state.isGitHubSyncEnabled { Text("3 · Paste your token") }
+            } footer: {
+                Text("Only GitHub receives this token. Searching does not create a repository.")
+            }
         }
     }
 

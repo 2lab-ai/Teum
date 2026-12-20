@@ -15,20 +15,39 @@ import java.util.concurrent.Executors
 internal object OfflineSpeech {
     private val lane = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    fun available(c: Context) = Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(c)
+    fun available(c: Context) = Build.VERSION.SDK_INT >= 33 &&
+        runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(c) }.getOrDefault(false)
 
     fun transcribe(context: Context, audio: Attachment, done: (String?) -> Unit) {
         val c = context.applicationContext
         lane.execute {
+            val previous = c.captureIssue(audio)
+            var problem: CaptureIssue? = null
             val text = runCatching {
-                check(available(c))
-                decode(c, Media.file(c, audio))
-            }.getOrNull()?.takeIf { it.isNotBlank() }
-            main.post { done(text) }
+                if (!available(c)) {
+                    problem = CaptureIssue.UNAVAILABLE
+                    return@runCatching null
+                }
+                decode(c, Media.file(c, audio), failure = { problem = it }).takeIf { it.isNotBlank() }
+            }.getOrNull()
+            main.post {
+                if (Media.file(c, audio).isFile) {
+                    c.markCapture(audio, if (text == null) failedRecognition(previous, problem) else null)
+                }
+                done(text)
+            }
         }
     }
 
-    private fun decode(c: Context, source: File): String {
+    // Older attachments have no local reason code. Inspect only short failed clips off the UI thread.
+    fun inspectInput(c: Context, source: File): CaptureIssue? = runCatching {
+        val meter = CaptureMeter()
+        decode(c, source, meter)
+        if (meter.micros > 0) meter.issue else null
+    }.getOrNull()
+
+    private fun decode(c: Context, source: File, inspect: CaptureMeter? = null,
+        failure: (CaptureIssue) -> Unit = {}): String {
         val input = MediaExtractor()
         var decoder: MediaCodec? = null
         val part = File.createTempFile("speech-", ".pcm", c.cacheDir)
@@ -52,15 +71,17 @@ internal object OfflineSpeech {
                     val latch = CountDownLatch(1)
                     var result: String? = null
                     main.post {
-                        listen(c, part, channels, rate) { result = it; latch.countDown() }
+                        listen(c, part, channels, rate, failure) { result = it; latch.countDown() }
                     }
-                    latch.await()
+                    check(latch.await(95, java.util.concurrent.TimeUnit.SECONDS))
                     val text = checkNotNull(result)
                     if (text.isNotBlank()) words.add(text)
                     pcm.truncate(0)
                     pcm.position(0)
                 }
+                val deadline = SystemClock.elapsedRealtime() + 5_000
                 while (true) {
+                    if (inspect != null) check(SystemClock.elapsedRealtime() < deadline)
                     if (!eof) {
                         val i = codec.dequeueInputBuffer(10000)
                         if (i >= 0) {
@@ -84,9 +105,16 @@ internal object OfflineSpeech {
                     } else if (index >= 0) {
                         if (info.size > 0) {
                             val data = codec.getOutputBuffer(index)!!
-                            while (data.hasRemaining()) pcm.write(data)
+                            if (inspect == null) {
+                                while (data.hasRemaining()) pcm.write(data)
+                            } else {
+                                val bytes = ByteArray(data.remaining())
+                                data.get(bytes)
+                                inspect.add(bytes, bytes.size)
+                            }
                         }
                         codec.releaseOutputBuffer(index, false)
+                        if (inspect != null && inspect.issue == null) break
                         if (pcm.size() >= channels * rate * 2L * 20) process()
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                     }
@@ -101,18 +129,19 @@ internal object OfflineSpeech {
         }
     }
 
-    fun listen(c: Context, file: File? = null, channels: Int = 1, rate: Int = 16000, done: (String?) -> Unit) {
+    fun listen(c: Context, file: File? = null, channels: Int = 1, rate: Int = 16000,
+               failure: (CaptureIssue) -> Unit = {}, done: (String?) -> Unit): () -> Unit {
         var recognizer: SpeechRecognizer? = null
         var source: ParcelFileDescriptor? = null
         var closed = false
         lateinit var timeout: Runnable
-        fun finish(text: String?) {
+        fun finish(text: String?, cancelled: Boolean = false) {
             if (closed) return
             closed = true
             main.removeCallbacks(timeout)
             runCatching { recognizer?.destroy() }
             runCatching { source?.close() }
-            done(text)
+            if (!cancelled) done(text)
         }
         timeout = Runnable { finish(null) }
         runCatching {
@@ -120,11 +149,21 @@ internal object OfflineSpeech {
             val speech = SpeechRecognizer.createOnDeviceSpeechRecognizer(c)
             recognizer = speech
             speech.setRecognitionListener(object : RecognitionListener {
+                private val segments = mutableListOf<String>()
+                private fun words(result: Bundle?) =
+                    result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
+
+                override fun onSegmentResults(results: Bundle) {
+                    words(results)?.takeIf { it.isNotBlank() }?.let { segments.add(it) }
+                }
+                override fun onEndOfSegmentedSession() = finish(segments.joinToString(" "))
                 override fun onResults(results: Bundle?) {
-                    finish(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
+                    finish(words(results)?.takeIf { it.isNotEmpty() } ?: segments.joinToString(" "))
                 }
                 override fun onError(error: Int) {
-                    finish(if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) "" else null)
+                    if (!closed) failure(speechIssue(error))
+                    val empty = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                    finish(if (empty) segments.joinToString(" ") else null)
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onReadyForSpeech(params: Bundle?) {}
@@ -134,20 +173,31 @@ internal object OfflineSpeech {
                 override fun onPartialResults(results: Bundle?) {}
                 override fun onEvent(type: Int, params: Bundle?) {}
             })
-            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, c.local("ko-KR", "en-US"))
-                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             if (file != null) {
                 check(Build.VERSION.SDK_INT >= 33)
                 source = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-                request.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source)
-                    .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, channels)
-                    .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, rate)
-                    .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
             }
+            val request = speechRequest(c, source, channels, rate)
             main.postDelayed(timeout, 90000)
             speech.startListening(request)
         }.onFailure { finish(null) }
+        return { finish(null, cancelled = true) }
     }
+}
+
+/** Only explicit text dictation can use the recognizer's own microphone. */
+internal fun speechRequest(c: Context, source: ParcelFileDescriptor?, channels: Int, rate: Int): Intent {
+    val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, c.local("ko-KR", "en-US"))
+        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+    if (source != null) {
+        check(Build.VERSION.SDK_INT >= 33)
+        request.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source)
+            .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, channels)
+            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, rate)
+            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+    }
+    return request
 }

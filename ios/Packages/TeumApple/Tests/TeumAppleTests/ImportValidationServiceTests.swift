@@ -197,15 +197,40 @@ final class ImportValidationServiceTests: XCTestCase {
 
     // MARK: - Date Format Tests with Fractional Seconds
 
+    func testValidate_usesExportPrecisionButRejectsNextMillisecond() async throws {
+        let second = Date(timeIntervalSince1970: 1_700_000_000)
+        let notes = ["2023-11-14T22:13:20.617Z", "2023-11-14T22:13:20.618Z", "2023-11-14T22:13:20.619Z"]
+            .map { ImportableNote(id: UUID().uuidString, date: $0, text: "note", charCount: 4, audioRecordingIds: nil) }
+        let data = ImportData(version: "2.0", timestamp: second, notes: notes, metadata: nil)
+        let roundedUp = ImportValidationService(now: { second.addingTimeInterval(0.6176) })
+        let result = try await roundedUp.validate(data)
+        XCTAssertEqual(result.errors, [.futureDateNotAllowed(2, notes[2].date)])
+
+        // A flat one-millisecond tolerance would incorrectly accept .618 here.
+        let roundedDown = ImportValidationService(now: { second.addingTimeInterval(0.6172) })
+        let earlier = try await roundedDown.validate(data)
+        XCTAssertEqual(earlier.errors, [.futureDateNotAllowed(1, notes[1].date), .futureDateNotAllowed(2, notes[2].date)])
+    }
+
+    @MainActor
+    func testImmediateMarkdownRoundTrip_whenMillisecondsRollIntoNextSecond() async throws {
+        let instant = Date(timeIntervalSince1970: 1_700_000_000.9999)
+        let note = DayNote(date: instant, text: "밀리초 경계")
+        let exporter = NoteExporter(audioMetadataService: MockAudioMetadataService())
+        let bytes = try exporter.export(notes: [note], format: .markdown, includeStatistics: false)
+        let importer = NoteImporter(validationService: ImportValidationService(now: { instant }))
+        let restored = try await importer.importNotes(from: bytes, format: .markdown)
+        XCTAssertEqual(restored.result.imported, 1)
+        XCTAssertEqual(restored.notes.first?.text, note.text)
+        XCTAssertEqual(restored.notes.first?.date, Date(timeIntervalSince1970: 1_700_000_001))
+    }
+
     func testValidate_withFractionalSeconds_acceptsBothFormats() async throws {
         let svc = ImportValidationService()
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
 
-        // Fractional-seconds serialization ROUNDS milliseconds, which can push a
-        // just-created Date a hair into the future and trip the validator's
-        // future-date check — use a solidly past date.
-        let pastDate = Date(timeIntervalSinceNow: -60)
+        let pastDate = Date(timeIntervalSince1970: 1_700_000_000.125)
         let note = ImportableNote(
             id: UUID().uuidString,
             date: formatter.string(from: pastDate),

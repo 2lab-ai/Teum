@@ -9,12 +9,18 @@ public class ImportValidationService {
     private let maxNoteLength = 10000 // Maximum characters per note
     private let maxNotesPerImport = 100_000 // Maximum notes in single import
 
+    private let now: () -> Date
     private let isoDateFormatter = ISO8601DateFormatter()
     private let isoDateFormatterWithFractionalSeconds = ISO8601DateFormatter()
 
     // MARK: - Initialization
 
-    public init() {
+    public convenience init() {
+        self.init(now: { Date() })
+    }
+
+    init(now: @escaping () -> Date) {
+        self.now = now
         // Configure formatters
         isoDateFormatter.formatOptions = [.withInternetDateTime]
         isoDateFormatterWithFractionalSeconds.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -43,9 +49,13 @@ public class ImportValidationService {
             errors.append(.duplicateNoteId(duplicateId))
         }
 
-        // 4. Validate each note
+        // ISO 8601 exports round to milliseconds, including across a second
+        // boundary. Use the same precision for one cutoff across the batch.
+        let instant = now()
+        let formatter = isoDateFormatterWithFractionalSeconds
+        let cutoff = formatter.date(from: formatter.string(from: instant)) ?? instant
         for (index, note) in data.notes.enumerated() {
-            let noteValidation = await validateNote(note, at: index)
+            let noteValidation = await validateNote(note, at: index, cutoff: cutoff)
             errors.append(contentsOf: noteValidation.errors)
             warnings.append(contentsOf: noteValidation.warnings)
         }
@@ -84,7 +94,9 @@ public class ImportValidationService {
         return Array(duplicates)
     }
 
-    private func validateNote(_ note: ImportableNote, at index: Int) async -> (errors: [ValidationError], warnings: [ValidationWarning]) {
+    private func validateNote(
+        _ note: ImportableNote, at index: Int, cutoff: Date
+    ) async -> (errors: [ValidationError], warnings: [ValidationWarning]) {
         var errors: [ValidationError] = []
         var warnings: [ValidationWarning] = []
 
@@ -97,8 +109,7 @@ public class ImportValidationService {
         // Date validation - try both with and without fractional seconds
         let date = isoDateFormatterWithFractionalSeconds.date(from: note.date) ?? isoDateFormatter.date(from: note.date)
         if let date {
-            // Check if date is in the future
-            if date > Date() {
+            if date > cutoff {
                 errors.append(.futureDateNotAllowed(index, note.date))
             }
         } else {
@@ -217,7 +228,7 @@ public class ImportValidationService {
         guard isSupportedVersion(data.version) else { return false }
 
         // Must have valid timestamp
-        guard data.timestamp <= Date() else { return false }
+        guard data.timestamp <= now() else { return false }
 
         return true
     }

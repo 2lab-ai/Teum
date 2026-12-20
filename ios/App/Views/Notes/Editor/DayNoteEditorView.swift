@@ -66,6 +66,11 @@ struct DayNoteEditorView: View {
         transcriptionCoordinator?.text ?? displayedTranscription
     }
 
+    private var currentNote: DayNote? {
+        guard let note, note.hasAudioRecording else { return note }
+        return dayNoteManager.notes.first { $0.id == note.id } ?? note
+    }
+
     private var currentDetectedLanguage: String? {
         transcriptionCoordinator?.detectedLanguage ?? displayedLanguage
     }
@@ -78,12 +83,13 @@ struct DayNoteEditorView: View {
 
                 // Audio controls
                 EditorAudioSection(
-                    note: note,
+                    note: currentNote,
                     audioFilePath: audioFilePath,
                     audioDuration: audioDuration,
                     transcribedText: currentTranscriptionText,
                     detectedLanguage: currentDetectedLanguage,
-                    isTranscribing: isTranscribingNow,
+                    isTranscribing: isTranscribingNow || (currentNote.map(SavedVoiceTranscription.isQueued) ?? false),
+                    canRetry: transcriptionState != .completed,
                     onRetranscribe: retranscribeAudio
                 )
 
@@ -172,6 +178,25 @@ struct DayNoteEditorView: View {
             guard !isInitialized else { return }
             setupInitialState()
             setupTranscriptionCoordinator()
+        }
+        .onChange(of: audioRecordingService.isRecording) { _, capturing in
+            if capturing { isTextFieldFocused = false }
+        }
+        .onReceive(dayNoteManager.$notes) { notes in
+            // An earlier quick recording may finish transcribing while this
+            // editor is open. Reveal its result without replacing a draft.
+            guard isInitialized, !isSaving, transcriptionState == .idle, let note,
+                  let latest = notes.first(where: { $0.id == note.id }),
+                  latest.transcriptionStatus == .completed,
+                  let trackID = latest.audioRecordingIds?.first, trackID == note.audioRecordingIds?.first,
+                  let track = dayNoteManager.audioRecordings(for: note.id).first(where: { $0.id == trackID }),
+                  let audioFilePath, track.fileName == URL(fileURLWithPath: audioFilePath).lastPathComponent else { return }
+            displayedTranscription = track.transcription
+            displayedLanguage = track.transcriptionLanguage
+            if text == originalText && originalText.isEmpty {
+                originalText = latest.text
+                text = latest.text
+            }
         }
         .onDisappear {
             // Cancel ongoing transcription when view disappears
@@ -262,6 +287,9 @@ struct DayNoteEditorView: View {
 
     private func handleRecordingComplete(url: URL, duration: TimeInterval) async -> Bool {
         resetTranscription()
+        if !audioRecordingService.savedPreview.isEmpty {
+            displayedTranscription = audioRecordingService.savedPreview
+        }
         audioFilePath = url.path
         audioDuration = duration
         if isInitialized {
@@ -271,7 +299,7 @@ struct DayNoteEditorView: View {
         // A new take must not reuse the previous recording's filename.
         saveHandler?.setCurrentAudioRecordingId(nil)
         // Confirm both the note and this take before reporting success.
-        guard let saved = await saveNote(),
+        guard let saved = await saveNote(recorded: true),
               let audio = dayNoteManager.audioRecordings(for: saved.id).first(where: { $0.fileName == url.lastPathComponent })
         else { return false }
 
@@ -323,7 +351,7 @@ struct DayNoteEditorView: View {
     }
 
     @discardableResult
-    private func saveNote() async -> DayNote? {
+    private func saveNote(recorded: Bool = false) async -> DayNote? {
         guard !isProcessingMedia, !isSaving else { return nil }
         isSaving = true
         defer { isSaving = false }
@@ -331,8 +359,12 @@ struct DayNoteEditorView: View {
             guard let handler = saveHandler else {
                 throw NSError(domain: "DayNoteEditor", code: 1, userInfo: [NSLocalizedDescriptionKey: "Save handler not initialized"])
             }
+            if let note, note.hasAudioRecording,
+               !dayNoteManager.loadNotes().contains(where: { $0.id == note.id && $0.audioRecordingIds == note.audioRecordingIds }) {
+                throw CocoaError(.fileWriteUnknown)
+            }
             let newNote = try await handler.saveNote(
-                existingNote: note,
+                existingNote: currentNote,
                 date: date,
                 text: text,
                 audioFilePath: audioFilePath != originalAudioFilePath || transcriptionState == .completed ? audioFilePath : nil,
@@ -340,6 +372,7 @@ struct DayNoteEditorView: View {
                 transcribedText: currentTranscriptionText,
                 detectedLanguage: transcriptionCoordinator?.detectedLanguage ?? displayedLanguage,
                 transcriptionStatus: {
+                    if recorded { return .pending }
                     guard let st = transcriptionCoordinator?.state else { return nil }
                     switch st {
                     case .idle:
@@ -395,7 +428,7 @@ struct DayNoteEditorView: View {
         }
 
         private func append(_ source: NoteImageSource) {
-            guard !isProcessingMedia, !isSaving else { return }
+            guard !isProcessingMedia, !isSaving, !audioRecordingService.isRecording else { return }
             isProcessingMedia = true
             Task {
                 defer {
@@ -410,82 +443,6 @@ struct DayNoteEditorView: View {
             }
         }
     #endif
-}
-
-// MARK: - Recording Indicator View
-
-struct RecordingIndicatorView: View {
-    let duration: TimeInterval
-    @StateObject private var audioService = AudioRecordingService.shared
-    @State private var isAnimating = false
-    @EnvironmentObject var languageManager: LanguageManager
-
-    private var formattedDuration: String {
-        let minutes = Int(duration) / 60
-        let seconds = Int(duration) % 60
-        return String(format: "%02d:%02d", minutes, seconds)
-    }
-
-    var body: some View {
-        #if !EXTENSION
-            // Full version with waveform for main app
-            VStack(spacing: 8) {
-                HStack(spacing: 12) {
-                    AudioLevelIndicator(audioLevel: audioService.audioLevel)
-
-                    Text(NSLocalizedString("notes_recording", comment: ""))
-                        .font(.headline)
-                        .foregroundColor(.primary)
-
-                    Spacer()
-
-                    Text(formattedDuration)
-                        .font(.system(.body, design: .monospaced))
-                        .foregroundColor(.secondary)
-                }
-                .padding(.horizontal)
-                .padding(.top)
-
-                // Waveform visualization
-                AudioWaveformView(
-                    audioLevel: audioService.audioLevel,
-                    duration: duration
-                )
-                .padding(.horizontal)
-                .padding(.bottom, 8)
-            }
-            .background(Color.primary.opacity(0.1))
-            .cornerRadius(8)
-            .onAppear {
-                isAnimating = true
-            }
-        #else
-            // Widget extension version - simple recording indicator
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(Color.primary)
-                    .frame(width: 12, height: 12)
-                    .scaleEffect(isAnimating ? 1.2 : 1.0)
-                    .animation(.easeInOut(duration: 0.5).repeatForever(autoreverses: true), value: isAnimating)
-
-                Text(NSLocalizedString("notes_recording", comment: ""))
-                    .font(.headline)
-                    .foregroundColor(.primary)
-
-                Spacer()
-
-                Text(formattedDuration)
-                    .font(.system(.body, design: .monospaced))
-                    .foregroundColor(.secondary)
-            }
-            .padding()
-            .background(Color.primary.opacity(0.1))
-            .cornerRadius(8)
-            .onAppear {
-                isAnimating = true
-            }
-        #endif
-    }
 }
 
 // MARK: - Editable Media Thumbnail View

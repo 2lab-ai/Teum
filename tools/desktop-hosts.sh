@@ -17,7 +17,7 @@ export COPYFILE_DISABLE=1
 copy_ui() {
     local dest=$1
     mkdir -p "$dest"
-    for asset in index.html style.css app.js; do
+    for asset in index.html style.css island-geometry.js app.js teum-mark.svg; do
         test -s "desktop/ui/$asset" || { echo "Missing desktop/ui/$asset" >&2; exit 1; }
         install -m 644 "desktop/ui/$asset" "$dest/$asset"
     done

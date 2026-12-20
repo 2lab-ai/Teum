@@ -7,6 +7,7 @@ import SwiftUI
 
 /// Toolbar component for the DayNoteEditorView
 struct EditorToolbar: View {
+    @ObservedObject private var audio = AudioRecordingService.shared
     let hasChanges: Bool
     let onAudioRecorded: (URL, TimeInterval) async -> Bool
     let onAudioImported: (ImportedAudio) -> Void
@@ -20,6 +21,7 @@ struct EditorToolbar: View {
 
             // Import audio button
             VoiceMemosImportButton(onImport: onAudioImported)
+                .disabled(audio.isRecording)
 
             #if !EXTENSION
                 // Media picker button
@@ -35,8 +37,10 @@ struct EditorToolbar: View {
                         .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(Text("note.addPhoto"))
+                .disabled(audio.isRecording)
 
                 NoteImagePasteButton(receive: onImages)
+                    .disabled(audio.isRecording)
             #endif
 
             Spacer()

@@ -124,9 +124,9 @@ struct QuickNoteInputView: View {
     private var inputContainer: some View {
         HStack(spacing: 4) {
             #if !EXTENSION
-                if state.isRecording {
+                if state.isRecording || audioService.isRecording {
                     QuickNoteRecordingIndicator(
-                        recordingPhase: state.recordingPhase,
+                        recordingPhase: state.isRecording ? state.recordingPhase : .recording,
                         recordingTime: audioService.recordingTime
                     ) {
                         Task { await RecordingIsland.shared.stopCurrent() }

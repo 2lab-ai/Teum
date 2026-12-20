@@ -1,186 +1,262 @@
 package ai.twolab.teum
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.net.Uri
 import android.os.PersistableBundle
-import android.text.InputType
-import android.view.WindowManager
-import android.widget.*
+import android.widget.CheckBox
+import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
 
-internal class GitHubDialog(private val a: Activity, private val refresh: () -> Unit, private val pairing: Pairing) {
+internal class GitHubDialog(activity: Activity, private val refresh: () -> Unit, private val pairing: Pairing) {
+    private val a = activity as MainActivity
     private val prefs = a.getSharedPreferences("teum-sync", Activity.MODE_PRIVATE)
-    private fun t(ko: String, en: String) = a.ioText(ko, en)
-    private fun dialog() = AlertDialog.Builder(a).setNegativeButton(android.R.string.cancel, null)
-    private fun AlertDialog.Builder.secure(): AlertDialog {
-        val alert = create()
-        alert.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        alert.show()
-        return alert
+    private fun t(ko: String, en: String) = a.t(ko, en)
+    private val title get() = t("GitHub 동기화", "GitHub sync")
+
+    // Never show network exception text. It can contain untrusted data or a URL.
+    private fun problem(error: Throwable, fallback: String) = when (error) {
+        is GitHttpError -> when (error.status) {
+            401 -> t("토큰이 만료됐거나 올바르지 않아요. 토큰을 다시 발급하세요.",
+                "The token is invalid or expired. Create a new token.")
+            403 -> t("저장소 접근 권한과 GitHub 요청 한도를 확인하세요.",
+                "Check repository permissions and GitHub rate limits.")
+            404 -> t("백업을 찾을 수 없어요. 저장소 이름과 토큰의 접근 범위를 확인하세요.",
+                "Backup not found. Check the repository name and token access.")
+            429 -> t("GitHub 요청 한도에 도달했어요. 잠시 후 다시 시도하세요.",
+                "GitHub rate limit reached. Try again later.")
+            else -> fallback
+        }
+        is IOException -> t("인터넷 연결을 확인한 뒤 다시 시도하세요.", "Check your connection and try again.")
+        else -> fallback
     }
 
     fun show() {
         val repo = prefs.getString("repo", null) ?: return chooseConnection()
+        val panel = GitHubPanel(a, title)
         val last = prefs.getLong("last", 0)
-        val whenSaved = if (last == 0L) t("첫 전송 미완료", "Initial transfer incomplete")
-            else DateFormat.getDateTimeInstance().format(Date(last))
-        val pending = when {
-            prefs.getBoolean("error", false) -> t("최근 작업 실패", "Last transfer failed")
-            prefs.contains("pending") -> t("변경 사항 대기 중", "Changes pending")
-            else -> ""
+        val date = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, a.locale).format(Date(last))
+        val status = when {
+            prefs.getBoolean("error", false) && last == 0L -> t("연결됨 · 첫 동기화 실패", "Connected · Initial sync failed")
+            prefs.getBoolean("error", false) -> t("동기화에 실패했어요. 다시 시도하세요.", "Sync failed. Try again.")
+            last == 0L -> t("첫 동기화 대기 중", "Initial sync pending")
+            prefs.contains("pending") -> t("변경 사항 전송 대기 중", "Changes pending")
+            else -> t("마지막 동기화  $date", "Last sync  $date")
         }
         val automatic = prefs.getBoolean("auto", true)
-        val actions = arrayOf(t("지금 동기화", "Sync now"), t("백업으로 전체 교체", "Replace from backup"),
-            if (automatic) t("자동 동기화 끄기", "Disable auto sync") else t("자동 동기화 켜기", "Enable auto sync"),
-            t("다른 기기 연결", "Link another device"), t("연결 해제", "Disconnect"))
-        dialog().setTitle("$repo\n$whenSaved" + if (pending.isBlank()) "" else "\n$pending")
-            .setItems(actions) { _, i ->
-                when (i) {
-                    0 -> sync(false)
-                    1 -> confirmRestore(repo) { sync(true) }
-                    2 -> {
-                        prefs.edit().putBoolean("auto", !automatic).apply()
-                        if (!automatic) Transfer.changed(a)
-                        else Transfer.cancel(a)
-                        show()
-                    }
-                    3 -> pairing.export()
-                    4 -> dialog().setTitle(actions[4]).setMessage(t(
-                        "기기에 저장한 토큰과 복구 문구를 지웁니다. GitHub의 백업은 남습니다.",
-                        "Removes this device’s token and recovery words. Your backup stays on GitHub."))
-                        .setPositiveButton(actions[4]) { _, _ ->
-                            a.ioWork(actions[4], { GitBackup.disconnect(a) }) { refresh() }
-                        }.show()
-                }
-            }.show()
-    }
-
-    private fun sync(restore: Boolean) {
-        a.ioWork(if (restore) t("복원 중", "Restoring") else t("동기화 중", "Syncing"),
-            { GitBackup.upload(a, restore = restore) }) {
-            refresh()
-            a.ioToast(if (restore) t("복원했습니다.", "Restored.") else t("동기화했습니다.", "Synced."))
+        panel.body.add(a.label(repo, 17, a.ink, true), top = 4)
+        panel.explain(status)
+        panel.button(t("지금 동기화", "Sync now"), true) { sync(panel, false) }
+        panel.item(if (automatic) t("자동 동기화 끄기", "Disable auto sync") else t("자동 동기화 켜기", "Enable auto sync")) {
+            prefs.edit().putBoolean("auto", !automatic).apply()
+            if (automatic) Transfer.cancel(a) else Transfer.changed(a)
+            panel.close()
+            show()
         }
+        a.separator(panel.body)
+        panel.item(t("다른 기기 연결", "Link another device")) { panel.close(); pairing.export() }
+        a.separator(panel.body)
+        panel.item(t("백업으로 전체 교체", "Replace from backup")) { panel.close(); confirmRestore(repo) }
+        a.separator(panel.body)
+        panel.item(t("연결 해제", "Disconnect"), danger = true) { panel.close(); confirmDisconnect(repo) }
+        panel.show()
     }
 
     private fun chooseConnection() {
-        dialog().setTitle(t("GitHub 동기화", "GitHub sync"))
-            .setMessage(t("연결하면 Teum이 노트, 사진, 녹음을 암호화해 GitHub 비공개 저장소로 전송합니다. 파일명, 크기, 날짜 등은 저장소에서 볼 수 있습니다.\n\n같은 저장소에 연결한 기기끼리 백그라운드에서도 자동으로 동기화합니다. 동시에 수정한 노트는 두 버전을 모두 남깁니다. 설정 → GitHub 백업 → 연결 해제에서 중지할 수 있습니다.",
-                "When connected, Teum sends encrypted notes, photos and recordings to a private GitHub repository. File names, sizes and dates remain visible in the repository.\n\nLinked devices sync automatically, including in the background. Simultaneous edits keep both versions. To stop, open Settings → GitHub backup → Disconnect."))
-            .setPositiveButton(t("GitHub로 연결", "Use GitHub")) { _, _ -> login() }
-            .setNeutralButton(t("기존 기기에서 연결", "Link from another device")) { _, _ -> pairing.receive() }
-            .show()
+        val panel = GitHubPanel(a, title, secure = false)
+        fun open(url: String) {
+            runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                .onFailure { panel.error(t("브라우저에서 열어 주세요. ", "Open in your browser. ") + url) }
+        }
+        panel.explain(t("내 비공개 저장소에 암호화해 백업해요.", "Encrypted backups in your private repository."), 0)
+        panel.item(t("GitHub 계정 만들기", "Create a GitHub account"), 1) { open(GITHUB_SIGNUP_URL) }
+        panel.explain(t("이미 가입했다면 건너뛰세요.", "Skip if you have an account."), 0)
+        a.separator(panel.body, top = 10)
+        panel.item(t("토큰 만들기", "Create a token"), 2) { open(GITHUB_TOKEN_URL) }
+        panel.disclosure(t("권한과 발급 방법", "Permissions and setup"), listOf(
+            t("본인 계정과 기존 비공개 백업을 선택하고 Contents 읽기·쓰기를 허용하세요.",
+                "Select your account and private backup. Allow Contents read and write."),
+            t("새 백업은 Administration 쓰기와 새 저장소 접근 권한도 필요해요.",
+                "Creating a backup also requires Administration write and access to the new repository."),
+            t("만료일을 정하고 Generate token을 누른 뒤 바로 복사하세요.",
+                "Set an expiration date, select Generate token and copy it before leaving GitHub."),
+            t("노트와 첨부는 암호화하지만 파일명, 크기, 날짜는 저장소에 표시돼요.",
+                "Notes and attachments are encrypted. File names, sizes and dates remain visible."),
+            t("연결된 기기가 있다면 파일과 별도 코드로 시작할 수 있어요.",
+                "You can also use a file and separate code from a linked device.")
+        ))
+        panel.button(t("토큰 입력하기", "Enter a token"), true, top = 12) { panel.close(); login() }
+        panel.button(t("기존 기기에서 연결", "Link from another device"), top = 8) {
+            panel.close()
+            pairing.receive()
+        }
+        panel.show()
     }
 
     private fun login() {
-        val key = secretField(a, "GitHub Personal Access Token")
-        val source = EditText(a).apply {
-            hint = t("저장소 이름 또는 URL (선택)", "Repository name or URL (optional)")
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            isSingleLine = true
-            isSaveEnabled = false
-            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
-        }
-        val form = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            val inset = a.dp(20)
-            setPadding(inset, 0, inset, 0)
-            addView(key)
-            addView(source)
-        }
-        val loginDialog = dialog().setTitle("GitHub")
-            .setMessage(t("비공개 백업 저장소를 읽고 쓸 수 있는 토큰을 입력하세요. 새 백업을 만들려면 비공개 저장소 생성 권한도 필요합니다.",
-                "Enter a token with read and write access to private backup repositories. New backups also need permission to create private repositories."))
-            .setView(form).setPositiveButton(t("백업 찾기", "Find backups"), null).secure()
-        loginDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        val panel = GitHubPanel(a, t("토큰 붙여넣기", "Paste your token"), back = ::chooseConnection)
+        panel.explain(t("토큰은 GitHub에만 보내요. 검색할 때는 저장소를 만들거나 수정하지 않아요.",
+            "Only GitHub receives your token. Searching won’t create or change a repository."), 0)
+        val key = panel.field(t("개인 액세스 토큰", "Personal access token"), t("GitHub에서 복사한 토큰", "Token from GitHub"), true)
+        val location = panel.field(t("저장소 이름 또는 URL (선택)", "Repository name or URL (optional)"),
+            "mono-backup-…", false)
+        panel.button(t("내 백업 찾기", "Find my backups"), true, top = 18) {
             val token = key.text.toString().trim()
-            if (token.isBlank()) {
-                key.error = t("토큰을 입력하세요.", "Enter a token.")
-                return@setOnClickListener
+            val source = location.text.toString().trim()
+            if (!validGitCredential(token)) {
+                panel.error(t("GitHub에서 발급한 토큰을 붙여넣으세요.", "Paste a valid GitHub token."))
+                return@button
             }
-            val location = source.text.toString().trim()
-            a.ioWork(t("백업 검색 중", "Looking for backups"), { GitApi(token).discover(location) }) { repos ->
-                loginDialog.dismiss()
-                if (repos.size == 1) return@ioWork recovery(token, repos.single())
-                val actions = repos + t("새 비공개 백업 만들기", "Create a private backup")
-                dialog().setTitle("GitHub").setItems(actions.toTypedArray()) { _, i ->
-                    if (i == repos.size) newBackup(token) else recovery(token, repos[i])
-                }.show()
+            panel.submit(t("계정과 백업 확인 중…", "Checking your account and backups…"),
+                { GitApi(token).discover(source) }, readOnly = true) { result ->
+                result.onSuccess { account ->
+                    panel.close()
+                    chooseBackup(token, account)
+                }.onFailure {
+                    panel.error(problem(it, if (source.isNotEmpty())
+                        t("본인 소유의 비공개 mono-backup 저장소와 Contents 권한을 확인하세요.",
+                            "Check your private mono-backup repository and Contents access.")
+                    else t("백업 목록을 확인하지 못했어요. 다시 시도하세요.", "Could not load backups. Try again.")))
+                }
             }
         }
+        panel.show()
     }
 
-    private fun recovery(token: String, repo: String) {
-        val words = secretField(a, t("복구 문구 20단어", "20 recovery words")).apply {
-            isSingleLine = false
-            maxLines = 5
-            inputType = inputType or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+    private fun chooseBackup(token: String, account: GitBackups) {
+        val panel = GitHubPanel(a, t("백업 선택", "Choose a backup"), back = ::login)
+        panel.body.add(a.label("@" + account.login, 17, a.ink, true), top = 4)
+        val options = account.options
+        if (options.size == 1 && account.unverified == 0) {
+            panel.explain(t("접근 가능한 백업이 없어요. 기존 백업이 있다면 토큰의 저장소 접근 권한을 확인하세요.",
+                "No accessible backup found. Check repository access if you already have one."))
         }
-        dialog().setTitle(repo)
-            .setMessage(t("복구 문구로 저장소를 확인한 뒤 이 기기의 노트와 병합하고 자동 동기화를 시작합니다.",
-                "Verify the repository with your recovery words, merge local notes and enable auto sync."))
-            .setView(words)
-            .setNeutralButton(t("새 저장소", "New repository")) { _, _ -> newBackup(token) }
-            .setPositiveButton(t("연결 및 병합", "Link and merge")) { _, _ ->
-            val check = Core.call("backup.validate", "seed" to words.text.toString())
-            if (check.getBoolean("valid")) {
-                connect(token, check.getString("seed"), repo)
+        if (account.unverified > 0) {
+            panel.explain(t("확인하지 못한 저장소가 ${account.unverified}개 있어요. Contents 권한과 백업 파일을 확인하세요.",
+                "Could not verify ${account.unverified} repositories. Check Contents access and the backup files."))
+        }
+        for (repo in options) {
+            if (repo == null) {
+                panel.button(t("새 비공개 백업 만들기", "Create a private backup"), true) {
+                    val words = runCatching { Core.call("backup.generate").getString("seed") }.getOrNull()
+                    if (words == null) panel.error(t("복구 문구를 만들지 못했어요.", "Could not generate recovery words."))
+                    else { panel.close(); newBackup(token, account, words) }
+                }
             } else {
-                a.ioToast(t("복구 문구를 확인해 주세요.", "Check the recovery words."))
-                recovery(token, repo)
+                panel.item(repo.substringAfter('/')) { panel.close(); recovery(token, account, repo) }
+                a.separator(panel.body)
             }
-        }.secure()
-    }
-
-    private fun confirmRestore(repo: String, restore: () -> Unit) {
-        dialog().setTitle(t("기기 메모 전체를 교체할까요?", "Replace all local notes?"))
-            .setMessage("$repo\n" + t("현재 메모와 휴지통을 백업 내용으로 교체합니다. 다운로드와 검증에 모두 성공한 경우에만 적용합니다.",
-                "Restoring replaces all notes, including trash, after the complete backup has been downloaded and verified."))
-            .setPositiveButton(t("전체 교체", "Replace all")) { _, _ -> restore() }.show()
-    }
-
-    private fun newBackup(token: String) {
-        val phrase = Core.call("backup.generate").getString("seed")
-        val box = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (20 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
-            addView(TextView(a).apply {
-                text = phrase
-                textSize = 19f
-            })
         }
-        val copy = Button(a).apply { text = t("복구 문구 복사", "Copy recovery words") }
-        val saved = CheckBox(a).apply { text = t("안전한 곳에 따로 보관했습니다.", "I saved the words in a safe place.") }
-        box.addView(copy)
-        box.addView(saved)
-        val alert = dialog().setTitle(t("복구 문구 20단어", "20 recovery words"))
-            .setMessage(t("문구를 잃으면 복원할 수 없습니다. 생성 후 자동 동기화합니다. 본문과 첨부는 암호화되며 개수, 시각, 파일명과 미디어 관계는 저장소에서 볼 수 있습니다.",
-                "You need these words to restore. Automatic sync encrypts notes and attachments. Counts, times, filenames and media references remain visible in the repository."))
-            .setView(ScrollView(a).apply { addView(box) })
-            .setPositiveButton(t("생성 및 백업", "Create and back up")) { _, _ -> connect(token, phrase, null) }
-            .secure()
-        val confirm = alert.getButton(AlertDialog.BUTTON_POSITIVE)
-        confirm.isEnabled = false
-        copy.setOnClickListener {
+        panel.show()
+    }
+
+    private fun recovery(token: String, account: GitBackups, repo: String) {
+        val panel = GitHubPanel(a, t("기존 백업 열기", "Open backup"), back = { chooseBackup(token, account) })
+        panel.body.add(a.label(repo, 16, a.ink, true))
+        panel.explain(t("처음 보관한 문구로 백업을 확인하고 이 기기의 노트와 합쳐요. 이후 자동으로 동기화해요.",
+            "Use the original words to verify this backup, merge local notes and enable automatic sync."))
+        val words = panel.field(t("복구 문구 20단어", "20 recovery words"), t("원래 순서대로 입력", "Enter in order"), true)
+        panel.button(t("연결 및 병합", "Link and merge"), true) {
+            val seed = runCatching { Core.call("backup.validate", "seed" to words.text.toString()) }
+                .getOrNull()?.takeIf { it.optBoolean("valid") }?.optString("seed")
+            if (seed.isNullOrBlank()) panel.error(t("20단어와 순서를 확인하세요.", "Check the 20 words and their order."))
+            else connect(panel, token, account.login, seed, repo)
+        }
+        panel.show()
+    }
+
+    private fun newBackup(token: String, account: GitBackups, phrase: String) {
+        val panel = GitHubPanel(a, t("복구 문구 20단어", "20 recovery words"), back = { chooseBackup(token, account) })
+        panel.explain(t("@${account.login} 계정에 비공개 백업을 만들어요. 문구를 잃으면 복구할 수 없어요. 토큰과 따로 보관하세요.",
+            "Create a private backup for @${account.login}. Lost words cannot be recovered. Store them separately from your token."))
+        panel.body.add(a.label(phrase, 17).apply {
+            isSaveEnabled = false
+            setLineSpacing(a.dp(6).toFloat(), 1f)
+            background = a.shape(a.panel)
+        }.pad(14), top = 14)
+        panel.button(t("복구 문구 복사", "Copy recovery words")) {
             val clip = ClipData.newPlainText("Teum", phrase)
             clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-            a.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
-            copy.isEnabled = false
-            copy.text = t("복사했습니다.", "Copied")
-            confirm.isEnabled = saved.isChecked
+            runCatching { requireNotNull(a.getSystemService(ClipboardManager::class.java)).setPrimaryClip(clip) }
+                .onSuccess { a.ioToast(t("복사했어요.", "Copied.")) }
+                .onFailure { panel.error(t("복사하지 못했어요.", "Could not copy.")) }
         }
-        saved.setOnCheckedChangeListener { _, checked -> confirm.isEnabled = checked }
+        val saved = panel.body.add(CheckBox(a).apply {
+            text = t("20단어를 순서대로 보관했어요.", "I saved all 20 words in order.")
+            setTextColor(a.ink)
+            buttonTintList = ColorStateList.valueOf(a.ink)
+            minHeight = a.dp(50)
+            isSaveEnabled = false
+        }, top = 10)
+        panel.lockWhileBusy(saved)
+        val confirm = panel.button(t("생성 및 백업", "Create and back up"), true) {
+            if (saved.isChecked) connect(panel, token, account.login, phrase, null)
+        }
+        confirm.isEnabled = false
+        confirm.alpha = .45f
+        saved.setOnCheckedChangeListener { _, checked ->
+            confirm.isEnabled = checked
+            confirm.alpha = if (checked) 1f else .45f
+        }
+        panel.show()
     }
 
-    private fun connect(token: String, seed: String, repo: String?) {
-        a.ioWork(if (repo == null) t("비공개 저장소 생성 및 백업 중", "Creating private backup") else t("확인 및 병합 중", "Verifying and merging"),
-            { GitBackup.connect(a, token, seed, repo) }) {
-            refresh()
-            show()
+    private fun connect(panel: GitHubPanel, token: String, owner: String, seed: String, repo: String?) {
+        val label = if (repo == null) t("비공개 백업 만드는 중…", "Creating a private backup…")
+            else t("백업 확인 및 병합 중…", "Verifying and merging…")
+        panel.submit(label, { GitBackup.connect(a, token, seed, repo, owner) }) { result ->
+            val error = result.exceptionOrNull()
+            // A successful link and an incomplete first transfer are separate states.
+            if (error == null || prefs.contains("repo")) {
+                panel.close()
+                refresh()
+                show()
+            } else panel.error(problem(error, if (repo == null)
+                t("저장소 생성 권한과 새 저장소 접근 권한을 확인하세요.",
+                    "Check permission to create and access a new private repository.")
+            else t("백업을 열 수 없어요. 복구 문구와 백업 파일을 확인하세요.",
+                "Check your recovery words and the backup files.")))
         }
+    }
+
+    private fun sync(panel: GitHubPanel, restore: Boolean) {
+        panel.submit(if (restore) t("복원 중…", "Restoring…") else t("동기화 중…", "Syncing…"),
+            { GitBackup.upload(a, restore = restore) }) { result ->
+            result.onSuccess {
+                panel.close()
+                refresh()
+                show()
+            }.onFailure {
+                panel.error(problem(it, t("동기화하지 못했어요. 백업 파일과 접근 권한을 확인하세요.",
+                    "Sync failed. Check your backup files and repository access.")))
+            }
+        }
+    }
+
+    private fun confirmRestore(repo: String) {
+        val panel = GitHubPanel(a, t("전체 교체", "Replace all notes"), back = ::show)
+        panel.body.add(a.label(repo, 16, a.ink, true))
+        panel.explain(t("현재 노트와 휴지통을 이 백업으로 교체해요. 다운로드와 검증에 모두 성공한 경우에만 적용해요.",
+            "This replaces all local notes and trash after the complete backup is downloaded and verified."))
+        panel.button(t("전체 교체", "Replace all"), true) { sync(panel, true) }
+        panel.show()
+    }
+
+    private fun confirmDisconnect(repo: String) {
+        val panel = GitHubPanel(a, t("연결 해제", "Disconnect"), back = ::show)
+        panel.body.add(a.label(repo, 16, a.ink, true))
+        panel.explain(t("이 기기에서 토큰과 복구 문구를 지워요. 기기 노트와 GitHub 백업은 남아요.",
+            "Remove the token and recovery words from this device. Local notes and the GitHub backup remain."))
+        panel.button(t("연결 해제", "Disconnect"), true) {
+            panel.submit(t("연결 해제 중…", "Disconnecting…"), { GitBackup.disconnect(a) }) { result ->
+                result.onSuccess { panel.close(); refresh() }
+                    .onFailure { panel.error(t("연결을 해제할 수 없어요.", "Could not disconnect.")) }
+            }
+        }
+        panel.show()
     }
 }

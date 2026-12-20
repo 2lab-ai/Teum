@@ -786,3 +786,31 @@
 "settings_section_privacy" = "개인정보 보호";
 "settings.link_previews" = "링크 미리보기 표시";
 "settings.link_previews.notice" = "노트를 볼 때 링크된 웹사이트에서 미리보기를 불러옵니다. 해당 사이트에서 링크 주소와 IP 주소를 확인할 수 있습니다.";
+
+/* On-device voice preview */
+"voice.saving" = "녹음 저장 중…";
+"voice.paused" = "일시정지됨";
+"voice.pause" = "녹음 일시정지";
+"voice.resume" = "녹음 계속하기";
+"voice.preparing" = "녹음 중 · 음성 인식 준비 중";
+"voice.live" = "녹음 중 · 실시간 전사";
+"voice.permission" = "녹음 중 · 실시간 전사를 사용하려면 설정에서 음성 인식을 허용하세요.";
+"voice.unavailable" = "녹음 중 · 이 기기에서 실시간 전사를 사용할 수 없어요.";
+"voice.lowInput" = "소리가 작아요. 마이크 위치와 연결을 확인하세요.";
+"voice.retry" = "기기에서 다시 전사";
+"voice.fixture" = "검증용 음원 · 마이크 꺼짐";
+
+/* First-device GitHub setup */
+"Create a GitHub account" = "GitHub 계정 만들기";
+"1 · GitHub account" = "1 · GitHub 계정";
+"Have an account? Skip this step. Backup is optional." = "계정이 있다면 이 단계를 건너뛰세요. 백업은 선택 사항이에요.";
+"Which permissions do I need?" = "어떤 권한이 필요한가요?";
+"Select your own account. For an existing backup, select its private mono-backup repository and allow Contents read and write." = "소유자는 내 계정을 고르세요. 기존 백업은 비공개 mono-backup 저장소를 선택하고 Contents 읽기·쓰기를 허용하세요.";
+"To create a private backup, GitHub also requires Administration write access and access to the new repository. You can replace the token after setup." = "새 백업을 만들려면 Administration 쓰기 권한과 새 저장소에 접근할 권한도 필요해요. 만든 뒤에는 이 저장소 전용 토큰으로 바꿀 수 있어요.";
+"2 · Create a token" = "2 · 토큰 발급";
+"Choose an expiration date. Tap Generate token, copy it, then return here." = "만료일을 고르고 Generate token을 누르세요. 발급된 토큰을 복사해 여기로 돌아오세요.";
+"3 · Paste your token" = "3 · 토큰 붙여넣기";
+"Only GitHub receives this token. Searching does not create a repository." = "토큰은 GitHub 인증에만 사용해요. 검색할 때는 저장소를 만들지 않아요.";
+"voice.settings" = "녹음 중에 실제 마이크 입력과 전사 초안을 볼 수 있어요. 기기 내 음성 인식을 사용할 수 없어도 녹음은 저장돼요.";
+"voice.review" = "녹음 저장됨 · 전사 다시 시도";
+"voice.draft" = "녹음 중 받아쓴 초안";

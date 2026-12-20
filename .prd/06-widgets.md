@@ -89,3 +89,7 @@ Android에도 동일한 7종을 등록한다. 홈 화면 배치와 갱신은 각
 - **D-Day 테두리** 토글은 저장되지만, 연간 점을 그리는 함수는 해당 설정을 참조하지 않는다. 토글로 일정 색이나 메모 테두리를 숨길 수 있다고 안내하지 않는다. [WidgetSection](../ios/App/Views/Settings/Sections/WidgetSection.swift) [SettingsView](../ios/App/Views/Settings/SettingsView.swift) [YearWidget](../ios/Widget/YearWidget.swift)
 - **기본 템플릿** 선택값은 위젯 설정에 담긴다. 일반 쓰기 링크는 항상 `template: nil`을 사용한다. 특정 문구를 원할 때는 중·대형에서 해당 템플릿을 직접 누른다. [QuickNoteIntent](../ios/Widget/QuickNoteIntent.swift) [QuickNoteWidget](../ios/Widget/QuickNoteWidget.swift)
 - **반복 진입**은 별도 확인이 필요하다. 같은 위젯을 두 번 눌러 상세가 다시 열리는지, 앱을 처음 띄울 때 날짜 변경 이벤트가 전달되는지 기기에서 확인한다. [DDayListView](../ios/App/Views/DDay/DDayListView.swift) [DayNoteListView](../ios/App/Views/Notes/List/DayNoteListView.swift) [DayNoteCalendarView](../ios/App/Views/Notes/Calendar/DayNoteCalendarView.swift)
+
+## 하루 위젯 미리보기
+
+소형도 원본 데이터는 15분 단위 96개다. 매 시간의 첫 인덱스부터 최대 4개를 더해 24개의 점을 그린다. 미리보기나 이전 타임라인에 0개, 24개, 95개만 있어도 없는 칸은 0으로 계산한다. 소형의 7시와 23시, 중·대형의 95번 칸까지 그리는 동안 확장 프로세스가 종료되지 않아야 한다.

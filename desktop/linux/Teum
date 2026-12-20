@@ -268,6 +268,17 @@ class Teum(Gtk.Application):
             else:
                 return self.reply(ident, failure("지원하지 않는 창 동작이에요."))
             self.reply(ident, {"ok": True})
+        elif op == "external":
+            destinations = {
+                "signup": "https://github.com/signup",
+                "token": "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&contents=write",
+            }
+            try:
+                url = destinations.get(request.get("action"))
+                opened = bool(url and Gio.AppInfo.launch_default_for_uri(url, None))
+            except (GLib.Error, TypeError):
+                opened = False
+            self.reply(ident, {"ok": True} if opened else failure("GitHub를 열지 못했어요. 기본 브라우저를 확인하세요."))
         elif op == "calendar":
             self.export_calendar(ident, request.get("ics"))
         elif op == "pasteImage":

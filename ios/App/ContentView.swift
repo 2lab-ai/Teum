@@ -121,7 +121,19 @@ struct ContentView: View {
             }
         }
         #if TEUM_CAPTURE && targetEnvironment(simulator)
-        .task { await CaptureDemo.play(tab: $selectedTab, notes: dayNoteManager, dates: ddayManager) }
+        .task {
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("--teum-voice-fixture") {
+                try? await Task.sleep(for: .milliseconds(600))
+                startRecording()
+            } else if arguments.contains("--teum-setup-preview") {
+                selectedTab = 3
+                try? await Task.sleep(for: .milliseconds(700))
+                NotificationCenter.default.post(name: CaptureDemo.showGitHub, object: nil)
+            } else {
+                await CaptureDemo.play(tab: $selectedTab, notes: dayNoteManager, dates: ddayManager)
+            }
+        }
         #endif
         .onAppear { RecordingIsland.shared.dismissOrphans() }
         .onChange(of: recordingRequest.pending, initial: true) { _, _ in consumeRecordingRequest() }

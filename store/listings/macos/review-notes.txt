@@ -1,9 +1,8 @@
-The interface is in Korean. Teum runs in the menu bar. Look for the square pencil icon. No account, purchase or other device is needed for local use.
+The interface is in Korean. Teum runs in the menu bar. Look for the circular Teum icon. No account, purchase or other device is needed for local use.
 
 1. From the menu bar choose 새 노트 (new note), type test text and press Return. Create a second note by pasting a test image. Select 오늘 (today) to see a year of dots. Use 검색 (search) in the menu bar to find the test text or select 달력 (calendar) to browse by date.
 2. Choose 음성 메모 (voice note) in the menu bar and allow microphone access. Record a short phrase and click the microphone again to save. Allow speech recognition if requested. Automatic transcription requires on-device Korean recognition. The recording remains playable without a transcript.
 3. Open the text note, choose 이미지 복사 (copy image) and paste in a compatible editor. 캘린더에 추가 (add to calendar) exports an event file. Cancel the save dialog if desired. D-Day lets you save a countdown date.
-4. Optional sync requires a mobile Teum device linked to a private GitHub repository. Use clean test devices, the isolated review repository and synthetic data. On an iPhone with Teum open Settings > GitHub. Enter the separate test token, choose Find my backups, select the review repository, enter its 20 recovery words and choose Verify and merge notes. In the same settings choose Link another device, then save the encrypted file. Transfer the file separately from its code.
-
-5. On the Mac, open the top-right menu (설정). Under GitHub 동기화 choose the new .teum-link file with 연결 파일, enter the 26-character code in 연결 코드 within ten minutes and click 연결하고 동기화 (connect and sync). This merges and uploads local notes and attachments. Keep the panel open and select 지금 동기화 (sync now) to check a test change. Click 연결 해제 to disconnect. Discard the link file.
+4. Optional backup. Open 설정 and GitHub 백업. To test direct connection, use a private test account and synthetic notes. Follow the sign-up or token links if necessary. Paste the test token, choose 내 백업 찾기, then select the dedicated private test repository and enter its recovery words. Do not use personal records.
+5. Alternatively choose 다른 기기에서 연결 and use the .teum-link file plus the separate 26-character code from a connected phone within ten minutes. Both options merge local data. Use 지금 동기화 to check a change and 연결 해제 to disconnect.
 6. To reopen the panel use Teum 열기 from the menu bar. Teum 종료 quits the app.

@@ -1,0 +1,119 @@
+// The public guide runs against a fake native boundary; no real token or network.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const { webkit } = createRequire(import.meta.url)('playwright');
+const out = resolve(process.argv[2] || 'build/github-ui');
+await mkdir(out, {recursive:true});
+const url = pathToFileURL(resolve('desktop/ui/index.html')).href;
+const browser = await webkit.launch();
+const positions = [];
+try {
+  for (const width of [280,320,390,662]) {
+    const height = width === 280 ? 300 : 460;
+    const page = await browser.newPage({viewport:{width,height}, locale:'ko-KR', reducedMotion:'reduce'});
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route(/^https?:/, r => { errors.push('network'); return r.abort(); });
+    await page.addInitScript(({width,height}) => {
+      window.teumHost = {platform:'macOS',maxWidth:width,maxHeight:height,detached:width < 390};
+      const state = {notes:[],ddays:[],stats:{slot:30,current:0,longest:0,voiceStreak:0}};
+      const repo = 'test-account/mono-backup-personal-photos-favourite-music-and-family-notes-archive-2026';
+      window.calls = [];
+      window.webkit = {messageHandlers:{teum:{postMessage(raw) {
+        const job = JSON.parse(raw);
+        window.calls.push([job.op,job.action]);
+        let result = {ok:true};
+        if (job.op === 'state' || job.op === 'sync') result = state;
+        if (job.op === 'githubDiscover') {
+          result = job.token === 'rejected' ? {error:'토큰을 확인하세요.'} :
+            {login:'test-account',repositories:job.token === 'empty' ? [] : [repo],unavailable:0};
+          if (job.token === 'slow') {
+            window.answer = () => window.teumReply(job.id,result);
+            return;
+          }
+        }
+        if (job.op === 'githubPrepare') result = {name:'mono-backup-example',seed:'example '.repeat(20).trim()};
+        if (job.op === 'githubConnect') result = {error:'복구 문구를 확인하세요.'};
+        if (job.op === 'githubCreate') {
+          if (!job.confirmed || job.repo !== 'test-account/mono-backup-example' || !job.token ||
+              job.seed.split(' ').length !== 20) throw Error('invalid confirmation');
+          result = {...state,repo:job.repo};
+        }
+        queueMicrotask(()=>window.teumReply(job.id,result));
+      }}}};
+    },{width,height});
+    page.setDefaultTimeout(4000);
+    const click = selector => page.locator(selector).click();
+    const shot = async (name,selector) => {
+      const el = page.locator(selector);
+      await el.scrollIntoViewIfNeeded();
+      const rect = await el.boundingBox();
+      assert.ok(rect && rect.width && rect.height && rect.x >= 0 && rect.x+rect.width <= width + 1);
+      assert.ok(await el.evaluate(e => {
+        const r=e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }), 'control is covered: ' + selector);
+      assert.ok(await page.locator('#backup').evaluate(e => e.scrollWidth <= e.clientWidth+1), 'setup overflow');
+      positions.push({width,height,name,selector,rect});
+      await page.screenshot({path:join(out,width+'-'+name+'.png'),omitBackground:true});
+    };
+    const search = async text => {
+      await page.fill('#accessToken', text);
+      await click('#findBackups button');
+    };
+    await page.goto(url);
+    await click('#expand');
+    await click('#menu');
+    await shot('start','[data-action=githubAccount]');
+    await click('[data-action=githubAccount]');
+    await click('[data-action=githubToken]');
+    assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='external').map(c=>c[1])),['signup','token']);
+    await click('#permissions summary');
+    await shot('guide','#permissions summary');
+    await click('#permissions summary');
+    await click('#usePacket');
+    await shot('device','#setupPacket button[type=submit]');
+    await click('#setupPacket .setupBack');
+    await search('rejected');
+    await page.getByText('토큰을 확인하세요.', {exact:true}).waitFor();
+    await search('slow');
+    await click('#menu');
+    await page.evaluate(()=>window.answer());
+    await click('#menu');
+    assert.equal(await page.inputValue('#accessToken'),'');
+    await search('empty');
+    await shot('empty','#createBackup');
+    await click('#setupChoose .setupBack');
+    await search('one');
+    await shot('choose','#backupList button');
+    await click('#backupList button');
+    await page.fill('#recoveryWords','invalid');
+    await click('#setupRecover [type=submit]');
+    await page.locator('#setupMessage').filter({hasText:'복구 문구를 확인하세요.'}).waitFor();
+    await click('#setupRecover .setupBack');
+    assert.equal(await page.inputValue('#recoveryWords'),'');
+    await click('#createBackup');
+    assert.equal(await page.locator('#keptWords').isDisabled(), true);
+    assert.equal(await page.locator('#setupCreate [type=submit]').isDisabled(), true);
+    await shot('save-words','#showWords');
+    await click('#showWords');
+    assert.equal(await page.locator('#createdWords').isVisible(),true);
+    await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+    assert.equal(await page.locator('#createdWords').textContent(),'');
+    await page.check('#keptWords');
+    await click('#setupCreate [type=submit]');
+    await shot('connected','#connected [data-action=sync]');
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='githubCreate').length),1);
+    assert.equal(await page.locator('#createdWords').textContent(),'');
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  await writeFile(join(out,'positions.json'),JSON.stringify(positions,null,2));
+}
+console.log('GitHub setup WebKit: '+positions.length+' captures, four widths, late replies, denial and explicit create passed');

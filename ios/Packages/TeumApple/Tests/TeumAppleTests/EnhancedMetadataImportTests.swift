@@ -121,12 +121,14 @@ final class EnhancedMetadataImportTests {
     @Test("Import note timestamps preservation")
     func importNoteTimestampsPreservation() async throws {
         let noteId = UUID()
-        let createdAt = Date().addingTimeInterval(-172_800) // 2 days ago
-        let lastModified = Date().addingTimeInterval(-3600) // 1 hour ago
+        let now = Date(timeIntervalSince1970: 1_700_000_000.6176)
+        let importer = NoteImporter(validationService: ImportValidationService(now: { now }))
+        let createdAt = now.addingTimeInterval(-172_800) // 2 days ago
+        let lastModified = now.addingTimeInterval(-3600) // 1 hour ago
 
         let enhancedNote = EnhancedExportedNote(
             id: noteId.uuidString,
-            date: isoFormatter.string(from: Date()),
+            date: isoFormatter.string(from: now),
             text: "Note with timestamps",
             charCount: 20,
             audioRecordingIds: nil,
@@ -147,14 +149,8 @@ final class EnhancedMetadataImportTests {
 
         #expect(result.imported == 1, "Should import 1 note")
 
-        let importedNote = importedNotes[0]
-
-        // Note: Actual Core Data timestamp preservation would need to be verified
-        // through Core Data context, but we can verify the note date
-        #expect(importedNote.date != nil, "Should have date")
-
-        // The importer should attempt to preserve the original timestamps
-        // This would be reflected in Core Data managed object properties
+        let importedNote = try #require(importedNotes.first)
+        #expect(importedNote.date == Date(timeIntervalSince1970: 1_700_000_000.618))
     }
 
     @Test("Import note with tags and links")

@@ -14,7 +14,7 @@ Status: in-progress
 | 날짜를 정하고 D-Day 열기 | `DDayManager`, `ContentView` | `UiOverview.kt`, `Store.kt` | 현재 날짜에 D-Day, 날짜가 바뀌면 부호 변경. 위젯에서 같은 항목에 다시 진입 |
 | 입력·편집·검색·묶기 | `DayNoteManager`, `NoteListRules` | `UiNotes.kt`, `UiBrowse.kt`, `UiDraft.kt` | 같은 글자 수와 노출 여부. 취소한 입력과 빈 글을 저장하지 않음 |
 | 한 번에 녹음 시작 | [단축어](../ios/App/ContentView.swift)와 홈 녹음 버튼 | [홈 바로가기·빠른 설정 타일](../android/src/ai/twolab/teum/Recording.kt) | 등록과 마이크 허용 후 한 번에 시작한다. 잠금 해제나 OS 확인이 필요할 수 있다. |
-| 녹음·사진·동영상·전사 | `AudioRecordingService`, `SpeechRecognitionService` | `Media.kt`, `OfflineSpeech.kt` | 정지 후 원본 재생과 전사 성공을 따로 확인 |
+| 녹음·사진·동영상·전사 | `AudioRecordingService`, `SpeechRecognitionService` | `Media.kt`, `OfflineSpeech.kt` | 녹음 중 파형·부분 문장·일시정지, 정지 후 재생·전사·모델 부재 시 복구를 따로 확인 |
 | 이미지 복사·일정 추가 | `DiaryCardView`, `NoteCalendarEditor` | `ImageShare.kt`, `CalendarEvent.kt` | [붙여넣기와 메모 링크](05-notes.md)를 대상 앱에서 확인 |
 | 삭제·복원·휴지통 정리 | `DayNoteManager` | `Store.kt` | 정확히 30일인 항목은 남고 초과하면 정리 |
 | 위젯에서 진입 | `WidgetBundle.swift`, `DeepLink` | `Widgets.kt`, `MainActivity.kt` | 하루·연간·주간 기록·주간 진행률·주간 시간대·빠른 메모·D-Day 7종 |

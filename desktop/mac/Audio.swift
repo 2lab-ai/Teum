@@ -5,11 +5,19 @@ import Foundation
 final class Audio {
     private let folder: URL
     private var unsaved: URL?
-    private var recorder: AVAudioRecorder?
+    private var capture: LiveCapture?
     private var player: AVAudioPlayer?
     private let transcriber = LocalTranscriber()
     private var permissionRequest: UUID?
-    var busy: Bool { recorder != nil || permissionRequest != nil }
+    private var transitioning = false
+    // An opaque, short-lived picker key maps to a hardware UID in native memory only.
+    private var inputChoices: [String: AudioInput] = [:]
+    private var preferredInput: AudioInput?
+    var finalizing: Bool { transitioning || unsaved != nil }
+    var busy: Bool { capture != nil || permissionRequest != nil || finalizing }
+    var needsPermissionWindow: Bool {
+        AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined || transcriber.needsAuthorization
+    }
 
     init(home: URL) throws {
         folder = home.appendingPathComponent("attachments", isDirectory: true)
@@ -22,56 +30,132 @@ final class Audio {
                                                 attributes: [.posixPermissions: 0o700])
     }
 
-    func cancel() {
+    func cancel() async {
         permissionRequest = nil
-        if let recording = recorder {
-            recording.stop()
-            recording.deleteRecording()
-            recorder = nil
-        }
         player?.stop()
         player = nil
+        if let take = capture {
+            capture = nil
+            await take.discard()
+        }
+    }
+
+    func status(name: String?, complete: @escaping ([String: Any]) -> Void) {
+        guard let take = capture, name == take.url.lastPathComponent else {
+            return complete(["error": "활성 녹음을 찾을 수 없어요."])
+        }
+        Task {
+            let status = await take.status()
+            guard capture === take else { return complete(["error": "녹음이 끝났어요."]) }
+            complete(["ok": true, "session": take.url.lastPathComponent, "duration": status.duration,
+                      "paused": status.paused, "levels": status.levels, "weak": status.weak,
+                      "text": String(status.text.suffix(240)), "preview": status.preview,
+                      "interrupted": status.interrupted])
+        }
     }
 
     func handle(action: String, name: String?, complete: @escaping ([String: Any]) -> Void) {
         let ok: [String: Any] = ["ok": true]
         func error(_ message: String) { complete(["ok": false, "error": message]) }
         switch action {
+        case "inputs":
+            let system = AudioInput.systemDefault
+            inputChoices.removeAll()
+            var choices = [["key": "default", "name": "시스템 기본값 · " + (system?.name ?? "입력 없음")]]
+            var selected = preferredInput == nil ? "default" : ""
+            for device in AudioInput.available() {
+                let key = UUID().uuidString
+                inputChoices[key] = device
+                if device.uid == preferredInput?.uid { selected = key }
+                choices.append(["key": key, "name": device.name])
+            }
+            complete(["ok": true, "inputs": choices, "selected": selected])
+        case "selectInput":
+            if name == "default" {
+                preferredInput = nil
+            } else if let name, let input = inputChoices[name] {
+                preferredInput = input
+            } else {
+                return error("마이크를 다시 선택하세요.")
+            }
+            inputChoices.removeAll()
+            complete(["ok": true, "name": preferredInput?.name ?? "시스템 기본값"])
         case "start":
             guard !busy else { return error("이미 녹음 중이에요.") }
             player?.stop()
             let request = UUID()
+            let selectedUID = preferredInput?.uid
             permissionRequest = request
             Task {
+                defer { if request == permissionRequest { permissionRequest = nil } }
                 let granted = await AVCaptureDevice.requestAccess(for: .audio)
                 guard request == permissionRequest else { return error("녹음을 취소했어요.") }
-                permissionRequest = nil
-                guard granted else { return error("시스템 설정에서 Teum의 마이크 사용을 허용해 주세요.") }
+                guard granted else {
+                    return complete(["ok": false, "code": "micDenied", "error": "시스템 설정 → 개인정보 보호 및 보안 → 마이크에서 Teum을 허용하세요."])
+                }
+                guard selectedUID != nil || AVCaptureDevice.default(for: .audio) != nil else {
+                    return complete(["ok": false, "code": "input", "error": "연결된 마이크가 없어요. 사운드 입력 장치를 확인하세요."])
+                }
+                // Transcription is optional. Refusing Speech never prevents local recording.
+                let allowed = await transcriber.requestAccess()
+                guard request == permissionRequest else { return error("녹음을 취소했어요.") }
                 let url = folder.appendingPathComponent(UUID().uuidString + ".m4a")
+                let take = LiveCapture(url: url)
                 do {
-                    let take = try AVAudioRecorder(url: url, settings: [
-                        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100,
-                        AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96000
-                    ])
-                    guard take.record() else { throw CocoaError(.fileWriteUnknown) }
-                    recorder = take
-                    complete(ok)
+                    try await take.start(speechAllowed: allowed, selectedUID: selectedUID)
+                    let status = await take.status()
+                    guard request == permissionRequest else {
+                        await take.discard()
+                        return error("녹음을 취소했어요.")
+                    }
+                    capture = take
+                    complete(["ok": true, "session": url.lastPathComponent, "preview": status.preview,
+                              "inputName": status.source?.name ?? "시스템 입력",
+                              "macBookMic": status.source?.isMacBookMicrophone == true])
+                } catch CocoaError.fileNoSuchFile {
+                    await take.discard()
+                    complete(["ok": false, "code": "inputMissing", "error": "선택한 마이크가 연결되어 있지 않아요. 다른 입력을 선택하세요."])
                 } catch {
-                    try? FileManager.default.removeItem(at: url)
-                    complete(["ok": false, "error": "마이크를 시작할 수 없어요."])
+                    await take.discard()
+                    complete(["ok": false, "code": "input", "error": "마이크가 시작되지 않았어요. 시스템 설정 → 사운드 → 입력에서 장치를 확인하세요."])
                 }
             }
-        case "stop":
-            guard let take = recorder else { return error("녹음 중이 아니에요.") }
-            let duration = take.currentTime
-            take.stop()
-            recorder = nil
-            guard duration > 0, (try? AVAudioPlayer(contentsOf: take.url)) != nil else {
-                take.deleteRecording()
-                return error("녹음을 저장하지 못했어요. 다시 시도해 주세요.")
+        case "pause", "resume", "stop":
+            guard !transitioning, let take = capture, name == take.url.lastPathComponent else {
+                return error("진행 중인 녹음을 확인하세요.")
             }
-            unsaved = take.url
-            complete(["ok": true, "name": take.url.lastPathComponent, "duration": duration])
+            transitioning = true
+            Task {
+                defer { transitioning = false }
+                if action != "stop" {
+                    do {
+                        try await take.setPaused(action == "pause")
+                        let status = await take.status()
+                        complete(["ok": true, "paused": status.paused, "duration": status.duration])
+                    } catch {
+                        complete(["ok": false, "error": "입력 장치를 확인한 뒤 다시 시도하거나 녹음을 저장하세요."])
+                    }
+                    return
+                }
+                do {
+                    let result = try await take.stop()
+                    capture = nil
+                    unsaved = take.url
+                    complete(["ok": true, "name": take.url.lastPathComponent, "duration": result.duration,
+                              "silent": result.silent, "interrupted": result.interrupted,
+                              "preview": result.preview, "text": result.text,
+                              "macBookMic": result.source?.isMacBookMicrophone == true])
+                } catch {
+                    capture = nil
+                    // The lid switch can make a built-in microphone deliver no samples at all.
+                    let result = await take.status()
+                    if result.duration == 0, result.source?.isMacBookMicrophone == true {
+                        return complete(["ok": false, "code": "noMacBookInput", "error": "내장 마이크에 소리가 없어요. 덮개를 열거나 다른 입력을 선택하세요."])
+                    }
+                    // Keep any recorded bytes if the encoder could not finalize the file.
+                    complete(["ok": false, "code": "input", "error": "녹음을 완료하지 못했어요. 입력 장치와 저장 공간을 확인하세요."])
+                }
+            }
         case "commit":
             if let name, name == unsaved?.lastPathComponent { unsaved = nil }
             complete(ok)
@@ -80,17 +164,18 @@ final class Audio {
             complete(ok)
         case "cancel":
             if let name {
-                guard let file = unsaved, !busy, name == file.lastPathComponent else {
+                guard let file = unsaved, name == file.lastPathComponent else {
                     return error("작성 중인 녹음만 버릴 수 있어요.")
                 }
                 player?.stop()
                 do { try FileManager.default.removeItem(at: file) }
                 catch { return complete(["ok": false, "error": "녹음을 지우지 못했어요."]) }
                 unsaved = nil
+                complete(ok)
             } else {
-                cancel()
+                guard !finalizing else { return error("녹음 저장 중이에요.") }
+                Task { await cancel(); complete(ok) }
             }
-            complete(ok)
         case "transcribe":
             guard let name, let file = safeFile(name) else { return error("녹음을 찾을 수 없어요.") }
             transcriber.transcribe(file, complete: complete)

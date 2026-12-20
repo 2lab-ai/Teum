@@ -1,9 +1,14 @@
 //! One local JSON request on stdin, one public UI snapshot on stdout.
-//! The shell never receives the keychain entry or raw GitHub token.
+//! Secrets arrive over stdin for setup and are never echoed from the credential store.
+#[cfg(test)]
+mod offline_sync;
 mod photos;
 mod sync;
+#[cfg(not(test))]
 mod vault;
 use chrono::{DateTime, Local, NaiveDate, SecondsFormat, Timelike, Utc};
+#[cfg(test)]
+use offline_sync::vault;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -143,6 +148,101 @@ impl Note {
             .as_array()
             .map_or(0, Vec::len)
     }
+
+    fn track_index(&self) -> Option<usize> {
+        let id = self.row["audioRecordingIds"][0].as_str()?;
+        self.row["audioMetadata"]
+            .as_array()?
+            .iter()
+            .position(|track| {
+                track["id"]
+                    .as_str()
+                    .is_some_and(|v| v.eq_ignore_ascii_case(id))
+            })
+    }
+
+    fn track(&self) -> Option<&Value> {
+        self.row["audioMetadata"].get(self.track_index()?)
+    }
+
+    fn clear_transcript(&mut self, request: &Value) -> Result<()> {
+        // This operation is metadata-only. In particular it never saves an
+        // unsaved editor draft, changes attachments or clears another take.
+        if self.audio.is_none()
+            || request["ifAudio"].as_str() != self.audio.as_deref()
+            || request["ifText"].as_str() != Some(self.text())
+            || request["text"].as_str() != Some(self.text())
+            || request
+                .as_object()
+                .ok_or("Invalid request")?
+                .keys()
+                .any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "op" | "id"
+                            | "noteId"
+                            | "ifText"
+                            | "text"
+                            | "ifAudio"
+                            | "clearAudioTranscript"
+                    )
+                })
+        {
+            return Err("녹음이나 메모가 변경되어 전사문을 지우지 않았어요.".into());
+        }
+        let index = self.track_index().ok_or("전사문을 찾을 수 없어요.")?;
+        let track = self.row["audioMetadata"][index]
+            .as_object_mut()
+            .ok_or("Invalid track")?;
+        track.insert("transcription".into(), json!(""));
+        track.remove("transcriptionLanguage");
+        track.remove("transcriptionStatus");
+        track.remove("transcriptionError");
+        self.row
+            .as_object_mut()
+            .ok_or("Invalid note")?
+            .remove("transcriptionStatus");
+        Ok(())
+    }
+
+    // Avoid replacing another track after an edit or a sync has changed the recording.
+    fn update_track(
+        &mut self,
+        status: &str,
+        error: Option<&str>,
+        transcript: Option<&str>,
+    ) -> Result<()> {
+        if !matches!(
+            status,
+            "pending" | "queued" | "processing" | "done" | "silent" | "permission" | "error"
+        ) || error.is_some_and(|e| e.len() > 2048)
+            || transcript.is_some_and(|t| t.len() > 1_000_000)
+            || self.audio.is_none()
+        {
+            return Err("Invalid transcription status".into());
+        }
+        let rec = self.row["audioRecordingIds"][0]
+            .as_str()
+            .ok_or("Missing audio")?
+            .to_owned();
+        let current = self.track_index();
+        let raw = &mut self.row["audioMetadata"];
+        if raw.is_null() {
+            *raw = json!([]);
+        }
+        let tracks = raw.as_array_mut().ok_or("Invalid audio metadata")?;
+        let pos = current.unwrap_or_else(|| {
+            tracks.push(json!({"id":rec,"transcription":""}));
+            tracks.len() - 1
+        });
+        let track = &mut tracks[pos];
+        if let Some(text) = transcript.filter(|t| !t.trim().is_empty()) {
+            track["transcription"] = json!(text);
+        }
+        track["transcriptionStatus"] = json!(status);
+        track["transcriptionError"] = json!(error.filter(|e| !e.is_empty()));
+        Ok(())
+    }
 }
 impl Db {
     #[cfg(test)]
@@ -181,32 +281,31 @@ impl Db {
                         photos: BTreeMap::new(),
                     }
                 };
+                if v["clearAudioTranscript"] == true {
+                    note.clear_transcript(v)?;
+                    self.notes.insert(id, note);
+                    self.dirty = true;
+                    return Ok(());
+                }
                 if let Some(original) = v["ifText"].as_str() {
                     if note.text() != original {
                         return Err("메모가 바뀌었어요. 다시 열어 확인하세요.".into());
                     }
                 }
+                if !v["ifAudio"].is_null()
+                    && (note.audio.is_none() || v["ifAudio"].as_str() != note.audio.as_deref())
+                {
+                    return Err("녹음이 바뀌었어요. 다시 열어 확인하세요.".into());
+                }
                 if let Some(name) = v["transcribedAudio"].as_str() {
                     if note.audio.as_deref() != Some(name)
                         || v["ifText"] != ""
                         || !note.text().is_empty()
+                        || text.trim().is_empty()
                     {
                         return Err("녹음이나 메모가 변경되어 전사문을 덮어쓰지 않았어요.".into());
                     }
-                    let rec = note.row["audioRecordingIds"][0]
-                        .as_str()
-                        .ok_or("Missing audio")?
-                        .to_string();
-                    let mut metadata = note.row["audioMetadata"]
-                        .as_array()
-                        .cloned()
-                        .unwrap_or_default();
-                    if let Some(track) = metadata.iter_mut().find(|item| item["id"] == rec) {
-                        track["transcription"] = json!(text);
-                    } else {
-                        metadata.push(json!({"id":rec,"transcription":text}));
-                    }
-                    note.row["audioMetadata"] = json!(metadata);
+                    note.update_track("done", None, Some(text))?;
                 }
                 if let Some(name) = v["audio"].as_str().filter(|s| !s.is_empty()) {
                     let path = attachment(home, name)?;
@@ -227,6 +326,23 @@ impl Db {
                     }
                     note.audio = Some(name.into());
                     note.audio_local = true;
+                }
+                if let Some(transcript) = v["audioTranscript"].as_str() {
+                    let attaching = requested.is_none() && v["audio"].as_str().is_some();
+                    if !attaching
+                        && (v["ifAudio"].as_str().is_none()
+                            || v["ifText"].as_str() != Some(text)
+                            || text != note.text())
+                    {
+                        return Err("기존 본문을 보존할 수 없어 전사 저장을 멈췄어요.".into());
+                    }
+                    note.update_track(
+                        require(v, "audioStatus")?,
+                        v["audioError"].as_str(),
+                        Some(transcript),
+                    )?;
+                } else if let Some(status) = v["audioStatus"].as_str() {
+                    note.update_track(status, v["audioError"].as_str(), None)?;
                 }
                 photos::edit(&mut note, v, stage)?;
                 let chars = teum::count(text);
@@ -274,7 +390,9 @@ impl Db {
                 self.ddays.remove(require(v, "dayId")?);
             }
             "state" | "search" => (),
-            "connect" | "sync" | "disconnect" => sync::run(self, v, home, stage)?,
+            "connect" | "githubConnect" | "githubCreate" | "sync" | "disconnect" => {
+                sync::run(self, v, home, stage)?
+            }
             _ => return Err("Unknown operation".into()),
         }
         Ok(())
@@ -297,6 +415,21 @@ impl Db {
                 }
             }
             let text = n.text();
+            let track = n.track();
+            let transcript = track
+                .and_then(|t| t["transcription"].as_str())
+                .unwrap_or_default();
+            let audio_status = n.audio.as_ref().map(|_| {
+                track
+                    .and_then(|t| t["transcriptionStatus"].as_str())
+                    .unwrap_or(if transcript.is_empty() {
+                        "pending"
+                    } else {
+                        "done"
+                    })
+            });
+            let audio_error = track.and_then(|t| t["transcriptionError"].as_str());
+            let duration = track.and_then(|t| t["duration"].as_f64());
             // Both string slices are valid for the entire call.
             if !query.is_empty()
                 && unsafe {
@@ -307,7 +440,9 @@ impl Db {
             }
             notes.push(json!({"id":id,"date":n.date,"day":day.to_string(),"text":text,"deletedAt":n.deleted,
                 "photoIds":n.row["mediaAttachmentIds"],"availablePhotos":n.photos.keys().collect::<Vec<_>>(),
-                "audio":n.audio,"mediaCount":n.media_count(),"charCount":teum::count(text)}));
+                "audio":n.audio,"audioStatus":audio_status,"audioError":audio_error,
+                "audioTranscript":transcript,"audioDuration":duration,
+                "mediaCount":n.media_count(),"charCount":teum::count(text)}));
         }
         notes.sort_by_key(|n| std::cmp::Reverse(n["date"].as_i64()));
         let mut ddays: Vec<_> = self
@@ -332,6 +467,9 @@ impl Db {
     }
 }
 fn handle(v: &Value) -> Result<Value> {
+    #[cfg(test)]
+    let home = offline_sync::home();
+    #[cfg(not(test))]
     let home = PathBuf::from(std::env::var_os("TEUM_HOME").ok_or("TEUM_HOME required")?);
     if !home.is_absolute() || home.is_symlink() {
         return Err("Invalid data path".into());
@@ -354,6 +492,18 @@ fn handle(v: &Value) -> Result<Value> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Db::default(),
         Err(e) => return Err(e.into()),
     };
+    if matches!(v["op"].as_str(), Some("githubDiscover" | "githubPrepare")) {
+        if db.repo.is_some() {
+            return Err("먼저 기존 연결을 해제하세요.".into());
+        }
+        // Never hold the journal lock across an account search. The actual connect rechecks it.
+        drop(lock);
+        return if v["op"] == "githubDiscover" {
+            sync::discover(v)
+        } else {
+            sync::prepare()
+        };
+    }
     if v["op"] == "photo" {
         return photos::get(&db, &home, v);
     }
@@ -370,7 +520,10 @@ fn handle(v: &Value) -> Result<Value> {
         }
         !expired
     });
-    if matches!(require(v, "op")?, "save" | "purge" | "connect" | "sync") {
+    if matches!(
+        require(v, "op")?,
+        "save" | "purge" | "connect" | "githubConnect" | "githubCreate" | "sync"
+    ) {
         // Only collect files previously owned by a journal entry. A recorder can
         // still be writing to another file in this directory.
         for n in db.notes.values() {
@@ -417,6 +570,47 @@ fn main() {
 mod desktop_tests {
     use super::*;
     #[test]
+    fn recognition_state_survives_relaunch_without_overwriting_edits() {
+        let root = std::env::temp_dir().join(uuid().unwrap());
+        fs::create_dir_all(root.join("attachments")).unwrap();
+        let name = format!("{}.m4a", uuid().unwrap());
+        fs::write(root.join("attachments").join(&name), [1, 2, 3]).unwrap();
+        let mut db = Db::default();
+        db.update(
+            &json!({"op":"save","text":"","audio":name,"duration":3.25,
+             "audioTranscript":"임시 결과","audioStatus":"queued"}),
+            &root,
+        )
+        .unwrap();
+        let id = db.notes.keys().next().unwrap().clone();
+        db.update(&json!({"op":"save","noteId":id,"text":"직접 작성"}), &root)
+            .unwrap();
+        let mut change = json!({"op":"save","noteId":id,"text":"직접 작성","ifText":"직접 작성",
+             "ifAudio":name,"audioStatus":"permission","audioError":"권한 필요"});
+        db.update(&change, &root).unwrap();
+        let mut db: Db = serde_json::from_slice(&serde_json::to_vec(&db).unwrap()).unwrap();
+        let view = db.view("").unwrap();
+        let row = &view["notes"][0];
+        assert_eq!(row["audioDuration"], 3.25);
+        assert_eq!(row["audioStatus"], "permission");
+        assert_eq!(row["audioTranscript"], "임시 결과");
+        change["audioTranscript"] = json!("인식한 문장");
+        change["audioStatus"] = json!("done");
+        change["audioError"] = Value::Null;
+        change["ifAudio"] = json!("stale.m4a");
+        assert!(db.update(&change, &root).is_err());
+        change["ifAudio"] = json!(name);
+        change["text"] = json!("잘못된 본문");
+        assert!(db.update(&change, &root).is_err());
+        change["text"] = json!("직접 작성");
+        db.update(&change, &root).unwrap();
+        let view = db.view("").unwrap();
+        assert_eq!(view["notes"][0]["audioTranscript"], "인식한 문장");
+        assert_eq!(view["notes"][0]["text"], "직접 작성");
+        assert!(view["notes"][0]["audioError"].is_null());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn voice_streak_and_late_transcript_protect_local_edits() {
         let root = std::env::temp_dir().join(uuid().unwrap());
         fs::create_dir_all(root.join("attachments")).unwrap();
@@ -435,7 +629,17 @@ mod desktop_tests {
         db.update(&speech, &root).unwrap();
         let track = &db.notes[&id].row["audioMetadata"][0];
         assert_eq!(track["transcription"], "녹음 메모");
+        assert_eq!(track["transcriptionStatus"], "done");
         assert_eq!(track["duration"], 301.5);
+        db.update(
+            &json!({"op":"save","noteId":id,"text":"직접 수정","ifText":"녹음 메모",
+                "audioStatus":"error","audioError":"입력 장치를 확인하세요."}),
+            &root,
+        )
+        .unwrap();
+        let status = db.view("").unwrap()["notes"][0].clone();
+        assert_eq!(status["audioStatus"], "error");
+        assert_eq!(status["audioError"], "입력 장치를 확인하세요.");
         db.update(&json!({"op":"save","noteId":id,"text":"직접 수정"}), &root)
             .unwrap();
         assert!(db.update(&speech, &root).is_err());

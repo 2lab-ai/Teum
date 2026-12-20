@@ -8,42 +8,47 @@
     public class SpeechRecognitionService: NSObject, ObservableObject {
         public static let shared = SpeechRecognitionService()
 
-        private let speechRecognizer = SFSpeechRecognizer(locale: Locale.current)
+        private var recognizer: SFSpeechRecognizer?
         private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
         private var recognitionTask: SFSpeechRecognitionTask?
-        private let audioEngine = AVAudioEngine()
+        private var windowTimer: Task<Void, Never>?
+        private var authorizationRequest: Task<Bool, Never>?
+        private weak var writer: VoicePCMWriter?
         private var detectedLanguage: String?
 
-        @Published public var transcribedText: String = ""
-        @Published public var isTranscribing: Bool = false
-        @Published public var authorizationStatus: SFSpeechRecognizerAuthorizationStatus = .notDetermined
-
-        override public init() {
-            super.init()
-            speechRecognizer?.delegate = self
-        }
+        @Published public private(set) var preview = VoicePreview()
+        @Published public private(set) var authorizationStatus: SFSpeechRecognizerAuthorizationStatus = .notDetermined
 
         public func requestAuthorization() async -> Bool {
-            await withCheckedContinuation { continuation in
-                SFSpeechRecognizer.requestAuthorization { authStatus in
-                    Task { @MainActor in
-                        self.authorizationStatus = authStatus
-                        continuation.resume(returning: authStatus == .authorized)
+            authorizationStatus = SFSpeechRecognizer.authorizationStatus()
+            guard authorizationStatus == .notDetermined else { return authorizationStatus == .authorized }
+            #if TEUM_CAPTURE && targetEnvironment(simulator)
+            // Captures never interact with system privacy dialogs. The injected PCM
+            // is transcribed only if the test simulator already has permission.
+            if MicrophoneCapture.useFixture { return false }
+            #endif
+            if let authorizationRequest { return await authorizationRequest.value }
+            let request = Task { @MainActor in
+                await withCheckedContinuation { continuation in
+                    SFSpeechRecognizer.requestAuthorization { status in
+                        continuation.resume(returning: status == .authorized)
                     }
                 }
             }
+            authorizationRequest = request
+            let granted = await request.value
+            authorizationStatus = SFSpeechRecognizer.authorizationStatus()
+            authorizationRequest = nil
+            return granted
         }
 
         public func transcribeAudioFile(at url: URL, language: String? = nil) async throws -> (text: String, detectedLanguage: String?) {
             guard url.isFileURL else { throw SpeechRecognitionError.requestCreationFailed }
-            let locale = language.map(localeForLanguageCode) ?? Locale.current
+            let locale = localeForLanguageCode(language ?? LanguageService.shared.currentLanguage)
             guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition else {
                 throw SpeechRecognitionError.recognizerNotAvailable
             }
-            authorizationStatus = SFSpeechRecognizer.authorizationStatus()
-            if authorizationStatus != .authorized {
-                guard await requestAuthorization() else { throw SpeechRecognitionError.notAuthorized }
-            }
+            guard await requestAuthorization() else { throw SpeechRecognitionError.notAuthorized }
             guard recognizer.isAvailable else { throw SpeechRecognitionError.recognizerNotAvailable }
             let text = try await Self.transcribe(url, using: recognizer)
             detectedLanguage = recognizer.locale.language.languageCode?.identifier
@@ -91,7 +96,10 @@
                 request.append(buffer)
                 request.endAudio()
                 do {
-                    for try await segment in stream where !segment.isEmpty { parts.append(segment) }
+                    for try await segment in stream {
+                        let words = segment.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !words.isEmpty { parts.append(words) }
+                    }
                 } catch let error as NSError where error.domain == "kAFAssistantErrorDomain" && error.code == 1110 {
                     // No speech in this window. Continue with the next one.
                     continue
@@ -102,98 +110,91 @@
             return parts.joined(separator: " ")
         }
 
-        // swiftlint:disable:next function_body_length
-        public func startRealtimeTranscription() throws {
-            if authorizationStatus != .authorized {
-                throw SpeechRecognitionError.notAuthorized
-            }
-
-            guard let recognizer = speechRecognizer, recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else {
-                throw SpeechRecognitionError.recognizerNotAvailable
-            }
-
-            // Cancel previous task if any
-            stopRealtimeTranscription()
-
-            let audioSession = AVAudioSession.sharedInstance()
-            try audioSession.setCategory(.record, mode: .measurement, options: .duckOthers)
-            try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
-
-            recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
-
-            guard let recognitionRequest else {
-                throw SpeechRecognitionError.requestCreationFailed
-            }
-
-            recognitionRequest.shouldReportPartialResults = true
-            recognitionRequest.requiresOnDeviceRecognition = true
-
-            let inputNode = audioEngine.inputNode
-            let recordingFormat = inputNode.outputFormat(forBus: 0)
-
-            inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { buffer, _ in
-                self.recognitionRequest?.append(buffer)
-            }
-
-            audioEngine.prepare()
-            try audioEngine.start()
-
-            isTranscribing = true
-            transcribedText = ""
-
-            recognitionTask = recognizer.recognitionTask(with: recognitionRequest) { [weak self] result, error in
-                guard let self else { return }
-
-                if let result {
-                    #if os(iOS)
-                        if #available(iOS 15, *) {
-                            Task { @MainActor in
-                                self.transcribedText = result.bestTranscription.formattedString
-                            }
-                        } else {
-                            DispatchQueue.main.async {
-                                self.transcribedText = result.bestTranscription.formattedString
-                            }
-                        }
-                    #else
-                        DispatchQueue.main.async {
-                            self.transcribedText = result.bestTranscription.formattedString
-                        }
-                    #endif
+        /// The recorder is the only microphone owner. It continues recording
+        /// while authorization is pending or the on-device model is unavailable.
+        func startRealtimeTranscription(for source: VoicePCMWriter, resuming: Bool = false) {
+            closeWindow()
+            if !resuming { preview = VoicePreview() }
+            else { preview.suspend(.preparing) }
+            writer = source
+            windowTimer = Task { @MainActor [weak self, weak source] in
+                guard let self, let source else { return }
+                let granted = await requestAuthorization()
+                guard !Task.isCancelled, writer === source else { return }
+                guard granted else {
+                    preview.suspend(.permissionRequired)
+                    return
                 }
-
-                if error != nil || result?.isFinal == true {
-                    #if os(iOS)
-                        if #available(iOS 15, *) {
-                            Task { @MainActor in
-                                self.stopRealtimeTranscription()
-                            }
-                        } else {
-                            DispatchQueue.main.async {
-                                self.stopRealtimeTranscription()
-                            }
-                        }
-                    #else
-                        DispatchQueue.main.async {
-                            self.stopRealtimeTranscription()
-                        }
-                    #endif
-                }
+                openWindow(source)
             }
         }
 
-        public func stopRealtimeTranscription() {
-            audioEngine.stop()
-            audioEngine.inputNode.removeTap(onBus: 0)
+        private func openWindow(_ source: VoicePCMWriter) {
+            guard writer === source, !source.snapshot.paused else { return }
+            closeWindow()
+            let locale = localeForLanguageCode(LanguageService.shared.currentLanguage)
+            guard let speech = SFSpeechRecognizer(locale: locale), speech.supportsOnDeviceRecognition,
+                  speech.isAvailable else {
+                preview.suspend(.unavailable)
+                return
+            }
+            recognizer = speech
+            let request = SFSpeechAudioBufferRecognitionRequest()
+            request.requiresOnDeviceRecognition = true
+            request.shouldReportPartialResults = true
+            request.taskHint = .dictation
+            request.addsPunctuation = true
+            let id = preview.beginWindow()
+            recognitionRequest = request
+            recognitionTask = speech.recognitionTask(with: request) { [weak self] result, error in
+                let text = result?.bestTranscription.formattedString
+                let final = result?.isFinal == true
+                let failure = error as NSError?
+                let silence = failure?.domain == "kAFAssistantErrorDomain" && failure?.code == 1110
+                let failed = failure != nil
+                Task { @MainActor [weak self] in
+                    guard let self, preview.accepts(id), let writer else { return }
+                    if let text { preview.receive(text, from: id) }
+                    if failed && !silence {
+                        closeWindow()
+                        preview.suspend(.unavailable)
+                    } else if final || silence {
+                        openWindow(writer)
+                    }
+                }
+            }
+            Self.attach(request, to: source)
+            // Renew only the speech request. The AAC file spans every window.
+            windowTimer = Task { @MainActor [weak self] in
+                do { try await Task.sleep(for: .seconds(45)) } catch { return }
+                guard let self, preview.accepts(id), let writer else { return }
+                openWindow(writer)
+            }
+        }
+
+        // The tap calls this closure off the main actor. Only the writer can
+        // append to the request, and teardown detaches it before endAudio().
+        nonisolated private static func attach(_ request: SFSpeechAudioBufferRecognitionRequest, to source: VoicePCMWriter) {
+            source.setSpeechInput { pcm in request.append(pcm) }
+        }
+
+        func stopRealtimeTranscription(for source: VoicePCMWriter, pausing: Bool = false) {
+            guard writer === source else { return }
+            closeWindow()
+            writer = nil
+            if pausing { preview.suspend() }
+            else { preview = VoicePreview() }
+        }
+
+        private func closeWindow() {
+            windowTimer?.cancel()
+            windowTimer = nil
+            writer?.setSpeechInput(nil)
             recognitionRequest?.endAudio()
             recognitionTask?.cancel()
             recognitionRequest = nil
             recognitionTask = nil
-            #if os(iOS)
-                if #available(iOS 13, *) {
-                    isTranscribing = false
-                }
-            #endif
+            recognizer = nil
         }
 
         private func localeForLanguageCode(_ languageCode: String) -> Locale {
@@ -232,34 +233,6 @@
         public var transcriptionProgress: Double { 0 }
         public func transcribeAudioFile(at url: URL, language: String?) async throws -> String {
             try await SpeechRecognitionService.shared.transcribeAudioFile(at: url, language: language).text
-        }
-    }
-
-    // MARK: - SFSpeechRecognizerDelegate
-
-    extension SpeechRecognitionService: SFSpeechRecognizerDelegate {
-        public nonisolated func speechRecognizer(_: SFSpeechRecognizer, availabilityDidChange available: Bool) {
-            #if os(iOS)
-                if #available(iOS 15, *) {
-                    Task { @MainActor in
-                        if !available {
-                            stopRealtimeTranscription()
-                        }
-                    }
-                } else {
-                    DispatchQueue.main.async {
-                        if !available {
-                            self.stopRealtimeTranscription()
-                        }
-                    }
-                }
-            #else
-                DispatchQueue.main.async {
-                    if !available {
-                        self.stopRealtimeTranscription()
-                    }
-                }
-            #endif
         }
     }
 

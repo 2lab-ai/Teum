@@ -168,14 +168,29 @@ struct DiaryCardView: View {
     private var statusSection: some View {
         HStack {
             if let status = note.transcriptionStatus {
+                #if !EXTENSION
+                if status != .completed && !SavedVoiceTranscription.isQueued(note) {
+                    Button(action: onEdit) {
+                        Label("voice.review", systemImage: "waveform.badge.exclamationmark")
+                            .font(.caption.weight(.medium))
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    TranscriptionStatusComponent(status: status)
+                }
+                #else
                 TranscriptionStatusComponent(status: status)
+                #endif
             }
 
             Spacer()
 
-            Label(note.charCount.formatted(), systemImage: "textformat")
-                .font(.caption)
-                .foregroundColor(.secondary)
+            if note.hasText {
+                Label(note.charCount.formatted(), systemImage: "textformat")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
     }
 

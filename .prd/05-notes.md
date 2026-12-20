@@ -25,6 +25,8 @@ Android의 노트는 SQLite에 저장한다. Rust가 목록 노출과 글자 수
 
 ### 녹음과 전사
 
+마이크 입력을 한 번만 열어 녹음 파일, 파형과 기기 내 미리보기에 전달한다. 지원 기기의 임시 문장은 말하는 중에 바뀔 수 있다. 일시정지 때 소리와 시간을 멈추며, 정지 뒤에는 오디오 저장과 인식 결과를 따로 확인한다. [실시간 입력과 실패 복구](11-release-contract.md)
+
 - **빠른 녹음**은 길이와 관계없이 녹음과 메모를 먼저 저장한다. 정지 후 전사 대기 상태가 되며 침묵이나 인식 실패로 녹음을 버리지 않는다. [QuickNoteAudioModule](../ios/App/Views/Notes/Quick/Components/QuickNoteAudioModule.swift) · [DayNoteMainView](../ios/App/Views/Notes/DayNoteMainView.swift) · [QuickNoteInputView](../ios/App/Views/Notes/Quick/QuickNoteInputView.swift)
 - Apple Speech를 기기 내 모드로 실행한다. 저장한 녹음은 차례로 처리하며 화면을 닫거나 새 녹음을 시작해도 이전 전사를 취소하지 않는다. 앱 종료 후 완료까지 보장하지는 않는다. 결과 저장 시 최신 메모를 확인한다. [수정 중 전사](07-talk-alarm.md)
 - **편집기**에서도 [기기 내 전사](02-architecture.md)를 요청한다. 마이크 권한과 인식 권한은 별개다. 지원하지 않는 언어나 기기에서는 녹음 재생과 전사 실패를 구별한다.

@@ -56,7 +56,24 @@ final class DesktopCapture {
         }
     }
 
+    // Inspect the native view before compositing. A CSS-only capture misses
+    // WebKit's opaque backing, while the silhouette's soft shadow is expected.
+    static func hasTransparentMargins(_ shot: NSImage) -> Bool {
+        guard let tiff = shot.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { return false }
+        let w = bitmap.pixelsWide, h = bitmap.pixelsHigh
+        let dx = max(1, Int(2 * CGFloat(w) / shot.size.width))
+        let dy = max(1, Int(2 * CGFloat(h) / shot.size.height))
+        let samples = [(dx, h/2), (w-1-dx, h/2), (dx, h-dy), (w/2, h-dy), (w-1-dx, h-dy)]
+        return samples.allSatisfy { (bitmap.colorAt(x: $0.0, y: $0.1)?.alphaComponent ?? 1) < 0.25 }
+            && (bitmap.colorAt(x: w/2, y: dy)?.alphaComponent ?? 0) > 0.95
+    }
+
     func save(_ shot: NSImage) throws {
+        // Stable compact and expanded frames in desktop.js, outside dialogs.
+        if (frame == 2 || frame == 16) && !Self.hasTransparentMargins(shot) {
+            print("Expected transparent island margins and an opaque interior at frame \(frame)")
+            fail(nil)
+        }
         let canvas = NSSize(width: 768, height: 512)
         let image = NSImage(size: canvas)
         image.lockFocus()

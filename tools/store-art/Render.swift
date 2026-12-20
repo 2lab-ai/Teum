@@ -209,7 +209,7 @@ func screenshots(_ platform: String, _ scenes: [Scene]) throws {
 }
 
 func branding() throws {
-    // Use the shared hourglass design at full resolution instead of enlarging the 180px launcher icon.
+    // Scale the full-resolution Teum icon down for the Play Store.
     let url = URL(fileURLWithPath: "ios/App/Assets.xcassets/AppIcon.appiconset/Icon-1024.png")
     let icon = Canvas(512, 512, alpha: true)
     icon.ctx.draw(try readPNG(url), in: CGRect(x: 0, y: 0, width: 512, height: 512))

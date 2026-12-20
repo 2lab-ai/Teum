@@ -8,6 +8,7 @@ import java.time.ZoneId
 // Run on a host JVM with the same classpath as PlatformProbe.
 fun main(args: Array<String>) {
     testBackupValidation()
+    if (args.singleOrNull() == "--github-only") return
     testSync()
     val csv = "Date,Time,Text,Character Count,Audio Count,Media Count\r\n" +
         "\"2026-01-02\",\"00:00:01\",\"가, \"\"나\"\"\n다\",8,0,0\r\n" +
@@ -104,6 +105,27 @@ private fun testBackupValidation() {
     for (invalid in listOf("", "user/notes", "other/mono-backup-2026", "$expected?query",
         "$expected/../private", "https://example.org/$expected", "https://github.com@host/$expected"))
         check(runCatching { ownedBackupName("user", invalid) }.isFailure)
+
+    // Synthetic metadata only. Discovery must leave creation an explicit, separate choice.
+    val account = GitBackups("user")
+    check(account.options == listOf(null))
+    account.consider("other/mono-backup-x", true) { error("unexpected foreign lookup") }
+    account.consider("user/mono-backup-public", false) { error("unexpected public lookup") }
+    account.consider("user/notes", true) { error("unexpected path lookup") }
+    account.consider("USER/mono-backup-private", true) { false }
+    check(account.options == listOf(null) && account.unverified == 1)
+    account.consider(expected, true) { true }
+    check(account.login == "user" && account.options == listOf(expected, null))
+    account.consider(expected, true) { true }
+    check(account.options == listOf(expected, null))
+    check(runCatching { account.consider("user/mono-backup-checked", true) { error("network") } }.isFailure)
+    check(account.options == listOf(expected, null))
+    check(runCatching { GitBackups("bad/account") }.isFailure)
+    check(validGitCredential("synthetic_only") && !validGitCredential("") &&
+        !validGitCredential("line\nbreak") && !validGitCredential("x".repeat(1025)))
+    check(GITHUB_SIGNUP_URL == "https://github.com/signup")
+    check(GITHUB_TOKEN_URL == "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&contents=write")
+    println("PASS GitHub onboarding, owner isolation, inaccessible marker, visible creation, credentials and official links")
 
     val prior = setOf("a", "b")
     val missing = setOf("a")

@@ -20,6 +20,26 @@ trap 'rm -rf "$stage"' EXIT
 export COPYFILE_DISABLE=1
 
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    # Include the local Korean dictation API on runners with multiple Xcode installations.
+    if [[ "$platform" == macos ]]; then
+        if [[ "$(xcrun --sdk macosx --show-sdk-version | cut -d. -f1)" -lt 26 ]]; then
+            candidate=$(python3 - <<'PY_XCODE'
+from pathlib import Path
+import re
+apps = [(tuple(map(int, match[1].split("."))), path)
+        for path in Path("/Applications").glob("Xcode_*.app")
+        if (match := re.fullmatch(r"Xcode_((?:2[6-9]|[3-9][0-9])(?:[.]\d+)+)[.]app", path.name))]
+if not apps:
+    raise SystemExit("A macOS 26+ SDK is required for the release speech path.")
+print(max(apps)[1] / "Contents/Developer")
+PY_XCODE
+)
+            export DEVELOPER_DIR="$candidate"
+        fi
+        xcrun swiftc --version
+        xcodebuild -version
+        [[ "$(xcrun --sdk macosx --show-sdk-version | cut -d. -f1)" -ge 26 ]]
+    fi
     # Avoid mixing a Homebrew rustc with rustup's cross-platform standard libraries.
     export PATH="$HOME/.cargo/bin:$PATH" RUSTUP_TOOLCHAIN=stable
     rustup toolchain install stable --profile minimal --no-self-update

@@ -90,6 +90,7 @@ for name in ("TeumCore", "TeumWidgetSupport", "TeumApple", "BrainGames", "FluidI
     intent_flags = gather(name) if name == "TeumWidgetSupport" else []
     run(*flags, "-swift-version", "6" if name == "BrainGames" else "5",
         "-module-name", name, "-package-name", package, "-emit-module",
+        *(["-D", "TEUM_CAPTURE"] if demo and name == "TeumApple" else []),
         *(["-application-extension"] if name == "TeumWidgetSupport" else []),
         "-emit-module-path", stage / f"{name}.swiftmodule", "-emit-object",
         "-o", stage / f"{name}.o", *intent_flags, *files)

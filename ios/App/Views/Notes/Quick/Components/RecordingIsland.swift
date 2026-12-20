@@ -14,6 +14,7 @@ final class RecordingIsland {
     private var sessionID: UUID?
     private var live: Activity<RecordingActivityAttributes>?
     private var observation: AnyCancellable?
+    private var inputEnd: AnyCancellable?
     typealias Phase = RecordingActivityAttributes.Phase
     private var finish: (@MainActor () async -> Phase)?
     private var aborted: (@MainActor () -> Void)?
@@ -52,6 +53,11 @@ final class RecordingIsland {
         self.aborted = aborted
         observation = service.$state.dropFirst().sink { [weak self] state in
             self?.transition(state, id: id)
+        }
+        // A writer error or the end of a simulator input follows the same
+        // session-checked save path as a tap on Stop.
+        inputEnd = service.$captureEnded.filter { $0 }.sink { [weak self] _ in
+            Task { @MainActor in await self?.stop(id: id) }
         }
         // A denied request never interferes with audio capture or the stop button.
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -105,6 +111,7 @@ final class RecordingIsland {
         let ended = live
         let final = content(phase)
         observation = nil
+        inputEnd = nil
         sessionID = nil
         finish = nil
         aborted = nil

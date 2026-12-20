@@ -7,13 +7,14 @@
   <meta name="color-scheme" content="light dark">
   <title>Teum · 틈</title>
   <link rel="stylesheet" href="style.css">
+  <script src="island-geometry.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="mark" viewBox="0 0 20 20">
-      <path fill="currentColor" stroke="none" d="M1 1h18v4H5v3h10v4H1zM1 15h14v-3h4v7H1z"/>
-    </symbol>
+    <mask id="markInk" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16" style="mask-type: alpha">
+      <image href="teum-mark.svg" x="-1.5" y="-1.5" width="19" height="19"/>
+    </mask>
     <symbol id="plus" viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></symbol>
     <symbol id="search" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.8"/><path d="m13 13 4 4"/></symbol>
     <symbol id="up" viewBox="0 0 20 20"><path d="m4 12 6-6 6 6"/></symbol>
@@ -40,23 +41,42 @@
     <svg id="silhouette" aria-hidden="true"><path fill="black"/></svg>
     <div id="compact" class="row">
       <button id="expand" aria-expanded="false" aria-controls="panel" aria-label="틈 열기">
-        <span class="row"><svg class="logo"><use href="#mark"/></svg>Teum <span id="miniTime"></span></span>
-        <span class="row"><span id="meter"></span><b id="miniProgress"></b></span>
+        <span class="row"><span class="logo" aria-hidden="true"></span><span id="miniState">Teum</span><span id="miniWaveform" class="level-history" aria-hidden="true" hidden></span><span id="miniTime"></span></span>
+        <span id="miniProgress"></span>
       </button>
       <button data-action="voice" class="icon voice" aria-label="녹음 시작" title="녹음 시작"><svg><use href="#mic"/></svg></button>
     </div>
     <div id="panel" hidden>
       <header class="row">
-        <button id="brand" data-tab="home"><svg class="logo"><use href="#mark"/></svg>Teum</button>
-        <button id="collapse" title="접기 (Esc)" aria-label="접기"><svg><use href="#up"/></svg></button>
-        <span id="voiceTime" class="danger" aria-live="off"></span>
+        <button id="brand" data-tab="home"><span class="logo" aria-hidden="true"></span>Teum</button>
+        <span id="captureStatus" role="status" aria-live="polite"></span>
+        <button id="collapse" class="icon" title="접기 (Esc)" aria-label="접기"><svg><use href="#up"/></svg></button>
+        <span id="voiceTime" aria-live="off"></span>
         <button class="icon voice" data-action="voice" aria-label="녹음 시작" title="녹음 시작"><svg><use href="#mic"/></svg></button>
+        <button id="inputMenu" data-action="chooseInput" aria-label="마이크 선택" title="마이크 선택" aria-haspopup="dialog" hidden><svg><use href="#up"/></svg></button>
         <button id="syncNow" class="icon" aria-label="지금 동기화" hidden><svg><use href="#sync"/></svg></button>
         <button class="icon" data-action="search" aria-label="메모 검색" title="메모 검색"><svg><use href="#search"/></svg></button>
-        <button id="menu" aria-label="설정" title="설정"><i></i><i></i><i></i></button>
+        <button id="menu" aria-label="설정" title="설정" aria-expanded="false" aria-controls="settings"><i></i><i></i><i></i></button>
       </header>
+      <div id="captureLive" role="group" aria-label="음성 녹음" hidden>
+        <div class="row capture-line">
+          <div id="liveWaveform" class="level-history" aria-hidden="true"></div>
+          <button id="pauseVoice" data-action="pauseVoice">일시정지</button>
+        </div>
+        <div id="liveTranscription" aria-label="실시간 전사 미리보기" role="status" aria-live="polite"></div>
+        <div class="capture-help">
+          <button id="captureSource" data-action="chooseInput" aria-haspopup="dialog" title="다음 녹음에 사용할 마이크 선택"><span class="truncate"></span><svg><use href="#next"/></svg></button>
+          <button id="captureSettings" data-action="captureSettings" hidden></button>
+          <div id="captureHint" role="status" hidden></div>
+        </div>
+      </div>
+      <div id="micRecovery" class="capture-help" hidden>
+        <span role="alert">Teum의 마이크 사용을 허용하세요.</span>
+        <button data-action="micSettings">마이크 설정</button>
+        <button class="icon" data-action="dismissMic" aria-label="마이크 안내 닫기"><svg><use href="#x"/></svg></button>
+      </div>
       <div class="row toolbar">
-        <h1><span id="yearHeading"></span><span id="heading"></span></h1>
+        <h1 id="heading"></h1>
         <nav aria-label="화면 전환">
           <button data-tab="home">오늘</button>
           <button data-tab="notes">메모</button>
@@ -64,29 +84,39 @@
           <button data-tab="dday">D-Day</button>
         </nav>
       </div>
+      <div id="composer" class="row">
+        <svg class="nib"><use href="#pen"/></svg>
+        <textarea id="quick" rows="1" placeholder="지금 떠오른 생각을 적어보세요" aria-label="새 메모"></textarea>
+        <div class="pictures" id="quickImages"></div>
+        <button id="pasteQuick" class="icon" title="이미지 붙여넣기" aria-label="이미지 붙여넣기"><svg><use href="#image"/></svg></button>
+        <button id="save" disabled class="primary icon" aria-label="메모 저장" title="Enter로 저장 · Shift+Enter로 줄 바꿈"><svg><use href="#send"/></svg></button>
+      </div>
       <main>
         <section id="home">
-          <div class="year">
-            <div id="yearGrid" role="group" aria-label="일 년의 기록"></div>
-            <div class="row legend">
-              <span id="yearStats"></span>
-              <span class="key"><i></i>기록<i></i>오늘<i></i>D-Day</span>
+          <div class="row subtitle">
+            <h2 id="todayCount"></h2>
+            <button data-tab="notes">전체 보기<svg><use href="#next"/></svg></button>
+          </div>
+          <div id="latest"></div>
+          <div class="overview">
+            <div class="row timeline">
+              <span id="clock"></span><div id="slots" role="img"></div><span id="progress"></span>
+            </div>
+            <div class="metrics">
+              <button data-tab="calendar"><strong id="remaining"></strong>일 남음</button>
+              <button data-tab="notes"><strong id="logged"></strong>일 기록</button>
+              <button data-tab="calendar"><strong id="streak"></strong>일 연속</button>
+              <button data-tab="dday" id="nearest"></button>
+            </div>
+            <div class="year">
+              <div id="yearGrid" role="group" aria-label="일 년의 기록"></div>
+              <div class="row legend">
+                <span><span id="yearHeading"></span> <span id="yearStats"></span></span>
+                <span id="voiceStreak"></span>
+                <span class="key"><i></i>기록<i></i>오늘<i></i>D-Day</span>
+              </div>
             </div>
           </div>
-          <div class="metrics">
-            <button data-tab="calendar"><strong id="remaining"></strong>남은 날</button>
-            <button data-tab="notes"><strong id="logged"></strong>기록한 날</button>
-            <button data-tab="calendar"><strong id="streak"></strong>연속 기록</button>
-            <button data-tab="dday" id="nearest"></button>
-          </div>
-          <div class="row timeline">
-            <span id="clock"></span><div id="slots" role="img"></div><span id="progress"></span>
-            <button data-action="voice" class="voice record" title="녹음 시작">
-              <svg><use href="#wave"/></svg><span id="voiceStreak"></span>
-            </button>
-          </div>
-          <div class="row subtitle"><h2 id="todayCount"></h2><button data-tab="notes">전체 보기<svg><use href="#next"/></svg></button></div>
-          <div id="latest"></div>
         </section>
         <section id="notes" hidden>
           <div class="row">
@@ -117,7 +147,7 @@
             <div class="row">
               <button type="button" id="dayCalendar" hidden>캘린더에 추가</button>
               <button id="deleteDay" type="button" class="danger" hidden>삭제</button>
-              <button class="primary" type="submit">저장</button>
+              <button class="primary" type="submit" disabled>저장</button>
             </div>
           </form>
         </section>
@@ -127,14 +157,60 @@
         </section>
         <section id="settings" hidden>
           <div class="split">
-            <div class="card">
-              <h2>GitHub 동기화</h2>
-              <form id="pair" autocomplete="off">
-                <p>연결된 기기에서 만든 .teum-link 파일과 연결 코드를 입력하세요.</p>
-                <label>연결 파일<input type="file" required id="packet"></label>
-                <label>연결 코드<input type="password" required id="code" placeholder="영문과 숫자 26자리" autocomplete="off"></label>
-                <button type="submit" class="primary">연결하고 동기화</button>
-              </form>
+            <div id="backup" class="card">
+              <h2>GitHub 백업</h2>
+              <div id="pair">
+                <div id="setupStart">
+                  <p>글과 첨부를 내 비공개 저장소에 암호화해요. 파일명과 날짜는 저장소에 표시돼요.</p>
+                  <button class="setupLink" data-action="githubAccount"><span>1</span>GitHub 계정 만들기 <small>선택</small><span aria-hidden="true">↗</span></button>
+                  <button class="setupLink" data-action="githubToken"><span>2</span>토큰 발급하기<span aria-hidden="true">↗</span></button>
+                  <details id="permissions">
+                    <summary>어떤 권한이 필요한가요?</summary>
+                    <p>소유자는 내 계정을 고르세요. 기존 백업은 해당 저장소의 Contents 읽기·쓰기를 허용하세요. 새 백업은 Administration 쓰기와 새 저장소 접근 권한도 필요해요.</p>
+                    <p>만료일을 선택하고 Generate token을 누른 뒤 토큰을 복사해 주세요.</p>
+                  </details>
+                  <form id="findBackups" autocomplete="off">
+                    <label><span class="step">3</span>토큰 붙여넣기<input type="password" id="accessToken" placeholder="개인 액세스 토큰" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1024" required></label>
+                    <button type="submit" class="primary">내 백업 찾기</button>
+                  </form>
+                  <button id="usePacket" class="switchSetup">다른 기기에서 연결<svg><use href="#next"/></svg></button>
+                </div>
+                <div id="setupChoose" hidden>
+                  <button class="setupBack" data-back="setupStart"><svg><use href="#prev"/></svg>계정 변경</button>
+                  <p id="accounts"></p>
+                  <div id="backupList"></div>
+                  <p id="unavailable"></p>
+                  <button type="button" id="createBackup" class="secondary"><svg><use href="#plus"/></svg>새 비공개 백업 만들기</button>
+                </div>
+                <form id="setupRecover" hidden autocomplete="off">
+                  <button type="button" class="setupBack" data-back="setupChoose"><svg><use href="#prev"/></svg>백업 선택</button>
+                  <p class="repoTitle"></p>
+                  <label>복구 문구 20단어<input id="recoveryWords" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required></label>
+                  <p>문구로 백업을 열어 이 기기의 메모와 합쳐요. 이후에는 자동으로 동기화해요.</p>
+                  <button type="submit" class="primary">확인하고 합치기</button>
+                </form>
+                <form id="setupCreate" hidden autocomplete="off">
+                  <button type="button" class="setupBack" data-back="setupChoose"><svg><use href="#prev"/></svg>백업 선택</button>
+                  <p class="repoTitle"></p>
+                  <p>복구 문구를 잃으면 백업을 열 수 없어요. 토큰과 다른 곳에 따로 보관하세요.</p>
+                  <button type="button" id="showWords" aria-expanded="false" aria-controls="createdWords">복구 문구 20단어 보기</button>
+                  <div id="createdWords" hidden></div>
+                  <label class="consent"><input id="keptWords" type="checkbox" required disabled>순서대로 모두 보관했어요</label>
+                  <button type="submit" class="primary" disabled>만들고 동기화</button>
+                </form>
+                <form id="setupPacket" hidden autocomplete="off">
+                  <button type="button" class="setupBack" data-back="setupStart"><svg><use href="#prev"/></svg>GitHub로 연결</button>
+                  <p>연결된 기기에서 만든 .teum-link 파일과 코드를 10분 안에 입력하세요. 본인 기기끼리만 따로 전달하세요.</p>
+                  <label class="packet-picker">
+                    <span>연결 파일 선택</span>
+                    <span id="packetName" class="truncate" aria-live="polite"></span>
+                    <input type="file" required id="packet" accept=".teum-link" aria-label="연결 파일 선택" aria-describedby="packetName">
+                  </label>
+                  <label>연결 코드<input type="password" required id="code" placeholder="영문과 숫자 26자리" autocomplete="off"></label>
+                  <button type="submit" class="primary">연결하고 동기화</button>
+                </form>
+                <p id="setupMessage" role="status" hidden></p>
+              </div>
               <div id="connected" hidden>
                 <p id="repository"></p>
                 <p id="syncStatus" role="status"></p>
@@ -151,40 +227,43 @@
           </div>
         </section>
       </main>
-      <div id="composer" class="row">
-        <svg class="nib"><use href="#pen"/></svg>
-        <textarea id="quick" rows="1" placeholder="지금 떠오르는 생각을 적어보세요" aria-label="새 메모"></textarea>
-        <div class="pictures" id="quickImages"></div>
-        <button id="pasteQuick" class="icon" title="이미지 붙여넣기" aria-label="이미지 붙여넣기"><svg><use href="#image"/></svg></button>
-        <button id="save" class="primary icon" aria-label="메모 저장" title="메모 저장 (Enter)"><svg><use href="#send"/></svg></button>
-      </div>
       <div id="toast" role="status" hidden></div>
     </div>
   </div>
 
-  <dialog id="editor">
+  <dialog id="inputPicker" aria-labelledby="inputTitle">
+    <form method="dialog" class="row"><h2 id="inputTitle">마이크 선택</h2><button class="icon" aria-label="닫기"><svg><use href="#x"/></svg></button></form>
+    <p id="inputNote">다음 녹음부터 Teum에서만 사용합니다. 앱을 다시 시작하면 시스템 기본값을 따릅니다.</p>
+    <div id="inputChoices"></div>
+    <p id="inputWarning" role="alert" hidden></p>
+  </dialog>
+  <dialog id="editor" aria-labelledby="editTitle">
     <div class="row"><h2 id="editTitle"></h2><button class="icon" data-action="cancel"><svg><use href="#x"/></svg><span class="sr">닫기</span></button></div>
-    <textarea id="text" rows="6" aria-label="메모 내용" placeholder="메모를 입력하세요"></textarea>
-    <div class="pictures" id="editImages"></div>
-    <div class="row" id="shareActions">
-      <button id="pasteEdit" class="secondary" title="이미지 붙여넣기"><svg><use href="#image"/></svg>붙여넣기</button>
-      <button class="secondary" id="shareNote" title="X 및 Threads에 붙여넣을 이미지 복사">이미지 복사</button>
-      <button class="secondary" id="noteCalendar" title="일정 파일을 저장하고 캘린더 앱에서 열기">캘린더에 추가</button>
+    <div class="editBody">
+      <div id="audio" class="row" hidden></div>
+      <textarea id="text" rows="6" aria-label="메모 내용" placeholder="메모를 입력하세요"></textarea>
+      <div class="pictures" id="editImages"></div>
+      <button type="button" id="editExtras" aria-expanded="false" aria-controls="shareActions">첨부 및 공유<svg><use href="#next"/></svg></button>
+      <div class="row" id="shareActions">
+        <button id="pasteEdit" class="secondary" title="이미지 붙여넣기"><svg><use href="#image"/></svg>붙여넣기</button>
+        <button class="secondary" id="shareNote" title="X 및 Threads에 붙여넣을 이미지 복사">이미지 복사</button>
+        <button class="secondary" id="noteCalendar" title="일정 파일을 저장하고 캘린더 앱에서 열기">캘린더에 추가</button>
+        <button type="button" id="clearTranscript" hidden>전사문 지우기</button>
+      </div>
       <span id="shareStatus" role="status"></span>
+      <p id="editError" role="alert" hidden></p>
     </div>
-    <div id="audio" class="row" hidden></div>
-    <div class="row">
+    <div class="row editFooter">
       <button id="deleteNote" class="danger" hidden>휴지통으로 이동</button>
       <span id="charCount"></span>
       <button id="commit" class="primary">저장</button>
     </div>
-    <p id="editError" role="alert" hidden></p>
   </dialog>
   <dialog id="preview" aria-label="첨부 이미지">
     <form method="dialog" class="row"><button>닫기</button></form>
     <img id="previewImage" alt="첨부 이미지">
   </dialog>
-  <dialog id="confirm">
+  <dialog id="confirm" aria-labelledby="question" aria-describedby="explanation">
     <h2 id="question"></h2>
     <p id="explanation"></p>
     <form method="dialog" class="row"><button value="no">취소</button><button class="danger" value="yes">확인</button></form>

@@ -2,61 +2,104 @@ import TeumApple
 import SwiftUI
 
 #if !EXTENSION
-    /// Recording indicator UI component
+    /// Quick capture and the editor render the same live stream. The editor
+    /// keeps its stop button in the original toolbar position.
     struct QuickNoteRecordingIndicator: View {
         let recordingPhase: RecordingPhase
         let recordingTime: TimeInterval
-        let onStop: () -> Void
-        @ObservedObject private var audioService = AudioRecordingService.shared
+        let onStop: (() -> Void)?
+        @ObservedObject private var audio = AudioRecordingService.shared
+        @ObservedObject private var speech = SpeechRecognitionService.shared
+        @Environment(\.dynamicTypeSize) private var typeSize
+
+        private var status: LocalizedStringKey {
+            if recordingPhase == .finishingEnd { return "voice.saving" }
+            if audio.state == .paused { return "voice.paused" }
+            if audio.lowInput { return "voice.lowInput" }
+            switch speech.preview.state {
+            case .preparing: return "voice.preparing"
+            case .listening: return "voice.live"
+            case .permissionRequired: return "voice.permission"
+            case .unavailable: return "voice.unavailable"
+            case .paused: return "voice.paused"
+            }
+        }
 
         var body: some View {
-            HStack(spacing: 8) {
-                if audioService.state == .recording {
-                    Image(systemName: "waveform.circle.fill")
-                        .symbolEffect(.variableColor.iterative, options: .repeating)
-                        .foregroundStyle(Color.primary)
-                        .font(.title3)
-                } else if audioService.state == .paused {
-                    Image(systemName: "pause.circle.fill")
-                        .foregroundStyle(Color.secondary)
-                        .font(.title3)
-                }
-
-                QuickNoteWaveformView(recordingPhase: recordingPhase)
-                    .transition(.asymmetric(
-                        insertion: .push(from: .top).combined(with: .opacity),
-                        removal: .push(from: .bottom).combined(with: .opacity)
-                    ))
-
-                Text(formatDuration(recordingTime))
-                    .font(.system(size: 14, design: .monospaced))
-                    .foregroundColor(.secondary)
-
-                // Stop button with spinner during finishing phase
-                ZStack {
-                    if recordingPhase == .finishingEnd {
-                        ProgressView()
-                            .progressViewStyle(CircularProgressViewStyle(tint: .primary))
-                            .scaleEffect(0.8)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Button {
+                        if audio.state == .paused { audio.resumeRecording() }
+                        else { audio.pauseRecording() }
+                    } label: {
+                        Image(systemName: audio.state == .paused ? "play.fill" : "pause.fill")
+                            .font(.body.weight(.semibold))
                             .frame(width: 44, height: 44)
-                    } else {
-                        Button(action: onStop) {
-                            Image(systemName: "stop.circle.fill")
-                                .foregroundColor(.primary)
-                                .font(.system(size: 24))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(audio.state == .paused ? Text("voice.resume") : Text("voice.pause"))
+                    .accessibilityIdentifier("voice.pauseResume")
+                    .disabled(recordingPhase != .recording)
+
+                    QuickNoteWaveformView(recordingPhase: recordingPhase)
+                        .frame(minWidth: 24)
+                        .accessibilityHidden(true)
+                    Text(verbatim: formatDuration(recordingTime))
+                        .font(.subheadline.monospacedDigit().weight(.medium))
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .accessibilityIdentifier("voice.elapsed")
+
+                    if let onStop {
+                        if recordingPhase == .finishingEnd {
+                            ProgressView().frame(width: 44, height: 44)
+                        } else {
+                            Button(action: onStop) {
+                                Image(systemName: "stop.fill")
+                                    .font(.body)
+                                    .foregroundStyle(Color("backgroundPrimary"))
+                                    .frame(width: 36, height: 36)
+                                    .background(Color.primary, in: Circle())
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text("note.stop"))
+                            .accessibilityIdentifier("voice.stop")
                         }
-                        .accessibilityLabel(Text("note.stop"))
-                        .disabled(recordingPhase == .finishingEnd)
                     }
                 }
-                .frame(width: 44, height: 44) // Fixed frame to prevent layout shift
+
+                VStack(alignment: .leading, spacing: 4) {
+                    #if TEUM_CAPTURE && targetEnvironment(simulator)
+                    if ProcessInfo.processInfo.arguments.contains("--teum-voice-fixture") {
+                        Text("voice.fixture").font(.caption.bold())
+                    }
+                    #endif
+                    Text(status)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("voice.status")
+                    if !speech.preview.text.isEmpty {
+                        Text(verbatim: String(speech.preview.text.suffix(160)))
+                            .font(.body)
+                            .lineLimit(typeSize.isAccessibilitySize ? 2 : 3)
+                            .truncationMode(.head)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("voice.partial")
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 9)
             }
         }
 
         private func formatDuration(_ time: TimeInterval) -> String {
-            let minutes = Int(time) / 60
-            let seconds = Int(time) % 60
-            return String(format: "%d:%02d", minutes, seconds)
+            let seconds = Int(max(0, time))
+            return String(format: "%d:%02d", seconds / 60, seconds % 60)
         }
     }
 #endif

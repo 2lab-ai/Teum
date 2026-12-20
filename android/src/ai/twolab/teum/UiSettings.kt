@@ -52,7 +52,7 @@ internal fun MainActivity.settingsPage() {
     val sync = getSharedPreferences("teum-sync", android.content.Context.MODE_PRIVATE)
     val title = t("GitHub 백업", "GitHub backup")
     val status = when {
-        !sync.contains("repo") -> t("기존 백업을 찾거나 새로 연결하세요.", "Find a backup or connect a new one.")
+        !sync.contains("repo") -> t("계정 만들기 · 백업 찾기 · 기기 연결", "Set up, find a backup or link a device")
         sync.getBoolean("error", false) -> t("동기화 실패 · 다시 시도", "Sync failed · Retry")
         !sync.getBoolean("auto", true) -> t("자동 동기화 꺼짐", "Automatic sync is off")
         sync.contains("pending") -> t("동기화 대기 중", "Sync pending")

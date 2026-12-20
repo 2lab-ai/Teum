@@ -44,6 +44,22 @@ struct TimeGridTests {
 
     // MARK: Day
 
+    @Test("Small Day widget always draws all 24 hours, even with an incomplete placeholder")
+    func dayWidgetSlots() {
+        for count in [0, 1, 23, 24, 25, 95, 96] {
+            let bins = Array(repeating: 1, count: count)
+            let hours = (0..<24).map { TimeGrid.noteCount(in: bins, dot: $0, hourly: true) }
+            #expect(hours.reduce(0, +) == count)
+            #expect(hours[23] == max(0, count - 92))
+            #expect(TimeGrid.noteCount(in: bins, dot: 95, hourly: false) == (count == 96 ? 1 : 0))
+        }
+        let bins = [1, 2, 3, 4, 5]
+        #expect(TimeGrid.noteCount(in: bins, dot: 0, hourly: true) == 10)
+        #expect(TimeGrid.noteCount(in: bins, dot: 1, hourly: true) == 5)
+        #expect(TimeGrid.noteCount(in: bins, dot: -1, hourly: true) == 0)
+        #expect(TimeGrid.noteCount(in: bins, dot: Int.max, hourly: true) == 0)
+    }
+
     @Test func daySlotsByWallClock() {
         let grid = TimeGrid(timeZone: Self.seoul, weekStart: .sunday)
         #expect(grid.daySlot(of: Self.at("2026-03-01 00:00", Self.seoul)) == 0)
