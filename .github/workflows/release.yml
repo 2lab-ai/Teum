@@ -69,7 +69,7 @@ jobs:
     needs: [tag, build]
     concurrency:
       group: teum-publish
-      queue: max
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       contents: write
