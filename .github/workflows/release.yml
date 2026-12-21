@@ -8,6 +8,17 @@ permissions:
   contents: read
 
 jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 tools/release-contract.py
+      - run: python3 store/listings/validate.py
+      - run: python3 store/compliance/build_site.py --check
+
   # Pin the push before the Apple runners queue. A later workflow edit on main
   # can prevent GITHUB_TOKEN from creating a new ref at an older commit.
   tag:
@@ -33,6 +44,7 @@ jobs:
     # Dispatching a candidate validates the package matrix with read-only permissions.
     # The tag and publication steps are restricted to main.
     if: github.repository == '2lab-ai/Teum' && github.event.repository.private == false && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    needs: metadata
     strategy:
       fail-fast: false
       matrix:
@@ -110,18 +122,25 @@ jobs:
           NOTES
           printf '\n[Source](https://github.com/%s/tree/%s) · [Build instructions](https://github.com/%s/blob/%s/README.md)\n' "$GH_REPO" "$GITHUB_SHA" "$GH_REPO" "$GITHUB_SHA" >> ../notes.md
           test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          release_id=""
           if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
-            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false ]; then
-              echo "Already published, keeping existing assets"
-              exit 0
+            release_id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
+            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ]; then
+              gh release upload "$TAG" Teum-* SHA256SUMS.txt --clobber
+            else
+              # A published release is immutable from this workflow. Keep its
+              # bytes, then verify them below instead of trusting its existence.
+              echo "Already published, verifying existing assets"
             fi
           else
             gh release create "$TAG" --draft --verify-tag --title "Teum · $TAG" --notes-file ../notes.md
+            release_id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
+            gh release upload "$TAG" Teum-* SHA256SUMS.txt --clobber
           fi
-          gh release upload "$TAG" Teum-* SHA256SUMS.txt --clobber
+          test -n "$release_id"
           test "$(gh release view "$TAG" --json assets --jq '.assets | length')" = 6
           # Compare the six uploaded files with the bytes that passed verification.
-          gh api "repos/$GH_REPO/releases/$(gh release view "$TAG" --json databaseId --jq .databaseId)/assets" \
+          gh api "repos/$GH_REPO/releases/$release_id/assets" \
             --jq '.[] | [.name, .digest] | @tsv' | sort > ../uploaded
           sha256sum Teum-* SHA256SUMS.txt | awk '{print $2 "\tsha256:" $1}' | sort > ../expected
           diff -u ../expected ../uploaded

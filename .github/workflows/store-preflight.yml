@@ -77,5 +77,6 @@ jobs:
         with:
           persist-credentials: false
       - run: |
+          python3 tools/release-contract.py
           python3 store/listings/validate.py
           python3 store/compliance/build_site.py --check

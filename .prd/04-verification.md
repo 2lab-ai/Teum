@@ -21,12 +21,15 @@ Status: in-progress
 [빌드 환경](../README.md)을 준비한 뒤 저장소 루트에서 다음 명령을 차례로 실행한다. 실제 계정이나 개인 메모를 넣을 필요가 없다.
 
 ```sh
+python3 tools/release-contract.py
 make check
 make swift-test
 make desktop-test
 make -j3 all
 make verify-packages
 ```
+
+`release-contract.py`가 실패하면 플랫폼별 빌드나 스토어 제출을 시작하지 않는다. 이 검사는 버전 문자열만 확인하고 실제 서명·콘솔 업로드·심사 결과는 확인하지 않는다.
 
 | 명령 | 검사 범위 | 구현 |
 |---|---|---|

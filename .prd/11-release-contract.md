@@ -1,8 +1,8 @@
 # 11 · Teum 1.0 연결, 녹음과 배포
 
-Status: shipped
+Status: in-progress
 
-2026-12-21 기준으로 구현한 동작과 확인 범위를 기록한다. 미래 목표가 아니다 (not a future target).
+2026-12-21 기준으로 1.0 후보의 동작과 확인 범위를 기록한다. GitHub `build-*` 배포판은 테스트 패키지이며 스토어 정식 제출과 동일하지 않다.
 
 2026-12-20 · [원본 비교](10-ios-baseline.md) · [백업](03-backup-contract.md) · [검증](04-verification.md)
 
@@ -26,6 +26,8 @@ Status: shipped
 - 1.0으로 표시되는 앱·위젯·APK·Mac을 같은 소스로 만든다. GitHub 배포판의 Android 개발 서명, iOS 미서명, Mac 임시 서명 조건을 설치자에게 알린다. App Store와 Play 제출은 독립 절차다.
 - 기능 검사와 분리하여 첫 연결, 녹음과 실패, 홈·설정의 밝은 배경·어두운 배경과 작은 폭을 살핀다. 캡처에 실제 사용자 기록이나 비밀을 넣지 않는다.
 - 검증한 커밋 → main → 저장소가 생성한 build 태그 → GitHub Releases 1.0 → 원격 첨부 파일과 해시 대조 → 설치 및 재실행 확인 순서로 진행한다.
+- `python3 tools/release-contract.py`는 iOS·Android·macOS의 `1.0 (10)`과 스토어 문서·패키지 검사값이 같은지 먼저 확인한다. `make check`와 `store-preflight` 및 `Build and release`가 이 검사를 통과해야 한다.
+- `build-12`는 `1.0 (10)` 소스에서 생성된 공개 GitHub 배포판이다. App Store와 Google Play의 서명·업로드·심사는 별도 자격 증명과 콘솔 확인이 필요한 정식 제출 단계다.
 
 ## Mac의 실제 입력
 

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := mobile
-.PHONY: mobile apple-core ios android check test swift-test
+.PHONY: mobile apple-core ios android check test swift-test release-contract
 
 mobile: ios android
 	@shasum -a 256 build/ios/Mono.app/Mono build/ios/Mono.app/PlugIns/WidgetExtension.appex/WidgetExtension build/android/Teum-debug.apk
@@ -14,11 +14,15 @@ android:
 	@bash tools/android-build.sh
 
 check:
+	@python3 tools/release-contract.py
 	@cargo fmt --check
 	@cargo clippy --locked --all-targets -- -D warnings
 	@cargo test --locked
 	@cd ios && node contract/reference/teum.mjs vectors --check && bash Scripts/check-core-rules.sh
 	@bash tools/test-bridge.sh
+
+release-contract:
+	@python3 tools/release-contract.py
 
 swift-test: apple-core
 	@bash tools/test-swift.sh
