@@ -53,3 +53,17 @@
 ### Round section
 
 세 가지 실패를 확인한 뒤 수정해 데스크톱 엔진 19개 테스트가 통과했다. 실계정·실물 기기로 확대한 결과는 아니다.
+
+## R4 — closed 2026-12-21
+
+개발용 GitHub 패키지 게시 기준을 확인했다.
+
+### Closed rows
+
+| ID | 범위 | Status | 검증한 결과 |
+|---|---|---|---|
+| R03 | GitHub 개발 빌드 게시 | ✅ | [build-12](https://github.com/2lab-ai/Teum/releases/tag/build-12)와 main의 2d31066 일치, [네 플랫폼 빌드와 게시](https://github.com/2lab-ai/Teum/actions/runs/50682222649) 성공. 자산 6개와 내려받은 패키지 5개 및 체크섬 파일 해시를 대조했다. |
+
+### Round section
+
+1.0 (10)의 개발용 배포 범위를 기록한다. 정식 배포는 S04에서 별개로 확인한다.
