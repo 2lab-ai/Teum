@@ -305,12 +305,15 @@ private class WidgetImage(
         val rows = counts.size / cols
         val bottom = if (large) height * .58f else height - 27f
         val unit = min((width - 24) / cols, (bottom - 30) / rows)
-        val heading = "${today.monthValue}.${today.dayOfMonth}   ·   ${filled * 100 / counts.size}%"
-        text(heading, width / 2, 17f, 14f, bold = true)
+        val percent = "${filled * 100 / counts.size}%"
+        val heading = "${today.monthValue}.${today.dayOfMonth} · $percent"
+        text(tr("하루", "Day"), 12f, 17f, 14f, bold = true, align = Paint.Align.LEFT)
+        text(percent, width - 12f, 17f, 14f, bold = true, align = Paint.Align.RIGHT)
+        text("${today.monthValue}.${today.dayOfMonth}", width / 2, 34f, 10f, muted)
         descriptions += "$heading, ${todayNotes.size} " + tr("건", "notes")
         counts.forEachIndexed { i, n ->
             val x = width / 2 + (i % cols - (cols - 1) * .5f) * unit
-            val y = (30 + bottom) / 2 + (i / cols - (rows - 1) * .5f) * unit
+            val y = (39 + bottom) / 2 + (i / cols - (rows - 1) * .5f) * unit
             dot(x, y, unit * .34f, if (i < filled) ink else empty, if (n > 0) logged else null)
             if (n > 1) text(n.toString(), x, y, unit * .48f, if (i < filled) bg else ink, true)
         }
@@ -332,9 +335,12 @@ private class WidgetImage(
     private fun year() {
         val first = today.withDayOfYear(1)
         val total = today.lengthOfYear()
-        val heading = "${today.year}     ${today.dayOfYear - 1} / $total"
+        val percent = "${(today.dayOfYear - 1) * 100 / total}%"
+        val heading = "${today.year} · ${today.dayOfYear - 1} / $total · $percent"
         descriptions += heading
-        text(heading, width / 2, 20f, 15f, bold = true)
+        text(tr("연도", "Year"), 12f, 20f, 15f, bold = true, align = Paint.Align.LEFT)
+        text(percent, width - 12f, 20f, 13f, bold = true, align = Paint.Align.RIGHT)
+        text("${today.year} · ${today.dayOfYear - 1} / $total", width / 2, 38f, 10f, muted)
         val dated = events.associateBy { it.day }
         val days = notes.mapTo(hashSetOf()) { it.day }
         val unit = min((width - 34) / 21, (height - 46) / 18)
@@ -379,7 +385,10 @@ private class WidgetImage(
         val label = "${today.get(weekFields.weekBasedYear())} · W${today.get(weekFields.weekOfWeekBasedYear())}"
         val count = "${counts.sum()}" + tr("건", " notes")
         descriptions += "$label, $count"
-        text(if (stats) tr("이번 주  ", "Week  ") + count else label, width / 2, 18f, 14f, bold = true)
+        if (stats) {
+            text(tr("주간 진행도", "Week Progress"), 12f, 18f, 14f, bold = true, align = Paint.Align.LEFT)
+            text(count, width - 12f, 18f, 11f, muted, align = Paint.Align.RIGHT)
+        } else text(label, width / 2, 18f, 14f, bold = true)
         if (!stats && !slots) {
             val from = start.atStartOfDay(now.zone).toEpochSecond()
             val until = start.plusDays(7).atStartOfDay(now.zone).toEpochSecond()
@@ -453,9 +462,11 @@ private class WidgetImage(
     private fun quick() {
         val write = tr("메모 쓰기", "Write a note")
         val tint = if (style == "1") accent else ink
+        if (wide) text(tr("빠른 메모", "Quick note"), 12f, 17f, 15f, tint, true, align = Paint.Align.LEFT)
         if (wide && enabled("templates")) {
             val labels = listOf(tr("감사한 일", "Grateful for"), tr("해낸 일", "Accomplished"), tr("배운 점", "Learned"), tr("지금 기분", "Feeling"))
             val keys = listOf("grateful", "accomplished", "learned", "feeling")
+            val symbols = listOf("♥", "✓", "✦", "☺")
             actionRows(if (large) 5 else 4)
             val step = height / (if (large) 2.55f else 2f)
             labels.forEachIndexed { i, title ->
@@ -463,7 +474,8 @@ private class WidgetImage(
                 val y = step * (.5f + i / 2)
                 paint.color = (tint and 0x00ffffff) or 0x17000000
                 canvas.drawRoundRect(x - width / 4 + 7, y - step / 2 + 7, x + width / 4 - 7, y + step / 2 - 7, 14f, 14f, paint)
-                text(title, x, y, 14f, tint, true, width / 2 - 20)
+                text(symbols[i], x, y - 12f, 17f, tint, true, width / 2 - 20)
+                text(title, x, y + 12f, 12f, tint, true, width / 2 - 20)
                 link("quicknote?template=${keys[i]}", actions[i], title)
             }
             if (large) {
@@ -477,7 +489,7 @@ private class WidgetImage(
                 paint.textSize = 15f
                 repeat(3) { index ->
                     val end = paint.breakText(rest, true, width - 32, null)
-                    text(if (index == 2) rest else rest.take(end), 16f, 22 + index * 20f, 15f, max = width - 32, align = Paint.Align.LEFT)
+                    text(if (index == 2) rest else rest.take(end), 16f, 35 + index * 20f, 15f, max = width - 32, align = Paint.Align.LEFT)
                     rest = rest.drop(end)
                 }
                 descriptions += note.snippet().take(180)
@@ -498,6 +510,7 @@ private class WidgetImage(
             return
         }
         descriptions += "${event.title} ${event.label} ${event.day}"
+        eventColor(event)?.let { dot(width / 2 - 50f, height * .22f, 5f, it) }
         text(event.title, width / 2, height * .22f, 14f, bold = true)
         text(event.label, width / 2, height / 2, 28f, eventColor(event) ?: ink, true)
         text(event.day.toString().replace('-', '.'), width / 2, height * .78f, 12f, muted)
