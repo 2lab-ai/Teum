@@ -67,3 +67,18 @@
 ### Round section
 
 1.0 (10)의 개발용 배포 범위를 기록한다. 정식 배포는 S04에서 별개로 확인한다.
+
+
+## R5 — closed 2026-12-21
+
+GitHub 안정 릴리즈를 게시하고 동일 커밋의 자산·설치·해시를 재검증했다.
+
+### Closed rows
+
+| ID | 범위 | Status | 검증한 결과 |
+|---|---|---|---|
+| S04 | 정식 버전과 설치 | ✅ | `v1.0.0`은 `408582f0e79a593bbcf7b764ee0760941d45e660`을 가리키며 draft·prerelease가 아니고 최신 릴리즈다. 다섯 자산 다운로드 후 `SHA256SUMS.txt`가 통과했고 Mac 설치 앱 `1.0 (16)`과 서명을 확인했다. |
+
+### Round section
+
+원격 metadata, tag, Linux, Android, iOS, macOS, publish가 모두 성공했다. App Store·Google Play·Mac App Store 제출과 심사는 자격 증명과 심사 오너가 없어 열어 둔다.
