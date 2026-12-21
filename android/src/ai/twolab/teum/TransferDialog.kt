@@ -60,6 +60,8 @@ internal class GitHubDialog(activity: Activity, private val refresh: () -> Unit,
         a.separator(panel.body)
         panel.item(t("다른 기기 연결", "Link another device")) { panel.close(); pairing.export() }
         a.separator(panel.body)
+        panel.item(t("토큰 교체", "Replace token")) { panel.close(); renewToken() }
+        a.separator(panel.body)
         panel.item(t("백업으로 전체 교체", "Replace from backup")) { panel.close(); confirmRestore(repo) }
         a.separator(panel.body)
         panel.item(t("연결 해제", "Disconnect"), danger = true) { panel.close(); confirmDisconnect(repo) }
@@ -121,6 +123,38 @@ internal class GitHubDialog(activity: Activity, private val refresh: () -> Unit,
                         t("본인 소유의 비공개 mono-backup 저장소와 Contents 권한을 확인하세요.",
                             "Check your private mono-backup repository and Contents access.")
                     else t("백업 목록을 확인하지 못했어요. 다시 시도하세요.", "Could not load backups. Try again.")))
+                }
+            }
+        }
+        panel.show()
+    }
+
+    private fun renewToken() {
+        val repo = prefs.getString("repo", null) ?: return chooseConnection()
+        val panel = GitHubPanel(a, t("GitHub 토큰 교체", "Replace GitHub token"), back = ::show)
+        panel.explain(t(
+            "현재 연결된 백업만 다시 확인해요. 새 토큰이 다른 계정이나 저장소를 가리키면 교체하지 않습니다.",
+            "Only the connected backup is checked. A token for another account or repository is rejected."
+        ), 0)
+        val key = panel.field(t("새 개인 액세스 토큰", "New personal access token"),
+            t("GitHub에서 복사한 토큰", "Token from GitHub"), true)
+        panel.button(t("확인하고 교체", "Verify and replace"), true, top = 18) {
+            val token = key.text.toString().trim()
+            if (!validGitCredential(token)) {
+                panel.error(t("GitHub에서 발급한 토큰을 붙여넣으세요.", "Paste a valid GitHub token."))
+                return@button
+            }
+            panel.submit(t("계정과 백업 확인 중…", "Checking account and backup…"),
+                { GitBackup.replaceToken(a, token) }) { result ->
+                result.onSuccess {
+                    panel.close()
+                    refresh()
+                    show()
+                }.onFailure {
+                    panel.error(problem(it, t(
+                        "현재 연결된 비공개 백업의 Contents 쓰기 권한을 확인하세요.",
+                        "Check Contents write access to the connected private backup."
+                    )))
                 }
             }
         }

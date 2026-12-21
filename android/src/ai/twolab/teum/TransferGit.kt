@@ -491,6 +491,38 @@ internal object GitBackup {
         } finally { crypto.clear() }
     }
 
+    /** Replace only the GitHub credential after verifying the existing backup and owner.
+     * The local seed, repository selection and sync baseline stay untouched. */
+    @Synchronized fun replaceToken(c: Context, token: String) {
+        require(validGitCredential(token)) { "Invalid GitHub token" }
+        val p = prefs(c)
+        val repo = requireNotNull(p.getString("repo", null)) { "No connected backup" }
+        val expectedOwner = repo.substringBefore('/')
+        require(expectedOwner.isNotBlank() && repo.substringAfter('/').isNotBlank())
+        val stored = JSONObject(requireNotNull(Vault(c).load("github")) { "Missing GitHub credentials" })
+        val seed = stored.getString("seed")
+        val api = GitApi(token)
+        val owner = api.get("user").getString("login")
+        require(owner.equals(expectedOwner, true)) { "The token belongs to another account" }
+        val info = api.get("repos/${repoName(repo)}")
+        require(info.getString("full_name").equals(repo, true) && info.getBoolean("private")) {
+            "Private backup repository required"
+        }
+        require(info.optJSONObject("permissions")?.optBoolean("push") == true) {
+            "Contents write access required"
+        }
+        val expectedIdentity = p.getLong("identity", -1L)
+        val revision = Revision(api, repo)
+        require(expectedIdentity < 0L || revision.identity == expectedIdentity) {
+            "Repository identity changed"
+        }
+        val crypto = Envelope(seed)
+        try {
+            crypto.verify(revision)
+            Vault(c).save("github", obj("token" to token, "seed" to seed).toString())
+        } finally { crypto.clear() }
+    }
+
     private fun baseline(c: Context): Map<String, String>? {
         val text = prefs(c).getString("baseline", null) ?: return null
         val json = JSONObject(text)
