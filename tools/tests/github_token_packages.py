@@ -38,4 +38,3 @@ if __name__ == "__main__":
     for file in sys.argv[1:]:
         check(Path(file))
         print(f"{file} contains separate create and existing-backup token permissions")
-
