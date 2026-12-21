@@ -141,7 +141,9 @@ try {
     await click('#pendingTokenForm [type=submit]');
     await page.locator('#setupMessage').filter({hasText:'저장소를 만들지 못했어요.'}).waitFor();
     assert.equal(await page.inputValue('#pendingToken'),'');
+    assert.equal(await page.locator('#setupRetry').isVisible(), true);
     await click('#setupChangeToken');
+    await page.evaluate(()=>{window.createFailed=false;});
     await search('retry');
     await shot('choose','#backupList button');
     await click('#backupList button');
@@ -163,10 +165,11 @@ try {
     assert.equal(await page.locator('#createdWords').textContent(),'');
     await page.check('#keptWords');
     await click('#setupCreate [type=submit]');
+    await page.locator('#setupMessage').filter({hasText:'저장소를 만들지 못했어요.'}).waitFor();
+    await click('#setupRetry');
     await page.locator('#connected [data-action=sync]').waitFor();
-
     await shot('connected','#connected [data-action=sync]');
-    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='githubCreate').length),5);
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='githubCreate').length),6);
     assert.equal(await page.locator('#createdWords').textContent(),'');
     assert.deepEqual(errors,[]);
     await page.close();

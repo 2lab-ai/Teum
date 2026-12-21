@@ -6,11 +6,11 @@ Status: shipped
 
 ## 관측 결과
 
-- `main`과 `v1.0.2`은 `408582f0e79a593bbcf7b764ee0760941d45e660`을 가리킨다.
+- `main`과 `v1.0.0`은 `408582f0e79a593bbcf7b764ee0760941d45e660`을 가리킨다.
 - [GitHub Actions run 50719874503](https://github.com/2lab-ai/Teum/actions/runs/50719874503)의 metadata, tag, Linux, Android, iOS, macOS와 publish가 모두 성공했다.
-- [Teum 1.0.0](https://github.com/2lab-ai/Teum/releases/tag/v1.0.2)은 draft·prerelease가 아니며 최신 릴리즈다.
+- [Teum 1.0.0](https://github.com/2lab-ai/Teum/releases/tag/v1.0.0)은 draft·prerelease가 아니며 최신 릴리즈다.
 - Android debug ZIP/APK, iOS unsigned ZIP, macOS Apple Silicon ZIP, Linux x86-64 TAR와 `SHA256SUMS.txt`를 게시했다. 다운로드 후 다섯 파일의 `shasum -a 256 -c`가 통과했다.
-- 현재 Mac의 `~/Applications/Teum.app`을 릴리즈 macOS 자산으로 교체했다. `1.0.2 (18)`, `ai.twolab.teum.desktop`, `codesign --verify --deep --strict`, 설치 경로에서 실행 중인 프로세스를 확인했다. 이전 앱은 `~/Library/Application Support/Teum App Backups/v1.0.2-before-install-20261221-125404/`에 보관했다.
+- 현재 Mac의 `~/Applications/Teum.app`을 릴리즈 macOS 자산으로 교체했다. `1.0 (16)`, `ai.twolab.teum.desktop`, `codesign --verify --deep --strict`, 설치 경로에서 실행 중인 프로세스를 확인했다. 이전 앱은 `~/Library/Application Support/Teum App Backups/v1.0.0-before-install-20261221-125404/`에 보관했다.
 
 ## 범위 경계
 
