@@ -7,7 +7,7 @@
 
 ## 통합 제품 데모
 
-[실제 네 플랫폼을 한 편으로 보기](https://github.com/2lab-ai/Teum/releases/download/v1.0.1/Teum-1.0.1-all-platforms-demo.mp4) · [크레딧](https://github.com/2lab-ai/Teum/releases/download/v1.0.1/Teum-1.0.1-all-platforms-demo.CREDITS.md) · [독립 검수 8.5/10 SHIP](https://github.com/2lab-ai/Teum/releases/download/v1.0.1/Teum-1.0.1-all-platforms-demo.REVIEW.md)
+[실제 네 플랫폼을 한 편으로 보기](https://github.com/2lab-ai/Teum/releases/download/v1.0.1/Teum-1.0.1-all-platforms-demo.mp4) · [iPhone·Android 실기기 연출 컷](https://github.com/2lab-ai/Teum/releases/download/v1.0.1/Teum-1.0.1-mobile-real-life-device-cut.mp4) · [크레딧](https://github.com/2lab-ai/Teum/releases/download/v1.0.1/Teum-1.0.1-all-platforms-demo.CREDITS.md) · [독립 검수 8.5/10 SHIP](https://github.com/2lab-ai/Teum/releases/download/v1.0.1/Teum-1.0.1-all-platforms-demo.REVIEW.md)
 
 오늘의 한 줄을 iOS에서 저장하고, Android에서 이미지로 다시 붙여 넣고, macOS에서 검색하고, Linux에서 다음 D-Day를 등록하는 44초 흐름입니다. 네 기기는 독립된 시험 프로필에서 촬영했습니다. 기기 간 동기화가 일어났다고 표현하지 않습니다.
 
