@@ -27,6 +27,15 @@ test('the clip stays centered at each host width', () => {
   }
 });
 
+test('the panel clip follows the silhouette top corners during reveal', () => {
+  for (const reveal of [0, .25, .5, .75, 1]) {
+    const top = 6 + 13 * reveal;
+    const bottom = 14 + 10 * reveal;
+    const clip = geometry.panelClip(662, 454, 451, 246, reveal);
+    assert.match(clip, new RegExp('round ' + top + 'px ' + top + 'px ' + bottom + 'px ' + bottom + 'px\\)$'));
+  }
+});
+
 test('the black silhouette is the only panel surface and dialog corners stay clear', () => {
   const style = read('desktop/ui/style.css');
   assert.doesNotMatch(style, /#panel::?before\s*\{[^}]*background(?:-color)?\s*:/);
