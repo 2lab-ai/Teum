@@ -13,8 +13,7 @@ ios: apple-core
 android:
 	@bash tools/android-build.sh
 
-check:
-	@python3 tools/release-contract.py
+check: release-contract
 	@cargo fmt --check
 	@cargo clippy --locked --all-targets -- -D warnings
 	@cargo test --locked
@@ -23,6 +22,7 @@ check:
 
 release-contract:
 	@python3 tools/release-contract.py
+	@python3 tools/tests/release_contract_test.py
 
 swift-test: apple-core
 	@bash tools/test-swift.sh

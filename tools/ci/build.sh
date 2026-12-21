@@ -63,6 +63,8 @@ case "$platform" in
         app=build/ios/Mono.app
         test "$(plutil -extract NSSupportsLiveActivities raw "$app/Info.plist")" = true
         test -s "$app/Metadata.appintents/extract.actionsdata"
+        test -s "$app/PlugIns/WidgetExtension.appex/Assets.car"
+        python3 tools/release-contract.py --ios-app "$app"
         cp -R "$app" "$payload/"
         file=Teum-ios-unsigned.zip
         ;;
@@ -73,6 +75,9 @@ case "$platform" in
         fi
         make android
         apk=build/android/Teum-debug.apk
+        source tools/android-env.sh
+        "$BT/aapt2" dump badging "$apk" > "$stage/package-info.txt"
+        python3 tools/release-contract.py --android-badging "$stage/package-info.txt"
         for abi in arm64-v8a x86_64; do
             unzip -p "$apk" "lib/$abi/libteum.so" | cmp - "build/android/lib/$abi/libteum.so"
         done
@@ -88,9 +93,11 @@ case "$platform" in
         bash tools/desktop-hosts.sh "$platform"
         if [[ "$platform" == linux ]]; then
             cp -R build/desktop/Teum-linux-x86_64 "$payload/"
+            python3 tools/release-contract.py --linux-dir "$payload/Teum-linux-x86_64"
             file=Teum-linux-x86_64.tar.gz
         else
             cp -R build/desktop/Teum.app "$payload/"
+            python3 tools/release-contract.py --mac-app "$payload/Teum.app"
             codesign --verify --deep --strict "$payload/Teum.app"
             file=Teum-macos-arm64.zip
         fi

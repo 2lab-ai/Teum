@@ -102,6 +102,7 @@ package_linux() {
     file "$binary" | grep -Eq 'ELF 64-bit .*x86-64'
     if [[ $(uname -s)-$(uname -m) == Linux-x86_64 ]]; then verify_engine "$binary"; fi
     copy_ui "$folder/ui"
+    python3 tools/release-contract.py --json > "$folder/version.json"
     install -m 644 desktop/NOTICE "$folder/NOTICE"
     python3 -c 'from pathlib import Path
 for p in ("desktop/linux/Teum", "desktop/linux/audio.py"):
