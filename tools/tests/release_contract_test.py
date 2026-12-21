@@ -20,11 +20,11 @@ def run(*args, expected=0):
 
 
 def main():
-    assert run("--field", "version") == "1.0"
-    assert run("--field", "build") == "16"
-    assert run("--field", "tag") == "v1.0.0"
-    assert "release contract passed" in run("--tag", "v1.0.0")
-    run("--tag", "build-12", expected=1)
+    assert run("--field", "version") == "1.0.1"
+    assert run("--field", "build") == "17"
+    assert run("--field", "tag") == "v1.0.1"
+    assert "release contract passed" in run("--tag", "v1.0.1")
+    run("--tag", "v1.0.0", expected=1)
 
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
@@ -36,18 +36,18 @@ def main():
         mac.mkdir(parents=True)
         linux.mkdir()
         app_info = {"CFBundleIdentifier": "study.labforadvanced.Mono",
-                    "CFBundleShortVersionString": "1.0", "CFBundleVersion": "16"}
+                    "CFBundleShortVersionString": "1.0.1", "CFBundleVersion": "17"}
         widget_info = {"CFBundleIdentifier": "study.labforadvanced.Mono.Widget",
-                       "CFBundleShortVersionString": "1.0", "CFBundleVersion": "16"}
+                       "CFBundleShortVersionString": "1.0.1", "CFBundleVersion": "17"}
         mac_info = {"CFBundleIdentifier": "ai.twolab.teum.desktop",
-                    "CFBundleShortVersionString": "1.0", "CFBundleVersion": "16"}
+                    "CFBundleShortVersionString": "1.0.1", "CFBundleVersion": "17"}
         for path, info in ((ios / "Info.plist", app_info),
                            (widget / "Info.plist", widget_info),
                            (mac / "Info.plist", mac_info)):
             path.write_bytes(plistlib.dumps(info))
         (root / "badging.txt").write_text(
             "package: name='ai.twolab.teum' versionCode='16' versionName='1.0'\n")
-        (linux / "version.json").write_text(json.dumps({"version": "1.0", "build": "16", "tag": "v1.0.0"}))
+        (linux / "version.json").write_text(json.dumps({"version": "1.0.1", "build": "17", "tag": "v1.0.1"}))
         assert "release contract passed" in run(
             "--ios-app", ios, "--mac-app", root / "Teum.app",
             "--android-badging", root / "badging.txt", "--linux-dir", linux)
