@@ -60,9 +60,22 @@ private fun tsumego() {
     }
 }
 
+private fun widgetProgress() {
+    val zone = ZoneId.of("America/New_York")
+    val day = java.time.LocalDate.of(2026, 3, 8)
+    val before = ZonedDateTime.of(2026, 3, 7, 23, 59, 0, 0, zone)
+    val during = ZonedDateTime.of(2026, 3, 8, 13, 0, 0, 0, zone)
+    val after = ZonedDateTime.of(2026, 3, 9, 0, 0, 0, 0, zone)
+    check(widgetDayProgress(before, day) == 0f)
+    check(widgetDayProgress(after, day) == 1f)
+    // March 8, 2026 is a 23-hour local day. 13:00 is 12 elapsed hours.
+    check(kotlin.math.abs(widgetDayProgress(during, day) - 12f / 23f) < .0001f)
+}
+
 fun main() {
     schedules()
     queens()
     tsumego()
-    println("PlatformProbe OK · 7 weekdays, two DST transitions, 600 Queens boards, 3 Go puzzles and snapshots")
+    widgetProgress()
+    println("PlatformProbe OK · 7 weekdays, two DST transitions, 600 Queens boards, 3 Go puzzles, widget progress and snapshots")
 }

@@ -29,6 +29,18 @@ class DDayWidget : TeumWidget()
 private const val TICK = "ai.twolab.teum.WIDGET_TICK"
 private const val WIDGET_ID = AppWidgetManager.EXTRA_APPWIDGET_ID
 
+/** Progress for one local calendar day, with DST-safe elapsed seconds. */
+internal fun widgetDayProgress(now: ZonedDateTime, day: LocalDate): Float {
+    val start = day.atStartOfDay(now.zone).toEpochSecond()
+    val end = day.plusDays(1).atStartOfDay(now.zone).toEpochSecond()
+    return when {
+        now.toLocalDate().isAfter(day) -> 1f
+        now.toLocalDate().isBefore(day) -> 0f
+        end <= start -> 0f
+        else -> ((now.toEpochSecond() - start).toDouble() / (end - start)).toFloat().coerceIn(0f, 1f)
+    }
+}
+
 abstract class TeumWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == TICK) update(context) else super.onReceive(context, intent)
@@ -379,7 +391,30 @@ private class WidgetImage(
             canvas.drawRoundRect(15f, height * .59f, width - 15, height * .59f + 7, 4f, 4f, paint)
             paint.color = accent
             canvas.drawRoundRect(15f, height * .59f, 15 + (width - 30) * fraction, height * .59f + 7, 4f, 4f, paint)
-            if (wide && enabled("count")) text(count, width / 2, height * .74f, 12f, muted)
+            if (wide && enabled("count")) text(count, width / 2, height * .70f, 11f, muted)
+
+            // Match iOS WeekProgressWidget's seven per-day indicators. The
+            // current day uses the real local-day fraction, which remains
+            // correct across daylight-saving transitions.
+            val dayStep = (width - 20f) / 7f
+            val miniY = height * .78f
+            val miniHeight = min(6f, height * .045f)
+            week.forEachIndexed { index, date ->
+                val x = 10f + dayStep * (index + .5f)
+                val progress = widgetDayProgress(now, date)
+                paint.color = empty
+                canvas.drawRoundRect(x - dayStep * .34f, miniY, x + dayStep * .34f,
+                    miniY + miniHeight, miniHeight / 2, miniHeight / 2, paint)
+                if (progress > 0f) {
+                    paint.color = if (date == today) accent else ink
+                    canvas.drawRoundRect(x - dayStep * .34f, miniY,
+                        x - dayStep * .34f + dayStep * .68f * progress,
+                        miniY + miniHeight, miniHeight / 2, miniHeight / 2, paint)
+                }
+                val name = tr("월화수목금토일", "MTWTFSS")[date.dayOfWeek.value - 1].toString()
+                text(name, x, height * .91f, if (wide) 10f else 9f,
+                    if (date == today) accent else muted, date == today)
+            }
         }
         val step = (width - 20) / 7
         val baseline = if (stats && wide) height - 37 else height - 17
