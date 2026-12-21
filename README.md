@@ -4,6 +4,23 @@
 
 [Teum 1.0.x 안정 릴리즈](https://github.com/2lab-ai/Teum/releases/tag/v1.0.0) · [최신 테스트 빌드](https://github.com/2lab-ai/Teum/releases) · [설치 안내](#테스트-앱-다운로드) · [제품 사양](.prd/01-spec.md) · [기기 연결과 동기화](.prd/03-backup-contract.md) · [검증 방법](.prd/04-verification.md) · [모바일](.prd/08-mobile.md) · [아일랜드](.prd/09-islands.md)
 
+
+## 통합 제품 데모
+
+[실제 네 플랫폼을 한 편으로 보기](https://github.com/2lab-ai/Teum/releases/download/v1.0.1/Teum-1.0.1-all-platforms-demo.mp4) · [크레딧](https://github.com/2lab-ai/Teum/releases/download/v1.0.1/Teum-1.0.1-all-platforms-demo.CREDITS.md) · [독립 검수 8.5/10 SHIP](https://github.com/2lab-ai/Teum/releases/download/v1.0.1/Teum-1.0.1-all-platforms-demo.REVIEW.md)
+
+오늘의 한 줄을 iOS에서 저장하고, Android에서 이미지로 다시 붙여 넣고, macOS에서 검색하고, Linux에서 다음 D-Day를 등록하는 44초 흐름입니다. 네 기기는 독립된 시험 프로필에서 촬영했습니다. 기기 간 동기화가 일어났다고 표현하지 않습니다.
+
+### 한국어 실제 캡처
+
+<img src="https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/ko/hero.png" width="900" alt="iOS 실제 저장 화면과 연간 기록 화면">
+
+| iOS | Android | macOS | Linux |
+|---|---|---|---|
+| <img src="https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/ko/ios.gif" width="220" alt="iOS 실제 입력과 저장"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/ko/android.gif" width="220" alt="Android 실제 복사와 붙여넣기"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/ko/macos.gif" width="300" alt="macOS 실제 검색"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/ko/linux.gif" width="300" alt="Linux 실제 D-Day"> |
+
+영문 모바일 캡처는 [iOS](https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/en/ios.gif)와 [Android](https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/en/android.gif)에서 확인할 수 있습니다. 데스크톱 캡처는 이 릴리즈에서 한국어 UI만 제공합니다.
+
 ## Teum 1.0.x 안정 릴리즈
 
 정식 소스 릴리즈는 `v1.0.0`이며 앱 표시 버전은 `1.0.1 (17)`입니다. GitHub의 안정 릴리즈에는 이 커밋에서 검증한 네 플랫폼 패키지와 `SHA256SUMS.txt`가 포함됩니다. `build-N` 릴리즈는 테스트 채널이며 안정 릴리즈를 대체하지 않습니다.
