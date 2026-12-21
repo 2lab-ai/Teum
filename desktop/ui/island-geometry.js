@@ -25,8 +25,10 @@
 
   function panelClip(openWidth, openHeight, width, height, reveal, detached = false) {
     const inset = (openWidth - width) / 2 + (detached ? gutter : 0);
+    const top = 6 + 13 * reveal;
     const b = bottomRadius(reveal);
-    const corners = detached ? floatingRadius(reveal) + 'px' : '0 0 ' + b + 'px ' + b + 'px';
+    const corners = detached ? floatingRadius(reveal) + 'px' :
+      top + 'px ' + top + 'px ' + b + 'px ' + b + 'px';
     return 'inset(0 ' + inset + 'px ' + (openHeight - height) + 'px round ' + corners + ')';
   }
 

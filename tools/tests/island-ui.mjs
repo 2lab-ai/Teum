@@ -15,15 +15,15 @@ test('the outline and the panel clip keep their radii through the reveal', () =>
   assert.equal(geometry.shapePath(662, 454, 1),
     'M0 0 Q19 0 19 19 V430 Q19 454 43 454 H619 Q643 454 643 430 V19 Q643 0 662 0 Z');
   assert.equal(geometry.panelClip(662, 454, 451, 246, .5),
-    'inset(0 105.5px 208px round 0 0 19px 19px)');
+    'inset(0 105.5px 208px round 12.5px 12.5px 19px 19px)');
 });
 
 test('the clip stays centered at each host width', () => {
   for (const [width, inset] of [[390, 75], [440, 100], [520, 140], [662, 211]]) {
     assert.equal(geometry.panelClip(width, 454, 240, 38, 0),
-      'inset(0 ' + inset + 'px 416px round 0 0 14px 14px)');
+      'inset(0 ' + inset + 'px 416px round 6px 6px 14px 14px)');
     assert.equal(geometry.panelClip(width, 454, width, 454, 1),
-      'inset(0 0px 0px round 0 0 24px 24px)');
+      'inset(0 0px 0px round 19px 19px 24px 24px)');
   }
 });
 
