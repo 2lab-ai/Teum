@@ -46,7 +46,7 @@ def main():
                            (mac / "Info.plist", mac_info)):
             path.write_bytes(plistlib.dumps(info))
         (root / "badging.txt").write_text(
-            "package: name='ai.twolab.teum' versionCode='16' versionName='1.0'\n")
+            "package: name='ai.twolab.teum' versionCode='17' versionName='1.0.1'\n")
         (linux / "version.json").write_text(json.dumps({"version": "1.0.1", "build": "17", "tag": "v1.0.1"}))
         assert "release contract passed" in run(
             "--ios-app", ios, "--mac-app", root / "Teum.app",
