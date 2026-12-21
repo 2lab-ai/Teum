@@ -19,12 +19,14 @@
 |---|---|---|---|
 | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/f9f938ed3111a9d92fe10cc290c7fb43c3ba0af5/readme/v1.0.1/ko/ios.gif" width="220" alt="iOS 실제 입력과 저장"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/f9f938ed3111a9d92fe10cc290c7fb43c3ba0af5/readme/v1.0.1/ko/android.gif" width="220" alt="Android 실제 복사와 붙여넣기"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/f9f938ed3111a9d92fe10cc290c7fb43c3ba0af5/readme/v1.0.1/ko/macos.gif" width="300" alt="macOS 실제 검색"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/f9f938ed3111a9d92fe10cc290c7fb43c3ba0af5/readme/v1.0.1/ko/linux.gif" width="300" alt="Linux 실제 D-Day"> |
 
-### 실생활 예제
+### 실생활에 적용하는 예제
 
 - **퇴근길** 한 줄과 사진을 함께 남기고, 집에 도착해 다시 확인합니다.
 - **가족 일정** 아이 하원일이나 병원 예약을 D-Day로 등록합니다.
 - **운동과 건강** 운동 직후 음성 기록을 남기고 파형과 전사 결과를 확인합니다.
 - **업무 메모** 회의 뒤 한 줄을 이미지로 복사해 팀 채널에 공유합니다.
+
+퇴근길과 운동 기록은 아래 실제 캡처에 포함되어 있습니다. 가족 일정과 업무 메모는 제품에 적용할 수 있는 예시이며, 이 데모에서 직접 촬영한 장면으로 제시하지 않습니다.
 
 아래 장면은 iPhone과 Android 실제 화면을 기기 프레임 안에 배치한 연출입니다. 프레임 안의 화면은 제품 UI 캡처 그대로이며, 프레임과 배경만 편집에서 추가했습니다.
 
