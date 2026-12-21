@@ -2,7 +2,7 @@
 
 **오늘 하루를 점 하나와 목소리로 남깁니다.** 연간 화면에서 올해의 365개 또는 366개 점, 남은 날, 기록한 날과 다음 D-Day를 확인하세요. 글을 쓴 날과 녹음을 이어 간 날을 따로 셉니다. 계정 없이 기기에 먼저 저장하며, 원하면 본인의 비공개 GitHub 저장소로 다른 기기와 동기화합니다.
 
-[Teum 1.0.x 안정 릴리즈](https://github.com/2lab-ai/Teum/releases/latest) · [최신 테스트 빌드](https://github.com/2lab-ai/Teum/releases) · [설치 안내](#테스트-앱-다운로드) · [제품 사양](.prd/01-spec.md) · [기기 연결과 동기화](.prd/03-backup-contract.md) · [검증 방법](.prd/04-verification.md) · [모바일](.prd/08-mobile.md) · [아일랜드](.prd/09-islands.md)
+[Teum 1.0.x 안정 릴리즈](https://github.com/2lab-ai/Teum/releases/latest) · [최신 테스트 빌드](https://github.com/2lab-ai/Teum/releases) · [설치 안내](#github-배포판-다운로드) · [제품 사양](.prd/01-spec.md) · [기기 연결과 동기화](.prd/03-backup-contract.md) · [검증 방법](.prd/04-verification.md) · [모바일](.prd/08-mobile.md) · [아일랜드](.prd/09-islands.md)
 
 ## Teum 1.0.x 안정 릴리즈
 
@@ -88,6 +88,13 @@ MacBook 덮개를 닫으면 내장 마이크가 차단됩니다. 덮개를 열�
 **연결 파일과 코드를 따로 다룬다.** 둘을 함께 가지면 토큰과 복구 문구를 얻을 수 있다. 본인 기기에만 전달하고 사용 뒤 폐기한다. 앱의 시간 제한이나 연결 해제로 유출된 토큰을 폐기할 수 없다. 비공개 저장소에서도 파일 경로와 일부 메타데이터가 보인다. 알람·D-Day·기기 설정은 로컬에 둔다.
 
 ## GitHub 배포판 다운로드
+
+Apple Silicon Mac 및 x86-64 Linux의 Homebrew에서 설치할 수 있습니다.
+
+```sh
+brew install 2lab-ai/tap/teum
+teum
+```
 
 [최신 빌드 다운로드](https://github.com/2lab-ai/Teum/releases/latest) · [전체 릴리스](https://github.com/2lab-ai/Teum/releases) · [빌드 상태](https://github.com/2lab-ai/Teum/actions/workflows/release.yml)
 

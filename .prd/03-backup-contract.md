@@ -15,11 +15,11 @@ Status: in-progress
 
 iOS에서 기존 백업을 찾는 코드는 [GitHubBackupDetector](../ios/Packages/TeumApple/Sources/TeumApple/GitHubSync/GitHubBackupDetector.swift)다. 현재 연결 경로는 `GitHubDeviceLinkView.swift`, `GitHubConnectionStore.swift`, `Pairing.kt`, `TransferDialog.kt`, `desktop/engine/src/vault.rs`에서 대조한다.
 
-## 데스크톱에서 토큰을 발급할 때
+## 새 백업과 기존 백업의 토큰 발급
 
 - 새 백업과 기존 백업은 발급 링크를 구분한다. 본인 계정의 새 비공개 저장소를 앱에서 만들려면 해당 저장소를 포함하는 접근 범위와 Contents 쓰기, 저장소 생성 권한이 필요하다. GitHub는 생성에 Repository creation 쓰기 또는 Administration 쓰기를 허용한다. URL로 미리 채울 수 있는 권한과 GitHub에서 직접 고르는 저장소 범위를 별도로 설명한다.
 - 기존 백업은 대상 저장소만 선택하고 Contents 읽기·쓰기를 허용한다. 신규용 권한을 복원에 요구하지 않는다. 토큰을 바꿔도 기존 저장소의 소유자와 복구 문구를 다시 검증한다.
-- 검색은 읽기만 한다. 20단어를 보관했다고 확인한 다음에만 저장소를 만든다. 권한 거절, 요청 제한, 초기화 대기, 저장소가 생긴 뒤의 실패를 구분하고 로컬 기록을 보존한다. 같은 이름의 임의 저장소에 덮어쓰지 않는다.
+- 데스크톱의 검색은 읽기만 한다. 20단어를 보관했다고 확인한 다음에만 저장소를 만든다. 권한 거절, 요청 제한, 초기화 대기, 저장소가 생긴 뒤의 실패를 구분하고 로컬 기록을 보존한다. 같은 이름의 임의 저장소에 덮어쓰지 않는다.
 
 [GitHub 토큰 템플릿](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#pre-filling-fine-grained-personal-access-token-details-using-url-parameters) · [신규 저장소 권한](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user)
 
