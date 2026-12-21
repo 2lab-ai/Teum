@@ -33,8 +33,8 @@ if [[ "$mode" == --sign-existing ]]; then
     cp "$out/Teum-native-symbols.zip" "$symbols"
     python3 tools/play/verify.py check-input "$out/Teum-play-checks.json" "$work"
 else
-    code=${TEUM_VERSION_CODE:-10}
-    name=${TEUM_VERSION_NAME:-1.0}
+    code=${TEUM_VERSION_CODE:-$(python3 tools/release-contract.py --field build)}
+    name=${TEUM_VERSION_NAME:-$(python3 tools/release-contract.py --field version)}
     if [[ ! "$code" =~ ^[1-9][0-9]{0,9}$ || $code -gt 2100000000 || ! "$name" =~ ^[0-9][A-Za-z0-9.+_-]*$ ]]; then
         echo "Invalid TEUM_VERSION_CODE or TEUM_VERSION_NAME" >&2; exit 2
     fi

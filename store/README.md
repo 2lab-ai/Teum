@@ -1,6 +1,6 @@
 # Teum 스토어 제출
 
-Teum은 무료다. 세 앱 모두 기기에서 바로 기록할 수 있고 GitHub 백업과 동기화도 무료다. 심사를 신청하거나 출시하는 단계는 자동화하지 않는다. GitHub Release의 테스트 패키지는 스토어 업로드에 쓸 수 없다.
+Teum은 무료다. 세 앱 모두 기기에서 바로 기록할 수 있고 GitHub 백업과 동기화도 무료다. 심사를 신청하거나 출시하는 단계는 자동화하지 않는다. GitHub 프리릴리스의 테스트 패키지는 스토어 업로드에 쓸 수 없다.
 
 | 플랫폼 | 등록 대상 | 제출 파일 | 제출 전 확인 |
 | --- | --- | --- | --- |
@@ -15,13 +15,13 @@ Teum은 무료다. 세 앱 모두 기기에서 바로 기록할 수 있고 GitHu
 - [Apple 개인정보, 연령 등급 및 암호화 확인](compliance/APPLE.md) 및 [Google 데이터 보안과 권한 신고](compliance/GOOGLE_PLAY.md)
 - [Google 마이크 서비스 시연](https://raw.githubusercontent.com/2lab-ai/Teum/store-media/android/microphone.mp4) 및 [iPhone·iPad 원본 캡처](https://github.com/2lab-ai/Teum/tree/store-media)
 
-릴리즈 후보를 만들기 전에 저장소 루트에서 `python3 tools/release-contract.py`를 실행한다. 이 검사는 iOS·Android·macOS의 마케팅 버전과 빌드 번호가 `1.0 (10)`으로 일치하는지, 릴리즈 도구와 문서의 버전 값이 같은지 확인한다. GitHub `build-*` 자산은 공개 테스트 패키지이며 스토어 업로드 파일을 대신하지 않는다.
+1.0 후보는 앱 버전 `1.0`, 빌드 번호 `16`, 정식 태그 `v1.0.0`을 사용한다. 저장소 루트에서 `python3 tools/release-contract.py --tag v1.0.0`으로 일치 여부를 확인한다. GitHub `build-N` 프리릴리스의 개발 패키지와 스토어 제출용 서명 파일은 분리한다.
 
 공개 지원 이메일은 z@2lab.ai다. 비공개 심사 연락처는 운영 계정에서 확인한다. GitHub 연동 심사에는 개인 기록이 없는 전용 비공개 저장소를 사용한다. 심사용 자격 증명은 심사자 전용 입력란에만 넣는다. Mac은 직접 연결과 휴대폰에서 발급한 연결 파일 가져오기를 각각 확인한다. iOS에서 판매하던 상품이 있다면 기존 구독의 갱신 상태와 전환 공지를 별도로 검토한다.
 
 ## Android
 
-JDK 21과 SDK 36, Kotlin 2.2, NDK 설정은 [빌드 안내](../README.md#빌드)를 따른다. GitHub 1.0의 버전 코드는 10이다. 업데이트 시 Play에 이미 올린 모든 빌드보다 큰 `TEUM_VERSION_CODE`와 원하는 `TEUM_VERSION_NAME`을 지정한다.
+JDK 21과 SDK 36, Kotlin 2.2, NDK 설정은 [빌드 안내](../README.md#빌드)를 따른다. 기본 버전과 코드는 [Android 매니페스트](../android/AndroidManifest.xml)에서 읽는다. 업데이트 시 Play에 이미 올린 모든 빌드보다 큰 `TEUM_VERSION_CODE`와 원하는 `TEUM_VERSION_NAME`을 지정한다.
 
 ```sh
 bash tools/android-play.sh --unsigned
@@ -50,7 +50,7 @@ Apple Silicon에서 프로파일과 같은 팀의 Apple Distribution 인증서 �
 
 ```sh
 bash tools/mac-store.sh stage
-TEUM_MAC_PROFILE="$MAC_PROFILE_PATH" TEUM_VERSION=1.0 TEUM_BUILD=10 bash tools/mac-store.sh package
+TEUM_MAC_PROFILE="$MAC_PROFILE_PATH" bash tools/mac-store.sh package
 ```
 
 `stage`는 네이티브 엔진과 통신한 뒤 앱을 임시 서명하고 설치 패키지를 풀어 권한을 확인한다. `package`는 배포 인증서를 사용한다. 인증서가 여럿이면 `TEUM_MAC_SIGN_IDENTITY`와 `TEUM_MAC_INSTALLER_IDENTITY`로 선택한다. 기존 직접 설치본에서 샌드박스 버전으로 전환하는 경우 백업과 복원을 검증한다.

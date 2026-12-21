@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/store-preflight.yml'
       - 'tools/ci/build.sh'
+      - 'tools/release-contract.py'
+      - 'tools/tests/release_contract_test.py'
       - 'tools/android-*.sh'
       - 'tools/play/**'
       - 'tools/ios-*.py'
@@ -20,6 +22,7 @@ permissions:
   contents: read
 jobs:
   apple:
+    needs: metadata
     strategy:
       fail-fast: false
       matrix:
@@ -42,7 +45,7 @@ jobs:
             rustup target add aarch64-apple-ios aarch64-apple-ios-sim
             make apple-core
             python3 tools/ios-store.py check
-            python3 tools/ios-store.py archive --build "${GITHUB_RUN_NUMBER}"
+            python3 tools/ios-store.py archive --build "$(python3 tools/release-contract.py --field build)"
             ditto -c -k --keepParent build/store/ios/Teum.xcarchive build/Teum-ios-unsigned-archive.zip
           else
             bash tools/mac-store.sh stage
@@ -54,6 +57,7 @@ jobs:
           path: build/Teum-${{ matrix.platform }}-unsigned*
           if-no-files-found: error
   play:
+    needs: metadata
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -77,6 +81,6 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          python3 tools/release-contract.py
+          make release-contract
           python3 store/listings/validate.py
           python3 store/compliance/build_site.py --check

@@ -23,11 +23,11 @@ Status: in-progress
 
 ## 별도 검수와 배포
 
-- 1.0으로 표시되는 앱·위젯·APK·Mac을 같은 소스로 만든다. GitHub 배포판의 Android 개발 서명, iOS 미서명, Mac 임시 서명 조건을 설치자에게 알린다. App Store와 Play 제출은 독립 절차다.
+- 정식 1.0 후보는 앱 버전 `1.0`, 빌드 `16`, GitHub 태그 `v1.0.0`이다. iOS 앱과 위젯, Android, macOS, Linux를 같은 소스에서 만든다. 서명과 설치가 검증된 배포 파일만 해당 채널에서 안내한다. App Store와 Play의 제출·심사·출시는 각각 별도 확인한다.
 - 기능 검사와 분리하여 첫 연결, 녹음과 실패, 홈·설정의 밝은 배경·어두운 배경과 작은 폭을 살핀다. 캡처에 실제 사용자 기록이나 비밀을 넣지 않는다.
-- 검증한 커밋 → main → 저장소가 생성한 build 태그 → GitHub Releases 1.0 → 원격 첨부 파일과 해시 대조 → 설치 및 재실행 확인 순서로 진행한다.
-- `python3 tools/release-contract.py`는 iOS·Android·macOS의 `1.0 (10)`과 스토어 문서·패키지 검사값이 같은지 먼저 확인한다. `make check`와 `store-preflight` 및 `Build and release`가 이 검사를 통과해야 한다.
-- `build-12`는 `1.0 (10)` 소스에서 생성된 공개 GitHub 배포판이다. App Store와 Google Play의 서명·업로드·심사는 별도 자격 증명과 콘솔 확인이 필요한 정식 제출 단계다.
+- 후보 브랜치에서 수동 빌드를 실행할 때는 태그와 릴리스를 만들지 않는다. `main` 푸시의 `build-N`은 프리릴리스로 공개한다. Android 개발 서명, iOS 미서명, Mac 임시 서명 조건을 표시하고 정식 버전의 Latest를 유지한다.
+- `python3 tools/release-contract.py --tag v1.0.0`으로 소스의 버전과 정식 태그를 대조한다. 패키지를 만든 뒤에는 앱·위젯·APK·Mac 번들과 Linux의 버전 파일도 읽는다. 정식 릴리스는 검증된 커밋과 태그, 실제 공개된 파일과 해시, 설치 및 재실행 결과를 따로 확인한다.
+- `build-12`는 이전 `1.0 (10)` 소스에서 생성된 공개 GitHub 테스트 배포판이다. 현재 정식 후보는 `1.0 (16)`과 `v1.0.0`이며, App Store와 Google Play의 서명·업로드·심사는 별도 자격 증명과 콘솔 확인이 필요한 정식 제출 단계다.
 
 ## Mac의 실제 입력
 
