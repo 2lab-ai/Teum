@@ -2,11 +2,11 @@
 
 **오늘 하루를 점 하나와 목소리로 남깁니다.** 연간 화면에서 올해의 365개 또는 366개 점, 남은 날, 기록한 날과 다음 D-Day를 확인하세요. 글을 쓴 날과 녹음을 이어 간 날을 따로 셉니다. 계정 없이 기기에 먼저 저장하며, 원하면 본인의 비공개 GitHub 저장소로 다른 기기와 동기화합니다.
 
-[Teum 1.0.x 안정 릴리즈](https://github.com/2lab-ai/Teum/releases/tag/v1.0.0) · [최신 테스트 빌드](https://github.com/2lab-ai/Teum/releases) · [설치 안내](#테스트-앱-다운로드) · [제품 사양](.prd/01-spec.md) · [기기 연결과 동기화](.prd/03-backup-contract.md) · [검증 방법](.prd/04-verification.md) · [모바일](.prd/08-mobile.md) · [아일랜드](.prd/09-islands.md)
+[Teum 1.0.x 안정 릴리즈](https://github.com/2lab-ai/Teum/releases/latest) · [최신 테스트 빌드](https://github.com/2lab-ai/Teum/releases) · [설치 안내](#테스트-앱-다운로드) · [제품 사양](.prd/01-spec.md) · [기기 연결과 동기화](.prd/03-backup-contract.md) · [검증 방법](.prd/04-verification.md) · [모바일](.prd/08-mobile.md) · [아일랜드](.prd/09-islands.md)
 
 ## Teum 1.0.x 안정 릴리즈
 
-정식 소스 릴리즈는 `v1.0.0`이며 앱 표시 버전은 `1.0.1 (17)`입니다. GitHub의 안정 릴리즈에는 이 커밋에서 검증한 네 플랫폼 패키지와 `SHA256SUMS.txt`가 포함됩니다. `build-N` 릴리즈는 테스트 채널이며 안정 릴리즈를 대체하지 않습니다.
+소스의 앱 버전은 `1.0.2 (18)`입니다. 설치할 버전은 [최신 안정 릴리즈](https://github.com/2lab-ai/Teum/releases/latest)에서 확인하세요. GitHub의 안정 릴리즈에는 이 커밋에서 검증한 네 플랫폼 패키지와 `SHA256SUMS.txt`가 포함됩니다. `build-N` 릴리즈는 테스트 채널이며 안정 릴리즈를 대체하지 않습니다.
 
 iOS 패키지는 서명 전 빌드이고 Android APK는 테스트 서명, macOS는 공증 전 Apple Silicon 빌드입니다. App Store와 Google Play 판매판은 각 스토어의 배포 인증서와 심사를 거쳐 별도로 게시됩니다.
 
@@ -44,7 +44,12 @@ iOS 패키지는 서명 전 빌드이고 Android APK는 테스트 서명, macOS�
 
 ## GitHub 백업을 처음 연결하기
 
-설정에서 **GitHub**를 열면 [계정 만들기](https://github.com/signup)와 [개인 액세스 토큰 발급](https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&contents=write)으로 이동할 수 있습니다. 계정이 있으면 가입 단계를 건너뜁니다. 기존 백업에는 본인 소유의 비공개 저장소를 선택하고 Contents 읽기·쓰기를 허용합니다. 새 저장소를 만드는 경우에만 Administration 쓰기와 새 저장소에 접근할 권한이 추가로 필요합니다. GitHub에서 만료일을 정하고 Generate token을 누른 뒤 토큰을 복사해 Teum의 보안 입력란에 붙여 넣습니다.
+[GitHub 계정 만들기](https://github.com/signup)는 계정이 없을 때만 필요합니다. 설정에서 **GitHub 백업**을 열고 본인 계정을 소유자로 선택하세요.
+
+- [새 백업용 토큰](https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&contents=write&administration=write)을 발급하려면 GitHub에서 **All repositories**를 직접 선택하고 **Administration**과 **Contents**의 읽기·쓰기를 확인하세요. 이 옵션은 모든 개인 저장소에 관리 권한을 줍니다. 첫 동기화 직후 [토큰 설정](https://github.com/settings/personal-access-tokens)에서 이 토큰의 범위를 만든 저장소 하나로 좁히고 Administration을 제거하세요.
+- [기존 백업용 토큰](https://github.com/settings/personal-access-tokens/new?name=Teum%20Sync&contents=write)은 본인의 해당 비공개 저장소 하나와 **Contents** 읽기·쓰기만 선택합니다.
+
+만료일을 정하고 **Generate token**을 누른 뒤 복사한 토큰을 Teum의 보안 입력란에 붙여 넣으세요. 토큰과 복구 문구는 오류 보고나 채팅에 붙여 넣지 마세요.
 
 **내 백업 찾기**를 누르면 인증한 계정의 백업을 찾습니다. 검색 중에는 새 저장소를 만들지 않습니다. 처음 연결할 때는 새 비공개 백업을 선택하고 복구 문구 20단어를 별도로 보관한 뒤 생성합니다. 연결한 휴대폰에서 파일과 코드로 다른 기기를 추가할 수도 있습니다.
 

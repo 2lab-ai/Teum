@@ -42,7 +42,11 @@ try {
         if (job.op === 'githubCreate') {
           if (!job.confirmed || job.repo !== 'test-account/mono-backup-example' || !job.token ||
               job.seed.split(' ').length !== 20) throw Error('invalid confirmation');
-          if (job.token === 'retry' && !window.createFailed) {
+          if (job.token === 'waiting' || job.token === 'saved' || job.token === 'rate-limit') {
+            result = job.token === 'waiting' ? {error:'저장소를 만들었지만 업로드가 남았어요.',code:'githubCreatePending'} :
+              job.token === 'saved' ? {error:'기존 백업을 열어 주세요.',code:'githubCreateRecover'} :
+              {error:'요청 한도에 도달했어요.'};
+          } else if (job.token === 'retry' && !window.createFailed) {
             window.createFailed = true;
             result = {error:'저장소를 만들지 못했어요.'};
           } else result = {...state,repo:job.repo};
@@ -87,8 +91,15 @@ try {
     await click('#menu');
     await shot('start','[data-action=githubAccount]');
     await click('[data-action=githubAccount]');
-    await click('[data-action=githubToken]');
-    assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='external').map(c=>c[1])),['signup','token']);
+    await click('[data-action=githubTokenExisting]');
+    await click('[data-action=githubTokenCreate]');
+    assert.equal(await page.locator('#tokenGuide').isVisible(),true);
+    assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='external').map(c=>c[1])),['signup','tokenExisting']);
+    assert.match(await page.locator('#tokenGuide').innerText(), /All repositories/);
+    assert.match(await page.locator('#tokenGuide').innerText(), /Administration/);
+    await shot('creation-guide','#issueCreateToken');
+    await click('#issueCreateToken');
+    assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='external').map(c=>c[1])),['signup','tokenExisting','tokenCreate']);
     await click('#permissions summary');
     await shot('guide','#permissions summary');
     await click('#permissions summary');
@@ -105,6 +116,32 @@ try {
     await search('empty');
     await shot('empty','#createBackup');
     await click('#setupChoose .setupBack');
+    const create = async token => {
+      await search(token);
+      await click('#createBackup');
+      await click('#showWords');
+      await page.check('#keptWords');
+      await click('#setupCreate [type=submit]');
+      await page.locator('#setupErrorActions').waitFor();
+    };
+    await create('rate-limit');
+    assert.equal(await page.locator('#setupMessage').innerText(), '요청 한도에 도달했어요.');
+    await click('#setupChangeToken');
+    await create('saved');
+    assert.equal(await page.locator('#setupRetry').isVisible(),false);
+    assert.equal(await page.locator('#setupCreate [type=submit]').isDisabled(), true);
+    await click('#setupChangeToken');
+    await create('waiting');
+    await click('#setupChangeToken');
+    assert.equal(await page.locator('#pendingTokenForm').isVisible(),true);
+    assert.equal(await page.locator('#createdWords').textContent(),'');
+    assert.equal(await page.inputValue('#pendingToken'),'');
+    await shot('pending','#pendingTokenForm button[type=submit]');
+    await page.fill('#pendingToken','retry');
+    await click('#pendingTokenForm [type=submit]');
+    await page.locator('#setupMessage').filter({hasText:'저장소를 만들지 못했어요.'}).waitFor();
+    assert.equal(await page.inputValue('#pendingToken'),'');
+    await click('#setupChangeToken');
     await search('retry');
     await shot('choose','#backupList button');
     await click('#backupList button');
@@ -126,12 +163,10 @@ try {
     assert.equal(await page.locator('#createdWords').textContent(),'');
     await page.check('#keptWords');
     await click('#setupCreate [type=submit]');
-    await page.locator('#setupMessage').filter({hasText:'권한을 확인한 뒤 다시 시도하세요.'}).waitFor();
-    assert.equal(await page.locator('#setupErrorActions').isVisible(), true);
-    assert.equal(await page.locator('#setupChangeToken').innerText(), '토큰 바꾸기');
-    await click('#setupRetry');
+    await page.locator('#connected [data-action=sync]').waitFor();
+
     await shot('connected','#connected [data-action=sync]');
-    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='githubCreate').length),2);
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='githubCreate').length),5);
     assert.equal(await page.locator('#createdWords').textContent(),'');
     assert.deepEqual(errors,[]);
     await page.close();

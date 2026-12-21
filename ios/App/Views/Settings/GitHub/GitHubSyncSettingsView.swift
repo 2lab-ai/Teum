@@ -146,13 +146,21 @@ private struct BackupPanel: View {
                 }
             }
             Section {
-                Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&contents=write")!) {
-                    Label("Create a token on GitHub", systemImage: "arrow.up.right")
+                Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new?name=Teum%20Sync&contents=write")!) {
+                    Label("Token for an existing backup", systemImage: "arrow.up.right")
                 }
                 .accessibilityIdentifier("github.issue")
+                if !state.isGitHubSyncEnabled {
+                    DisclosureGroup("Token for a new backup") {
+                        Text("Choose your account and All repositories for creation. This grants Administration and Contents write across your personal repositories. After setup, edit the token on GitHub to allow Contents read and write only on your backup.").font(.subheadline)
+                        Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&description=Create%20a%20private%20Teum%20backup&contents=write&administration=write")!) {
+                            Label("Create a token on GitHub", systemImage: "arrow.up.right")
+                        }
+                        .accessibilityIdentifier("github.issue.create")
+                    }
+                }
                 DisclosureGroup("Which permissions do I need?") {
                     Text("Select your own account. For an existing backup, select its private mono-backup repository and allow Contents read and write.")
-                    Text("To create a private backup, GitHub also requires Administration write access and access to the new repository. You can replace the token after setup.")
                 }.font(.subheadline)
             } header: {
                 if state.isGitHubSyncEnabled { Text("Replace token") }

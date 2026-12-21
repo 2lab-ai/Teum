@@ -261,7 +261,8 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
         case "external":
             let destinations = [
                 "signup": "https://github.com/signup",
-                "token": "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&contents=write"
+                "tokenExisting": "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&description=Connect%20an%20existing%20private%20Teum%20backup&contents=write",
+                "tokenCreate": "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&description=Create%20a%20private%20Teum%20backup&contents=write&administration=write"
             ]
             guard let target = destinations[action], let url = URL(string: target), NSWorkspace.shared.open(url) else {
                 return send(["error": "GitHub를 열지 못했어요. 기본 브라우저를 확인하세요."])

@@ -78,7 +78,11 @@ internal class GitHubDialog(activity: Activity, private val refresh: () -> Unit,
         panel.item(t("GitHub 계정 만들기", "Create a GitHub account"), 1) { open(GITHUB_SIGNUP_URL) }
         panel.explain(t("이미 가입했다면 건너뛰세요.", "Skip if you have an account."), 0)
         a.separator(panel.body, top = 10)
-        panel.item(t("토큰 만들기", "Create a token"), 2) { open(GITHUB_TOKEN_URL) }
+        panel.item(t("기존 백업용 토큰 발급", "Token for an existing backup"), 2) { open(GITHUB_TOKEN_URL) }
+        panel.explain(t("기존 백업은 저장소 하나만 선택하세요.", "Select only the backup repository."), 0)
+        panel.item(t("새 백업용 토큰 발급", "Token for a new backup")) { open(GITHUB_CREATE_TOKEN_URL) }
+        panel.explain(t("처음 만들 때는 본인 계정과 All repositories를 직접 고르세요. 모든 개인 저장소에 관리 권한을 줍니다. 첫 백업 뒤 GitHub에서 이 토큰을 편집해 해당 저장소의 Contents 읽기·쓰기만 남기세요.",
+            "For creation, choose your account and All repositories. This grants management access to every personal repository. After setup, edit the token on GitHub to allow Contents read and write only on the backup."), 0)
         panel.disclosure(t("권한과 발급 방법", "Permissions and setup"), listOf(
             t("본인 계정과 기존 비공개 백업을 선택하고 Contents 읽기·쓰기를 허용하세요.",
                 "Select your account and private backup. Allow Contents read and write."),

@@ -25,6 +25,7 @@ if grep -aq 'TeumVoiceFixture.wav' "$app/Mono"; then echo "Capture fixture in re
 python3 tools/release-contract.py --ios-app "$app" --mac-app "$mac" \
   --linux-dir "$linux" --android-badging build/android/package-info.txt
 codesign --verify --deep --strict "$mac"
+python3 tools/tests/github_token_packages.py "$app/Mono" "$mac/Contents/MacOS/Teum" "$linux/Teum" "$apk"
 test -x "$linux/Teum"
 file "$linux/teum-engine" | grep -E 'ELF 64-bit .*x86-64'
 for name in index.html app.js style.css island-geometry.js teum-mark.svg; do

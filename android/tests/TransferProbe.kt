@@ -124,7 +124,12 @@ private fun testBackupValidation() {
     check(validGitCredential("synthetic_only") && !validGitCredential("") &&
         !validGitCredential("line\nbreak") && !validGitCredential("x".repeat(1025)))
     check(GITHUB_SIGNUP_URL == "https://github.com/signup")
-    check(GITHUB_TOKEN_URL == "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&contents=write")
+    check(java.net.URI(GITHUB_TOKEN_URL).host == "github.com")
+    check(java.net.URI(GITHUB_CREATE_TOKEN_URL).host == "github.com")
+    val existing = java.net.URI(GITHUB_TOKEN_URL).rawQuery.split("&").toSet()
+    val creation = java.net.URI(GITHUB_CREATE_TOKEN_URL).rawQuery.split("&").toSet()
+    check("contents=write" in existing && existing.none { it.startsWith("administration=") })
+    check(creation.containsAll(listOf("contents=write", "administration=write")))
     println("PASS GitHub onboarding, owner isolation, inaccessible marker, visible creation, credentials and official links")
 
     val prior = setOf("a", "b")

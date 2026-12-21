@@ -571,6 +571,12 @@ fn handle(v: &Value) -> Result<Value> {
     db.audio_durations.retain(|name, _| used.contains(name));
     if old != db.notes.len() || !matches!(require(v, "op")?, "state" | "search") {
         save(&path, &serde_json::to_vec(&db)?)?;
+        if matches!(
+            v["op"].as_str(),
+            Some("githubCreate" | "githubConnect" | "connect")
+        ) {
+            sync::finish_creation(&home, &db);
+        }
     }
     stage.finish();
     for name in garbage {
@@ -582,6 +588,17 @@ fn handle(v: &Value) -> Result<Value> {
     }
     db.view(v["query"].as_str().unwrap_or(""))
 }
+fn error_reply(error: Box<dyn std::error::Error>) -> Value {
+    let mut reply = json!({"error":error.to_string()});
+    if let Some(setup) = error.downcast_ref::<sync::CreateError>() {
+        reply["code"] = json!(match setup {
+            sync::CreateError::Pending(_) => "githubCreatePending",
+            sync::CreateError::Recover => "githubCreateRecover",
+        });
+    }
+    reply
+}
+
 fn main() {
     unsafe {
         libc::umask(0o077);
@@ -589,7 +606,7 @@ fn main() {
     let res = serde_json::from_reader(std::io::stdin().lock().take(20_000_000))
         .map_err(|_| "Invalid request".into())
         .and_then(|v| handle(&v));
-    println!("{}", res.unwrap_or_else(|e| json!({"error":e.to_string()})));
+    println!("{}", res.unwrap_or_else(error_reply));
 }
 
 #[cfg(test)]

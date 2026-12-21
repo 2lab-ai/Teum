@@ -163,11 +163,20 @@
                 <div id="setupStart">
                   <p>글과 첨부를 내 비공개 저장소에 암호화해요. 파일명과 날짜는 저장소에 표시돼요.</p>
                   <button class="setupLink" data-action="githubAccount"><span>1</span>GitHub 계정 만들기 <small>선택</small><span aria-hidden="true">↗</span></button>
-                  <button class="setupLink" data-action="githubToken"><span>2</span>토큰 발급하기<span aria-hidden="true">↗</span></button>
+                  <div class="setupChoice" role="group" aria-labelledby="tokenChoiceTitle">
+                    <p id="tokenChoiceTitle" class="setupChoiceTitle"><span>2</span>용도에 맞는 토큰 발급</p>
+                    <button type="button" class="setupLink" data-action="githubTokenCreate" aria-controls="tokenGuide" aria-expanded="false"><span class="setupLinkCopy"><b>새 백업용 토큰</b><small>새 비공개 저장소를 만들 때</small></span><svg aria-hidden="true"><use href="#next"/></svg></button>
+                    <div id="tokenGuide" hidden>
+                      <p>GitHub에서 <b>Resource owner</b>는 본인 계정, <b>Repository access</b>는 <b>All repositories</b>를 직접 고르세요.</p>
+                      <p>이 링크는 <b>Administration</b>과 <b>Contents</b> 쓰기를 요청해요. 모든 개인 저장소를 관리할 수 있는 권한입니다.</p>
+                      <p>첫 동기화 후 GitHub에서 이 토큰을 편집해 새 저장소 하나만 남기고 Administration 권한을 빼세요.</p>
+                      <button type="button" class="primary" id="issueCreateToken">GitHub에서 토큰 발급 ↗</button>
+                    </div>
+                    <button type="button" class="setupLink" data-action="githubTokenExisting"><span class="setupLinkCopy"><b>기존 백업용 토큰</b><small>저장소 하나만 선택 · Contents 읽기·쓰기</small></span><span aria-hidden="true">↗</span></button>
+                  </div>
                   <details id="permissions">
-                    <summary>어떤 권한이 필요한가요?</summary>
-                    <p>소유자는 내 계정을 고르세요. 기존 백업은 해당 저장소의 Contents 읽기·쓰기를 허용하세요. 새 백업은 Administration 쓰기와 새 저장소 접근 권한도 필요해요.</p>
-                    <p>만료일을 선택하고 Generate token을 누른 뒤 토큰을 복사해 주세요.</p>
+                    <summary>발급하고 돌아오는 방법</summary>
+                    <p>만료일을 고르고 Generate token을 누른 다음 토큰을 복사해 아래에 붙여 넣으세요. 검색만으로는 저장소가 만들어지지 않아요.</p>
                   </details>
                   <form id="findBackups" autocomplete="off">
                     <label><span class="step">3</span>토큰 붙여넣기<input type="password" id="accessToken" placeholder="개인 액세스 토큰" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1024" required></label>
@@ -203,6 +212,15 @@
                   <div id="createdWords" hidden></div>
                   <label class="consent"><input id="keptWords" type="checkbox" required disabled>순서대로 모두 보관했어요</label>
                   <button type="submit" class="primary" disabled>새 백업 만들고 동기화</button>
+                </form>
+                <form id="pendingTokenForm" hidden autocomplete="off">
+                  <button class="setupBack" type="button" data-back="setupStart"><svg><use href="#prev"/></svg>처음부터 다시 설정</button>
+                  <h3>만든 저장소에 이어서 백업</h3>
+                  <p class="repoTitle"></p>
+                  <p>같은 계정에서 이 저장소만 선택하고 Contents 읽기·쓰기를 허용하세요. 복구 문구는 그대로 사용합니다.</p>
+                  <button type="button" class="secondary" id="issuePendingToken">이 저장소용 토큰 발급 ↗</button>
+                  <label>교체할 토큰<input type="password" id="pendingToken" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1024" required></label>
+                  <button type="submit" class="primary">첫 동기화 이어서 하기</button>
                 </form>
                 <form id="setupPacket" hidden autocomplete="off">
                   <button type="button" class="setupBack" data-back="setupStart"><svg><use href="#prev"/></svg>GitHub로 연결</button>

@@ -806,7 +806,6 @@
 "Have an account? Skip this step. Backup is optional." = "계정이 있다면 이 단계를 건너뛰세요. 백업은 선택 사항이에요.";
 "Which permissions do I need?" = "어떤 권한이 필요한가요?";
 "Select your own account. For an existing backup, select its private mono-backup repository and allow Contents read and write." = "소유자는 내 계정을 고르세요. 기존 백업은 비공개 mono-backup 저장소를 선택하고 Contents 읽기·쓰기를 허용하세요.";
-"To create a private backup, GitHub also requires Administration write access and access to the new repository. You can replace the token after setup." = "새 백업을 만들려면 Administration 쓰기 권한과 새 저장소에 접근할 권한도 필요해요. 만든 뒤에는 이 저장소 전용 토큰으로 바꿀 수 있어요.";
 "2 · Create a token" = "2 · 토큰 발급";
 "Choose an expiration date. Tap Generate token, copy it, then return here." = "만료일을 고르고 Generate token을 누르세요. 발급된 토큰을 복사해 여기로 돌아오세요.";
 "3 · Paste your token" = "3 · 토큰 붙여넣기";
@@ -814,3 +813,6 @@
 "voice.settings" = "녹음 중에 실제 마이크 입력과 전사 초안을 볼 수 있어요. 기기 내 음성 인식을 사용할 수 없어도 녹음은 저장돼요.";
 "voice.review" = "녹음 저장됨 · 전사 다시 시도";
 "voice.draft" = "녹음 중 받아쓴 초안";
+"Token for an existing backup" = "기존 백업용 토큰 발급";
+"Token for a new backup" = "새 백업용 토큰 발급";
+"Choose your account and All repositories for creation. This grants Administration and Contents write across your personal repositories. After setup, edit the token on GitHub to allow Contents read and write only on your backup." = "본인 계정과 All repositories를 직접 선택하세요. 모든 개인 저장소에 Administration과 Contents 쓰기 권한을 줍니다. 처음 백업한 뒤에는 GitHub에서 이 토큰을 편집해 해당 저장소의 Contents 읽기·쓰기만 남기세요.";

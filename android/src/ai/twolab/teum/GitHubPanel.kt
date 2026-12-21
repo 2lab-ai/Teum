@@ -17,7 +17,8 @@ import android.widget.*
 import kotlin.concurrent.thread
 
 internal const val GITHUB_SIGNUP_URL = "https://github.com/signup"
-internal const val GITHUB_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&contents=write"
+internal const val GITHUB_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?name=Teum%20Sync&contents=write"
+internal const val GITHUB_CREATE_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&description=Create%20a%20private%20Teum%20backup&contents=write&administration=write"
 
 /** Every step scrolls independently of its close button. Only the public instructions allow screenshots. */
 internal class GitHubPanel(

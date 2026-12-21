@@ -288,7 +288,22 @@ main + #composer { margin-top: 10px; }
 #pair .setupLink { width: 100%; gap: 8px; text-align: left; }
 #pair .setupLink small { font-size: 11px; color: var(--muted); }
 #pair .setupLink span:last-child { margin-left: auto; width: 20px; color: var(--muted); }
-#pair .setupLink span:first-child, #pair .step {
+#pair .setupChoice { margin: 4px 0 2px; }
+#pair .setupChoiceTitle { display: flex; align-items: center; gap: 8px; margin: 3px 0 4px; color: var(--secondary); font-size: 12px; }
+#pair .setupChoiceTitle > span { display: inline-grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; font-size: 11px; font-weight: 600; background: var(--hover); flex: none; }
+#pair .setupChoice .setupLink { min-height: 42px; padding-block: 5px; border-radius: 9px; }
+#pair .setupChoice .setupLink { padding-inline: 10px; background: var(--surface); margin-top: 4px; }
+#pair .setupChoice .setupLink:hover { background: var(--hover); }
+#pair .setupChoice .setupLink svg { margin-left: auto; width: 15px; height: 15px; flex: none; }
+#pair .setupChoice [aria-expanded=true] svg { transform: rotate(90deg); }
+#pair #tokenGuide { padding: 1px 8px 10px; }
+#pair #tokenGuide b { color: var(--fg); }
+#pair #pendingTokenForm h3 { margin: 8px 0; font-size: 14px; }
+#pair .setupLinkCopy { justify-items: start; text-align: left; }
+#pair .setupLinkCopy { display: grid; min-width: 0; gap: 1px; }
+#pair .setupLinkCopy b { font-size: 13px; font-weight: 600; color: var(--fg); }
+#pair .setupLinkCopy small { overflow-wrap: anywhere; line-height: 1.25; }
+#pair [data-action=githubAccount] > span:first-child, #pair .step {
   display: inline-grid; place-items: center; width: 19px; height: 19px; border-radius: 50%;
   font-size: 11px; font-weight: 600; background: var(--hover); flex: none;
 }
