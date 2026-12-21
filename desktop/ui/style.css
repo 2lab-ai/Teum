@@ -302,12 +302,20 @@ main + #composer { margin-top: 10px; }
 #backupList button { width: 100%; justify-content: space-between; padding: 9px; margin-bottom: 6px; background: var(--surface); }
 #backupList button:hover { background: var(--hover); }
 #backupList button span { min-width: 0; }
+#pair .setupStateTitle { margin: 14px 0 2px; }
+#pair .setupStateTitle h3 { margin: 2px 0 0; font-size: 15px; line-height: 1.3; color: var(--fg); }
+#pair .setupEyebrow, #pair .repoLabel { color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .01em; }
+#pair .setupLead { margin-top: 6px; }
+#pair .repoLabel { margin: 14px 0 2px; }
+#pair .repoTitle { margin-top: 0; font-family: var(--mono); font-size: 12px; }
 #createdWords { text-align: left; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere;
   font: 13px/1.65 var(--mono); padding: 10px; border-radius: 9px; background: var(--surface); }
 #pair .consent { display: flex; align-items: center; gap: 8px; padding-block: 6px; }
 #pair .consent input { width: 16px; height: 16px; margin: 0; flex: none; }
 #pair #setupMessage { margin: 10px 0 0; color: #ffce96; }
 #pair[aria-busy=true] #setupMessage { color: var(--secondary); }
+#pair .setupErrorActions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+#pair .setupErrorActions button { width: auto; padding-inline: 12px; }
 @media (max-width: 570px) {
   #settings .split { grid-template-columns: minmax(0,1fr); }
   #settings .card { padding: 12px; }

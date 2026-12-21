@@ -23,6 +23,7 @@ try {
       const state = {notes:[],ddays:[],stats:{slot:30,current:0,longest:0,voiceStreak:0}};
       const repo = 'test-account/mono-backup-personal-photos-favourite-music-and-family-notes-archive-2026';
       window.calls = [];
+      window.createFailed = false;
       window.webkit = {messageHandlers:{teum:{postMessage(raw) {
         const job = JSON.parse(raw);
         window.calls.push([job.op,job.action]);
@@ -41,7 +42,10 @@ try {
         if (job.op === 'githubCreate') {
           if (!job.confirmed || job.repo !== 'test-account/mono-backup-example' || !job.token ||
               job.seed.split(' ').length !== 20) throw Error('invalid confirmation');
-          result = {...state,repo:job.repo};
+          if (job.token === 'retry' && !window.createFailed) {
+            window.createFailed = true;
+            result = {error:'저장소를 만들지 못했어요.'};
+          } else result = {...state,repo:job.repo};
         }
         queueMicrotask(()=>window.teumReply(job.id,result));
       }}}};
@@ -101,7 +105,7 @@ try {
     await search('empty');
     await shot('empty','#createBackup');
     await click('#setupChoose .setupBack');
-    await search('one');
+    await search('retry');
     await shot('choose','#backupList button');
     await click('#backupList button');
     await page.fill('#recoveryWords','invalid');
@@ -112,6 +116,9 @@ try {
     await click('#createBackup');
     assert.equal(await page.locator('#keptWords').isDisabled(), true);
     assert.equal(await page.locator('#setupCreate [type=submit]').isDisabled(), true);
+    assert.equal(await page.locator('#setupCreate h3').innerText(), '새 비공개 백업 만들기');
+    assert.equal(await page.locator('#setupCreate .repoLabel').innerText(), '만들 저장소');
+    assert.equal(await page.locator('#setupCreate [type=submit]').innerText(), '새 백업 만들고 동기화');
     await shot('save-words','#showWords');
     await click('#showWords');
     assert.equal(await page.locator('#createdWords').isVisible(),true);
@@ -119,8 +126,12 @@ try {
     assert.equal(await page.locator('#createdWords').textContent(),'');
     await page.check('#keptWords');
     await click('#setupCreate [type=submit]');
+    await page.locator('#setupMessage').filter({hasText:'권한을 확인한 뒤 다시 시도하세요.'}).waitFor();
+    assert.equal(await page.locator('#setupErrorActions').isVisible(), true);
+    assert.equal(await page.locator('#setupChangeToken').innerText(), '토큰 바꾸기');
+    await click('#setupRetry');
     await shot('connected','#connected [data-action=sync]');
-    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='githubCreate').length),1);
+    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='githubCreate').length),2);
     assert.equal(await page.locator('#createdWords').textContent(),'');
     assert.deepEqual(errors,[]);
     await page.close();

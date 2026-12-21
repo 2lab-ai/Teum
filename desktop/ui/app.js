@@ -224,7 +224,7 @@ async function change(op, data) {
 }
 $('syncNow').onclick = () => run(synchronize());
 // Credentials live only for this panel session. Never restore them from a sync snapshot.
-let setupToken = '', account, selectedBackup = '', newWords = '', setupGeneration = 0;
+let setupToken = '', account, selectedBackup = '', newWords = '', setupGeneration = 0, setupRetryHandler = null;
 function concealWords() {
   $('createdWords').replaceChildren();
   $('createdWords').hidden = true;
@@ -232,11 +232,18 @@ function concealWords() {
   $('showWords').textContent = '복구 문구 20단어 보기';
 }
 window.addEventListener('blur', concealWords);
-function setupMessage(text = '') {
+function setupMessage(text = '', retry = null) {
   $('setupMessage').textContent = text;
   $('setupMessage').hidden = !text;
+  setupRetryHandler = retry;
+  $('setupErrorActions').hidden = !retry;
   if (text && tab === 'settings') $('setupMessage').scrollIntoView({block:'nearest'});
 }
+ $('setupRetry').onclick = () => {
+  const retry = setupRetryHandler;
+  if (retry) run(retry());
+};
+$('setupChangeToken').onclick = () => resetSetup();
 function showSetup(name) {
   setupMessage();
   for (const step of all('#pair > div, #pair > form')) step.hidden = step.id !== name;
@@ -263,7 +270,7 @@ function resetSetup() {
   $('permissions').open = false;
   showSetup('setupStart');
 }
-async function setupJob(message, work) {
+async function setupJob(message, work, retry = null) {
   if ($('pair').hasAttribute('aria-busy') || syncing || state?.repo) return;
   const generation = ++setupGeneration;
   const current = () => generation === setupGeneration;
@@ -277,7 +284,7 @@ async function setupJob(message, work) {
   try {
     await work(current);
   } catch (error) {
-    if (current()) setupMessage(error.message);
+    if (current()) setupMessage(error.message + (retry ? ' GitHub 권한을 확인한 뒤 다시 시도하세요.' : ''), retry);
   } finally {
     if (current()) {
       busy(false);
@@ -344,10 +351,11 @@ for (const creating of [false,true]) {
     const seed = creating ? newWords : $('recoveryWords').value.trim();
     if (!seed || !account || !selectedBackup) return;
     concealWords();
-    run(setupJob(creating ? '비공개 백업을 만드는 중…' : '백업을 확인하고 합치는 중…', async () => {
+    const start = () => setupJob(creating ? '새 비공개 백업을 만드는 중…' : '백업을 확인하고 합치는 중…', async () => {
       await synchronize(creating ? 'githubCreate' : 'githubConnect',
         {token:setupToken, login:account.login, repo:selectedBackup, seed, confirmed:true});
-    }));
+    }, creating ? start : null);
+    run(start());
   };
 }
 $('packet').onchange = () => { $('packetName').textContent = $('packet').files[0]?.name || ''; };

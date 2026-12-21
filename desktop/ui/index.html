@@ -191,12 +191,18 @@
                 </form>
                 <form id="setupCreate" hidden autocomplete="off">
                   <button type="button" class="setupBack" data-back="setupChoose"><svg><use href="#prev"/></svg>백업 선택</button>
+                  <div class="setupStateTitle">
+                    <span class="setupEyebrow">새 백업</span>
+                    <h3>새 비공개 백업 만들기</h3>
+                  </div>
+                  <p class="setupLead">새 저장소를 만들고 이 기기의 메모와 첨부를 암호화해 동기화해요.</p>
+                  <p class="repoLabel">만들 저장소</p>
                   <p class="repoTitle"></p>
                   <p>복구 문구를 잃으면 백업을 열 수 없어요. 토큰과 다른 곳에 따로 보관하세요.</p>
                   <button type="button" id="showWords" aria-expanded="false" aria-controls="createdWords">복구 문구 20단어 보기</button>
                   <div id="createdWords" hidden></div>
                   <label class="consent"><input id="keptWords" type="checkbox" required disabled>순서대로 모두 보관했어요</label>
-                  <button type="submit" class="primary" disabled>만들고 동기화</button>
+                  <button type="submit" class="primary" disabled>새 백업 만들고 동기화</button>
                 </form>
                 <form id="setupPacket" hidden autocomplete="off">
                   <button type="button" class="setupBack" data-back="setupStart"><svg><use href="#prev"/></svg>GitHub로 연결</button>
@@ -210,6 +216,10 @@
                   <button type="submit" class="primary">연결하고 동기화</button>
                 </form>
                 <p id="setupMessage" role="status" hidden></p>
+                <div id="setupErrorActions" class="setupErrorActions" hidden>
+                  <button type="button" id="setupRetry" class="secondary">다시 시도</button>
+                  <button type="button" id="setupChangeToken" class="secondary">토큰 바꾸기</button>
+                </div>
               </div>
               <div id="connected" hidden>
                 <p id="repository"></p>
