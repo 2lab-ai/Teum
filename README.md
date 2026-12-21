@@ -13,13 +13,22 @@
 
 ### 한국어 실제 캡처
 
-<img src="https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/ko/hero.png" width="900" alt="iOS 실제 저장 화면과 연간 기록 화면">
+<img src="https://raw.githubusercontent.com/2lab-ai/Teum/f9f938ed3111a9d92fe10cc290c7fb43c3ba0af5/readme/v1.0.1/ko/hero-devices.png" width="900" alt="iOS 실제 저장 화면과 연간 기록 화면">
 
 | iOS | Android | macOS | Linux |
 |---|---|---|---|
-| <img src="https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/ko/ios.gif" width="220" alt="iOS 실제 입력과 저장"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/ko/android.gif" width="220" alt="Android 실제 복사와 붙여넣기"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/ko/macos.gif" width="300" alt="macOS 실제 검색"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/ko/linux.gif" width="300" alt="Linux 실제 D-Day"> |
+| <img src="https://raw.githubusercontent.com/2lab-ai/Teum/f9f938ed3111a9d92fe10cc290c7fb43c3ba0af5/readme/v1.0.1/ko/ios.gif" width="220" alt="iOS 실제 입력과 저장"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/f9f938ed3111a9d92fe10cc290c7fb43c3ba0af5/readme/v1.0.1/ko/android.gif" width="220" alt="Android 실제 복사와 붙여넣기"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/f9f938ed3111a9d92fe10cc290c7fb43c3ba0af5/readme/v1.0.1/ko/macos.gif" width="300" alt="macOS 실제 검색"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/f9f938ed3111a9d92fe10cc290c7fb43c3ba0af5/readme/v1.0.1/ko/linux.gif" width="300" alt="Linux 실제 D-Day"> |
 
-영문 모바일 캡처는 [iOS](https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/en/ios.gif)와 [Android](https://raw.githubusercontent.com/2lab-ai/Teum/d45bf4ff6b2a6a790681016cba50b347b511e298/readme/v1.0.1/en/android.gif)에서 확인할 수 있습니다. 데스크톱 캡처는 이 릴리즈에서 한국어 UI만 제공합니다.
+### 실생활 예제
+
+- **퇴근길** 한 줄과 사진을 함께 남기고, 집에 도착해 다시 확인합니다.
+- **가족 일정** 아이 하원일이나 병원 예약을 D-Day로 등록합니다.
+- **운동과 건강** 운동 직후 음성 기록을 남기고 파형과 전사 결과를 확인합니다.
+- **업무 메모** 회의 뒤 한 줄을 이미지로 복사해 팀 채널에 공유합니다.
+
+아래 장면은 iPhone과 Android 실제 화면을 기기 프레임 안에 배치한 연출입니다. 프레임 안의 화면은 제품 UI 캡처 그대로이며, 프레임과 배경만 편집에서 추가했습니다.
+
+영문 모바일 캡처는 [iOS](https://raw.githubusercontent.com/2lab-ai/Teum/f9f938ed3111a9d92fe10cc290c7fb43c3ba0af5/readme/v1.0.1/en/ios.gif)와 [Android](https://raw.githubusercontent.com/2lab-ai/Teum/f9f938ed3111a9d92fe10cc290c7fb43c3ba0af5/readme/v1.0.1/en/android.gif)에서 확인할 수 있습니다. 데스크톱 캡처는 이 릴리즈에서 한국어 UI만 제공합니다.
 
 ## Teum 1.0.x 안정 릴리즈
 
