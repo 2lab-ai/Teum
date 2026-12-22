@@ -16,7 +16,7 @@ source tools/android-env.sh
 zip=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 mkdir -p "$2" build
 out=$(cd "$2" && pwd)
-pinned=$(tr -d '[:space:]' < "${TEUM_RELEASE_CERT:-android/release-cert.sha256}")
+pinned=$(tr -d '[:space:]' < android/release-cert.sha256)
 [[ "$pinned" =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid pinned certificate" >&2; exit 1; }
 work=$(mktemp -d "$PWD/build/android-release.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
