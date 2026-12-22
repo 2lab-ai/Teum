@@ -15,9 +15,9 @@ MARK = ROOT / "desktop/ui/teum-mark.svg"
 # The weight and hub follow the 2lab.ai avatar: 24 spokes, a solid center.
 # Teum keeps the ring, leaves 6 to 9 o'clock empty and extends 12, 3, 6 and 9.
 LARGE = dict(ring=(408, 380), cardinal=338, spoke=276, cardinal_width=17, spoke_width=15, hub=58, step=15)
-# 24 spokes merge into grey below about 48 px. Draw every other one, thicker.
+# 24 spokes merge into grey at 40 px and below. Draw every other one, thicker.
 SMALL = dict(ring=(412, 372), cardinal=322, spoke=270, cardinal_width=28, spoke_width=24, hub=50, step=30)
-SMALL_MAX = 48
+SMALL_MAX = 40
 
 
 def spokes(look):
