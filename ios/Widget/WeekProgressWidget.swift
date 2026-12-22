@@ -443,13 +443,9 @@ struct LargeWeekProgressView: View {
 
     private func formatFullDateTime() -> String {
         let formatter = WidgetLocalizationHelper.createDateFormatter()
-        formatter.dateFormat = "EEEE, MMMM d"
-        let date = formatter.string(from: entry.date)
-
-        formatter.dateFormat = "h:mm a"
-        let time = formatter.string(from: entry.date)
-
-        return "\(date), \(time)"
+        // Weekday, month, day and time in the language's own order and wording.
+        formatter.setLocalizedDateFormatFromTemplate("MMMMdEEEEjmm")
+        return formatter.string(from: entry.date)
     }
 
     private func formatDetailedRemainingTime() -> String {

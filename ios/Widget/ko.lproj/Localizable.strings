@@ -11,6 +11,7 @@
 "widget.week.this_weeks_notes" = "이번 주 노트: %d개";
 "widget.week.hours_left_in_week" = "이번 주 %d시간 남음";
 "widget.week.days_hours_left" = "%d일 %h시간 남음";
+"widget.week.days_hours_left_short" = "%d일 %h시간 남음";
 
 "widget.live.target" = "목표: %@";
 "widget.live.completed" = "완료!";

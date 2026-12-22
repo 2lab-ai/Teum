@@ -11,6 +11,7 @@
 "widget.week.this_weeks_notes" = "This week's notes: %d";
 "widget.week.hours_left_in_week" = "%d hours left this week";
 "widget.week.days_hours_left" = "%d days %h hours left";
+"widget.week.days_hours_left_short" = "%dd %hh left";
 
 "widget.live.target" = "Target: %@";
 "widget.live.completed" = "Completed!";

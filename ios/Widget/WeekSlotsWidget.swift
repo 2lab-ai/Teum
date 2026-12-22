@@ -162,20 +162,21 @@ struct WeekSlotsSmallView: View {
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                 Spacer()
             }
-            HStack(spacing: 4) {
+            // Seven equal columns, so the week always fits; the dots take the size that leaves.
+            HStack(spacing: 0) {
                 ForEach(entry.days) { day in
                     VStack(spacing: 2) {
-                        SlotsDayGrid(day: day, theme: entry.configuration.colorTheme, dot: 6, gap: 2)
-                            .frame(width: 28, height: 28)
+                        SlotsDayGrid(day: day, theme: entry.configuration.colorTheme, gap: 0.6, inset: 1.2, corner: 4)
                         Text(day.weekdayLetter)
                             .font(.system(size: 9, weight: day.isToday ? .bold : .regular))
                             .foregroundColor(day.isToday ? .primary : .secondary)
                     }
+                    .frame(maxWidth: .infinity)
                 }
             }
             HStack { Text(formatTodayLine()).font(.system(size: 10)).foregroundColor(.secondary); Spacer() }
         }
-        .padding(8)
+        .padding(.horizontal, 10)
         .widgetURL(DeepLink.week.url)
     }
 
@@ -187,7 +188,9 @@ struct WeekSlotsSmallView: View {
             // rough remaining estimate
             let endOfWeek = grid.date(of: grid.adding(days: 7 - today.id, to: grid.day(of: today.date)))
             let hrs = max(0, Int(endOfWeek.timeIntervalSince(entry.date) / 3600))
-            return "\(wd) \(d) • \(hrs / 24)d \(hrs % 24)h left"
+            let left = WidgetStrings.localized("widget.week.days_hours_left_short")
+                .replacingOccurrences(of: "%d", with: String(hrs / 24)).replacingOccurrences(of: "%h", with: String(hrs % 24))
+            return "\(wd) \(d) • \(left)"
         }
         return ""
     }
@@ -203,11 +206,11 @@ struct WeekSlotsLargeView: View {
                     .font(.title3.bold())
                 Spacer()
             }
-            HStack(alignment: .top, spacing: 10) {
+            .padding(.leading, 4)
+            HStack(alignment: .top, spacing: 0) {
                 ForEach(entry.days) { day in
                     VStack(spacing: 6) {
-                        SlotsDayGrid(day: day, theme: entry.configuration.colorTheme, dot: 10, gap: 3)
-                            .frame(width: 52, height: 52)
+                        SlotsDayGrid(day: day, theme: entry.configuration.colorTheme, gap: 2, inset: 4, corner: 8)
                         Text("\(day.weekdayLetter) \(day.dayNumber)")
                             .font(.system(size: 11, weight: day.isToday ? .bold : .regular))
                             .foregroundColor(day.isToday ? .primary : .secondary)
@@ -215,13 +218,17 @@ struct WeekSlotsLargeView: View {
                             Text(WidgetStrings.localizedWithNumber("widget.week.notes_count", day.notes))
                                 .font(.system(size: 10))
                                 .foregroundColor(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
                     }
+                    .frame(maxWidth: .infinity)
                 }
             }
             Spacer()
         }
-        .padding(12)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 30)
         .widgetURL(DeepLink.week.url)
     }
 }
@@ -229,31 +236,37 @@ struct WeekSlotsLargeView: View {
 struct SlotsDayGrid: View {
     let day: WeekSlotsDay
     let theme: WeekColorTheme
-    let dot: CGFloat
     let gap: CGFloat
+    let inset: CGFloat
+    let corner: CGFloat
 
+    /// Dots share the width of the day's column. The box around today is drawn behind them and
+    /// takes no room of its own.
     var body: some View {
-        ZStack {
-            if day.isToday {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.primary.opacity(0.05))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.4), lineWidth: 1))
-            }
-            VStack(spacing: gap) {
-                ForEach(0 ..< 3, id: \.self) { r in
-                    HStack(spacing: gap) {
-                        ForEach(0 ..< 4, id: \.self) { c in
-                            let idx = r * 4 + c
-                            let st = day.slots[idx]
-                            Circle()
-                                .fill(fill(for: st))
-                                .overlay(Circle().stroke(border(for: st), lineWidth: st == .current ? 2 : 0))
-                                .frame(width: dot, height: dot)
-                        }
+        VStack(spacing: gap) {
+            ForEach(0 ..< 3, id: \.self) { r in
+                HStack(spacing: gap) {
+                    ForEach(0 ..< 4, id: \.self) { c in
+                        let idx = r * 4 + c
+                        let st = day.slots[idx]
+                        Circle()
+                            .fill(fill(for: st))
+                            .overlay(Circle().stroke(border(for: st), lineWidth: st == .current ? gap : 0))
+                            .aspectRatio(1, contentMode: .fit)
                     }
                 }
-            }.padding(6)
+            }
         }
+        .padding(.horizontal, inset)
+        .padding(.vertical, inset + corner / 2)
+        .background {
+            if day.isToday {
+                RoundedRectangle(cornerRadius: corner)
+                    .fill(Color.primary.opacity(0.05))
+                    .overlay(RoundedRectangle(cornerRadius: corner).stroke(Color.primary.opacity(0.4), lineWidth: 1))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func fill(for state: WeekSlotsDay.SlotState) -> AnyShapeStyle {
@@ -296,6 +309,8 @@ struct WeekSlotsWidget: Widget {
         .configurationDisplayName(WidgetStrings.localized("widget.weekslots.displayname"))
         .description(WidgetStrings.localized("widget.weekslots.description"))
         .supportedFamilies([.systemSmall, .systemLarge])
+        // Seven days need the width; the views keep their own distance from the edge.
+        .contentMarginsDisabled()
     }
 }
 
