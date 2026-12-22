@@ -57,7 +57,7 @@ package_macos() {
     fi
     local app="$stage/Teum.app"
     local contents="$app/Contents"
-    local source="ios/App/Assets.xcassets/AppIcon.appiconset/Icon-1024.png"
+    local catalog="ios/App/Assets.xcassets/AppIcon.appiconset"
     local icons="$stage/Teum.iconset"
     local arch
     arch=$(uname -m)
@@ -70,6 +70,9 @@ package_macos() {
     install -m 644 desktop/mac/Info.plist "$contents/Info.plist"
     install -m 755 "$binary" "$contents/MacOS/teum-engine"
     for size in 16 32 64 128 256 512 1024; do
+        # Finder's 16 and 32 px slots need the small drawing with fewer spokes.
+        local source="$catalog/Icon-1024.png"
+        if (( size <= 32 )); then source="$catalog/Icon-40.png"; fi
         sips -s format png -z "$size" "$size" "$source" --out "$icons/$size.png" >/dev/null
     done
     # ICNS stores the PNG representations as length-prefixed chunks.
