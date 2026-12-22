@@ -18,6 +18,7 @@ struct QuickNoteInputField: View {
     var body: some View {
         HStack(spacing: 6) {
             NoteTextInput(text: $text, focused: $isFocused, multiline: false, onImages: onImages, submit: onSubmit)
+                .focused($isFocused)
                 .frame(height: 44)
             if recordingPhase == .preparingStart || recordingPhase == .finishingEnd {
                 ProgressView().frame(width: 44, height: 44)
