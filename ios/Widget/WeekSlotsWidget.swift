@@ -188,7 +188,7 @@ struct WeekSlotsSmallView: View {
             // rough remaining estimate
             let endOfWeek = grid.date(of: grid.adding(days: 7 - today.id, to: grid.day(of: today.date)))
             let hrs = max(0, Int(endOfWeek.timeIntervalSince(entry.date) / 3600))
-            let left = WidgetStrings.localized("widget.week.days_hours_left_short")
+            let left = WidgetStrings.localized("widget.week.days_hours_left")
                 .replacingOccurrences(of: "%d", with: String(hrs / 24)).replacingOccurrences(of: "%h", with: String(hrs % 24))
             return "\(wd) \(d) • \(left)"
         }

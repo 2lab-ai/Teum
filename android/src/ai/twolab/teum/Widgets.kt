@@ -519,14 +519,15 @@ private class WidgetImage(
     private val counts by lazy { week.map { grouped[it]?.size ?: 0 } }
     private val weekNumber = today.get(weekFields.weekOfWeekBasedYear())
     private val weekTitle get() = today.get(weekFields.weekBasedYear()).let { tr("${it}년 ${weekNumber}주차", "$it Week $weekNumber") }
-    private val weekNotes get() = tr("노트 ${counts.sum()}개", "${counts.sum()} notes")
+    private fun noteCount(count: Int) = tr("노트 ${count}개", if (count == 1) "1 note" else "$count notes")
+    private val weekNotes get() = noteCount(counts.sum())
     private val weekElapsed by lazy {
         val from = start.atStartOfDay(now.zone).toEpochSecond()
         val until = start.plusDays(7).atStartOfDay(now.zone).toEpochSecond()
         (now.toEpochSecond() - from).toFloat() / (until - from)
     }
     private val weekLeft get() = ((1 - weekElapsed) * 168).toInt().let {
-        if (it < 24) tr("${it}시간 남음", "$it hours left") else tr("${it / 24}일 ${it % 24}시간 남음", "${it / 24} days ${it % 24} hours left")
+        if (it < 24) tr("${it}시간 남음", "$it hours left") else tr("${it / 24}일 ${it % 24}시간 남음", "${it / 24}d ${it % 24}h left")
     }
 
     private fun weekRecord() {
@@ -564,7 +565,7 @@ private class WidgetImage(
     private fun weekProgress() {
         val percent = "${(weekElapsed * 100).toInt()}%"
         descriptions += "$weekTitle, $weekNotes, $percent"
-        val title = tr("${weekNumber}주차", "$weekNumber week")
+        val title = tr("${weekNumber}주차", "Week $weekNumber")
         when (family) {
             Family.SMALL -> {
                 text(title, 34f, 67.2f, 16f, weight = 700, max = 58f)
@@ -644,7 +645,7 @@ private class WidgetImage(
             val weight = if (isToday) 700 else 400
             if (small) center(weekday(date), x, 104f, 9f, color, weight) else {
                 center("${weekday(date)} ${date.dayOfMonth}", x, 134f, 11f, color, weight, step)
-                if (enabled("count")) center(tr("노트 ${counts[i]}개", "${counts[i]} notes"), x, 152f, 10f, muted, max = step - 4)
+                if (enabled("count")) center(noteCount(counts[i]), x, 152f, 10f, muted, max = step - 4)
             }
         }
         if (small) text("${weekday(today)} ${today.dayOfMonth} • $weekLeft", 10f, 120f, 10f, muted, max = 144f)

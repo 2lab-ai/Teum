@@ -96,7 +96,10 @@ enum WidgetStrings {
     /// Handles the common pattern of replacing %d in localized strings. As in `String(format:)`,
     /// "%%" in the string is one percent sign.
     static func localizedWithNumber(_ key: String, _ number: Int) -> String {
-        let localizedString = localized(key).replacingOccurrences(of: "%%", with: "%")
+        // A language with a separate singular, such as English, adds it under "<key>.one".
+        let singular = localized(key + ".one")
+        let localizedString = (number == 1 && singular != key + ".one" ? singular : localized(key))
+            .replacingOccurrences(of: "%%", with: "%")
         // Handle both %d and %@ patterns
         if localizedString.contains("%d") {
             return localizedString.replacingOccurrences(of: "%d", with: String(number))

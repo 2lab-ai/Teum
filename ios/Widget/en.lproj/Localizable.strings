@@ -1,17 +1,17 @@
 /* Widget Localizations (English) */
 "widget.week.displayname" = "Week Progress";
 "widget.week.notes_count" = "%d notes";
+"widget.week.notes_count.one" = "%d note";
 "widget.week.characters_this_week" = "%d characters this week";
 "widget.week.description" = "Track weekly progress and beat time blindness";
-"widget.week.week_number" = "%d week";
+"widget.week.week_number" = "Week %d";
 "widget.week.progress_done" = "%d%% complete";
 "widget.week.hours_remaining" = "%d hours left";
-"widget.week.days_hours_remaining" = "%d days %h hours left";
+"widget.week.days_hours_remaining" = "%dd %hh left";
 "widget.week.week_of_year" = "%y Week %w";
 "widget.week.this_weeks_notes" = "This week's notes: %d";
 "widget.week.hours_left_in_week" = "%d hours left this week";
-"widget.week.days_hours_left" = "%d days %h hours left";
-"widget.week.days_hours_left_short" = "%dd %hh left";
+"widget.week.days_hours_left" = "%dd %hh left";
 
 "widget.live.target" = "Target: %@";
 "widget.live.completed" = "Completed!";

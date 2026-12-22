@@ -397,6 +397,8 @@ struct LargeWeekProgressView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(formatFullDateTime())
                     .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(formatDetailedRemainingTime())
                     .font(.subheadline)
                     .foregroundColor(.secondary)
