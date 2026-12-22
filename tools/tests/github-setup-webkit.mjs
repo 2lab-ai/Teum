@@ -107,15 +107,15 @@ try {
     await click('[data-action=githubAccount]');
     const opened = () => page.evaluate(()=>window.calls.filter(c=>c[0]==='external').map(c=>c[1]));
     assert.equal(await page.locator('#setupStart .primary[data-action]').count(),1);
-    assert.equal(await page.locator('[data-action=githubTokenExisting]').isVisible(),false);
+    assert.equal(await page.locator('#tokenScope [data-action=githubTokenExisting]').isVisible(),false);
     await shot('token','#setupStart [data-action=githubToken]');
     await click('#setupStart [data-action=githubToken]');
     assert.deepEqual(await opened(),['signup','token']);
     assert.match(await page.locator('#setupStart .stepNote').innerText(), /Generate token/);
     await click('#tokenScope summary');
     assert.match(await page.locator('#tokenScope').innerText(), /모든 비공개 저장소/);
-    await shot('scope','[data-action=githubTokenExisting]');
-    await click('[data-action=githubTokenExisting]');
+    await shot('scope','#tokenScope [data-action=githubTokenExisting]');
+    await click('#tokenScope [data-action=githubTokenExisting]');
     assert.deepEqual(await opened(),['signup','token','tokenExisting']);
     assert.doesNotMatch(await page.locator('#backup').textContent(), /Administration|All repositories/);
     await click('#tokenScope summary');
@@ -155,6 +155,9 @@ try {
     await click('#pendingTokenForm [data-action=githubToken]');
     assert.equal((await opened()).at(-1),'token');
     await shot('pending','#pendingTokenForm button[type=submit]');
+    await page.fill('#pendingToken','typed');
+    await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+    assert.equal(await page.inputValue('#pendingToken'),'');
     await page.fill('#pendingToken','retry');
     await click('#pendingTokenForm [type=submit]');
     await page.locator('#setupMessage').filter({hasText:'저장소를 만들지 못했어요.'}).waitFor();
@@ -204,6 +207,8 @@ try {
     await click('#replaceToken');
     await click('#tokenForm [data-action=githubToken]');
     assert.equal((await opened()).at(-1),'token');
+    await click('#tokenForm [data-action=githubTokenExisting]');
+    assert.equal((await opened()).at(-1),'tokenExisting');
     await shot('replace','#tokenForm [type=submit]');
     // A refused token keeps the connection, its status and the form.
     await replace('other-account');

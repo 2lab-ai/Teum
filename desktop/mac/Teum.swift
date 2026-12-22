@@ -262,9 +262,15 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
             let destinations = [
                 "signup": "https://github.com/signup",
                 "token": "https://github.com/settings/tokens/new?scopes=repo&description=Teum%20Backup",
-                "tokenExisting": "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&description=Connect%20an%20existing%20private%20Teum%20backup&contents=write"
+                "tokenExisting": "https://github.com/settings/personal-access-tokens/new?contents=write&name=Teum%20Sync"
             ]
-            guard let target = destinations[action], let url = URL(string: target), NSWorkspace.shared.open(url) else {
+            // GitHub can refuse a second token with the same name. Both links end with the name,
+            // so add the time and a renewal or another device works without editing it.
+            let stamp = DateFormatter()
+            stamp.locale = Locale(identifier: "en_US_POSIX")
+            stamp.dateFormat = "'%20'yyyy-MM-dd'%20'HHmm"
+            let suffix = action == "signup" ? "" : stamp.string(from: Date())
+            guard let target = destinations[action], let url = URL(string: target + suffix), NSWorkspace.shared.open(url) else {
                 return send(["error": "GitHub를 열지 못했어요. 기본 브라우저를 확인하세요."])
             }
             send(["ok": true])

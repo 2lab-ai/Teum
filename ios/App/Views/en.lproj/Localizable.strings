@@ -803,7 +803,7 @@
 "Have an account? Skip this step. Backup is optional." = "Have an account? Skip this step. Backup is optional.";
 "2 · Create a token" = "2 · Create a token";
 "Create a token" = "Create a token";
-"Permissions are already selected. Just tap Generate token at the bottom and copy it." = "Permissions are already selected. Just tap Generate token at the bottom and copy it.";
+"Permissions are already selected. Choose an expiration, tap Generate token at the bottom and copy it." = "Permissions are already selected. Choose an expiration, tap Generate token at the bottom and copy it.";
 "Limit the token to one repository" = "Limit the token to one repository";
 "The token above can reach all of your private repositories. To only open an existing backup, you can select that one repository and allow Contents read and write." = "The token above can reach all of your private repositories. To only open an existing backup, you can select that one repository and allow Contents read and write.";
 "Token for one repository" = "Token for one repository";

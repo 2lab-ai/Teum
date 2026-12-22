@@ -804,7 +804,7 @@
 "Have an account? Skip this step. Backup is optional." = "계정이 있다면 이 단계를 건너뛰세요. 백업은 선택 사항이에요.";
 "2 · Create a token" = "2 · 토큰 발급";
 "Create a token" = "토큰 발급하기";
-"Permissions are already selected. Just tap Generate token at the bottom and copy it." = "권한이 선택된 채로 열려요. 아래의 Generate token만 누르고 복사하세요.";
+"Permissions are already selected. Choose an expiration, tap Generate token at the bottom and copy it." = "권한이 선택된 채로 열려요. 만료일을 고르고 맨 아래 Generate token을 눌러 복사하세요.";
 "Limit the token to one repository" = "저장소 하나만 허용하고 싶다면";
 "The token above can reach all of your private repositories. To only open an existing backup, you can select that one repository and allow Contents read and write." = "위 토큰은 내 모든 비공개 저장소에 접근할 수 있어요. 이미 있는 백업을 열기만 한다면, 그 저장소 하나만 고르고 Contents 읽기·쓰기를 허용한 토큰을 써도 돼요.";
 "Token for one repository" = "저장소 하나용 토큰 발급";

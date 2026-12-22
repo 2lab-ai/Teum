@@ -284,7 +284,7 @@ $('replaceToken').onclick = () => {
   $('tokenForm').scrollIntoView({block:'nearest'});
 };
 // Issuing a token leaves this window, so keep the form open and drop only its value.
-window.addEventListener('blur', () => { $('newToken').value = ''; });
+window.addEventListener('blur', () => { $('newToken').value = $('pendingToken').value = ''; });
 $('tokenForm').onsubmit = event => {
   event.preventDefault();
   const token = $('newToken').value.trim();
@@ -345,6 +345,7 @@ async function setupJob(message, work, retry = null) {
         $('keptWords').disabled = true;
         $('setupCreate').querySelector('[type=submit]').disabled = true;
         $('showWords').disabled = true;
+        concealWords();
         newWords = '';
       }
       setupMessage(error.message, recover ? null : retry, error.code);

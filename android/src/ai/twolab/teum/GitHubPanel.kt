@@ -18,7 +18,11 @@ import kotlin.concurrent.thread
 
 internal const val GITHUB_SIGNUP_URL = "https://github.com/signup"
 internal const val GITHUB_TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo&description=Teum%20Backup"
-internal const val GITHUB_REPOSITORY_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?name=Teum%20Sync&contents=write"
+internal const val GITHUB_REPOSITORY_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?contents=write&name=Teum%20Sync"
+
+/** GitHub can refuse a second token with the same name. Both links end with the name, so add the time. */
+internal fun namedTokenUrl(url: String, now: java.time.LocalDateTime = java.time.LocalDateTime.now()): String =
+    url + java.time.format.DateTimeFormatter.ofPattern("'%20'uuuu-MM-dd'%20'HHmm", java.util.Locale.ROOT).format(now)
 
 /** Every step scrolls independently of its close button. Only the public instructions allow screenshots. */
 internal class GitHubPanel(

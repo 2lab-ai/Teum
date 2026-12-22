@@ -167,7 +167,7 @@
                     <span class="step">2</span>
                     <button type="button" class="primary" data-action="githubToken">토큰 발급하기 <span aria-hidden="true">↗</span></button>
                   </div>
-                  <p class="stepNote">권한이 선택된 채로 열려요. 아래의 <b>Generate token</b>만 누르고 복사하세요.</p>
+                  <p class="stepNote">권한이 선택된 채로 열려요. 만료일을 고르고 맨 아래 <b>Generate token</b>을 눌러 복사하세요.</p>
                   <details id="tokenScope">
                     <summary>저장소 하나만 허용하고 싶다면</summary>
                     <p>위 토큰은 내 모든 비공개 저장소에 접근할 수 있어요. 이미 있는 백업을 열기만 한다면, 그 저장소 하나만 고르고 <b>Contents</b> 읽기·쓰기를 허용한 토큰을 써도 돼요.</p>
@@ -243,6 +243,7 @@
                 <form id="tokenForm" hidden autocomplete="off">
                   <p>같은 계정에서 새 토큰을 발급해 붙여 넣으세요. 복구 문구는 다시 넣지 않아도 돼요.</p>
                   <button type="button" class="secondary" data-action="githubToken">토큰 발급하기 <span aria-hidden="true">↗</span></button>
+                  <button type="button" class="switchSetup" data-action="githubTokenExisting">저장소 하나만 허용하는 토큰 <span aria-hidden="true">↗</span></button>
                   <label>새 토큰<input type="password" id="newToken" placeholder="개인 액세스 토큰" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1024" required></label>
                   <button type="submit" class="primary">확인하고 교체</button>
                   <p id="tokenMessage" role="status" hidden></p>

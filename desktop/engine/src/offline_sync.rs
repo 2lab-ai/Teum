@@ -181,6 +181,8 @@ impl Remote {
                     return (403, Value::Null);
                 }
                 if !self.info.is_null() {
+                    // A refused name is an attempt, not a write.
+                    self.writes -= 1;
                     return (422, json!({"message":"name already exists"}));
                 }
                 if let Some(status) = self.create_status {
@@ -980,14 +982,16 @@ fn create_retry_refuses_changed_identity_privacy_or_unexpected_content() -> Resu
             .insert("foreign.md".into(), "f".repeat(40));
     });
     device.rejected(&request)?;
-    assert_eq!(REMOTE.with_borrow(|r| r.post_count), 1);
+    // Only the recreated account asked again, and GitHub refused the taken name.
+    assert_eq!(REMOTE.with_borrow(|r| r.post_count), 2);
     Ok(())
 }
 
 #[test]
-fn create_retry_after_lost_ack_needs_normal_restore_and_never_overwrites() -> Result<()> {
+fn create_retry_after_lost_ack_continues_without_writing_again() -> Result<()> {
     let device = Device::new()?;
-    let mut request = setup(&device)?;
+    let request = setup(&device)?;
+    device.call(&json!({"op":"save","text":BODY}))?;
     REMOTE.with_borrow_mut(|r| r.lose_patch_ack = true);
     assert!(device.call(&request).is_err());
     REMOTE.with_borrow_mut(|r| {
@@ -995,21 +999,28 @@ fn create_retry_after_lost_ack_needs_normal_restore_and_never_overwrites() -> Re
         assert!(r.files().contains_key(MARKER));
     });
     let writes = REMOTE.with_borrow(|r| r.writes);
-    let reply = error_reply(device.call(&request).unwrap_err());
+
+    // Other recovery words must not take over the backup that is already there.
+    let mut other = request.clone();
+    other["seed"] = device.call(&json!({"op":"githubPrepare"}))?["seed"].clone();
+    let reply = error_reply(device.call(&other).unwrap_err());
     assert_eq!(reply["code"], "githubCreateRecover");
     assert!(require(&reply, "error")?.contains("기존 백업"));
-    assert_eq!(REMOTE.with_borrow(|r| r.writes), writes);
     assert!(vault::get().is_err());
-    request["op"] = json!("githubConnect");
+
     let connected = device.call(&request)?;
     assert_eq!(connected["repo"], request["repo"]);
-    assert_eq!(REMOTE.with_borrow(|r| r.writes), writes);
+    assert_eq!(connected["notes"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        REMOTE.with_borrow(|r| (r.writes, r.post_count)),
+        (writes, 1)
+    );
     assert!(!device.0.join(".github-create.json").exists());
     Ok(())
 }
 
 #[test]
-fn expired_or_redirected_creation_receipt_cannot_adopt_a_repository() -> Result<()> {
+fn creation_receipt_never_blocks_and_never_adopts_a_redirected_file() -> Result<()> {
     let device = Device::new()?;
     let request = setup(&device)?;
     REMOTE.with_borrow_mut(|r| r.deny_contents = true);
@@ -1017,17 +1028,22 @@ fn expired_or_redirected_creation_receipt_cannot_adopt_a_repository() -> Result<
     REMOTE.with_borrow_mut(|r| r.deny_contents = false);
     let receipt = device.0.join(".github-create.json");
     let original = fs::read(&receipt)?;
-    let mut stale: Value = serde_json::from_slice(&original)?;
-    stale["created"] = json!(Utc::now().timestamp() - 86400);
-    fs::write(&receipt, serde_json::to_vec(&stale)?)?;
-    device.rejected(&request)?;
     let outside = device.0.join("redirected.json");
     fs::rename(&receipt, &outside)?;
-    fs::write(&outside, &original)?;
     std::os::unix::fs::symlink(&outside, &receipt)?;
+    // The name is taken, and nothing else proves that this device created it.
     device.rejected(&request)?;
-    assert_eq!(fs::read(outside)?, original);
-    assert_eq!(REMOTE.with_borrow(|r| r.post_count), 1);
+    assert_eq!(fs::read(&outside)?, original);
+    fs::remove_file(&receipt)?;
+    fs::write(&receipt, b"not a receipt")?;
+    device.rejected(&request)?;
+
+    // The user goes back and starts a new backup, which has its own name.
+    let mut fresh = setup(&device)?;
+    fresh["op"] = json!("githubCreate");
+    assert_eq!(device.call(&fresh)?["repo"], fresh["repo"]);
+    assert_eq!(fs::read(&outside)?, original);
+    assert!(!receipt.exists());
     Ok(())
 }
 

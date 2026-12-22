@@ -133,6 +133,14 @@ private struct BackupPanel: View {
         .onDisappear { operation?.cancel(); token = ""; phrase = "" }
     }
 
+    /// GitHub can refuse a second token with the same name. Both links end with the name, so add the time.
+    private static func named(_ link: String) -> URL {
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "'%20'yyyy-MM-dd'%20'HHmm"
+        return URL(string: link + stamp.string(from: Date()))!
+    }
+
     private var accountForm: some View {
         Group {
             if !state.isGitHubSyncEnabled {
@@ -146,13 +154,13 @@ private struct BackupPanel: View {
                 }
             }
             Section {
-                Link(destination: URL(string: "https://github.com/settings/tokens/new?scopes=repo&description=Teum%20Backup")!) {
+                Link(destination: Self.named("https://github.com/settings/tokens/new?scopes=repo&description=Teum%20Backup")) {
                     Label("Create a token", systemImage: "arrow.up.right")
                 }
                 .accessibilityIdentifier("github.issue")
                 DisclosureGroup("Limit the token to one repository") {
                     Text("The token above can reach all of your private repositories. To only open an existing backup, you can select that one repository and allow Contents read and write.")
-                    Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new?name=Teum%20Sync&contents=write")!) {
+                    Link(destination: Self.named("https://github.com/settings/personal-access-tokens/new?contents=write&name=Teum%20Sync")) {
                         Label("Token for one repository", systemImage: "arrow.up.right")
                     }
                     .accessibilityIdentifier("github.issue.repository")
@@ -161,7 +169,7 @@ private struct BackupPanel: View {
                 if state.isGitHubSyncEnabled { Text("Replace token") }
                 else { Text("2 · Create a token") }
             } footer: {
-                Text("Permissions are already selected. Just tap Generate token at the bottom and copy it.")
+                Text("Permissions are already selected. Choose an expiration, tap Generate token at the bottom and copy it.")
             }
             Section {
                 SecureField("Personal access token", text: $token)

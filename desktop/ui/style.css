@@ -298,7 +298,8 @@ main + #composer { margin-top: 10px; }
 #pair .tokenStep .primary { flex: 1; }
 #pair :is(.stepNote, #tokenScope) { margin-left: 27px; }
 #pair :is(.stepNote, #tokenScope) b { color: var(--fg); }
-#pair .switchSetup { margin: 5px auto -5px; color: var(--secondary); font-size: 12px; }
+#pair .switchSetup, #tokenForm .switchSetup { margin: 5px auto -5px; color: var(--secondary); font-size: 12px; }
+#tokenForm .switchSetup { display: flex; margin-block: 4px; }
 #pair .switchSetup svg { width: 12px; }
 #tokenScope summary { cursor: pointer; padding: 5px 0; color: var(--secondary); font-size: 12px; }
 #tokenScope summary:hover { color: var(--fg); }

@@ -47,10 +47,10 @@ iOS 패키지는 서명 전 빌드이고 macOS는 공증 전 Apple Silicon 빌�
 [GitHub 계정 만들기](https://github.com/signup)는 계정이 없을 때만 필요합니다. 설정에서 **GitHub 백업**을 열고 다음 순서로 진행하세요.
 
 1. **토큰 발급하기**를 누릅니다. [GitHub의 발급 화면](https://github.com/settings/tokens/new?scopes=repo&description=Teum%20Backup)이 필요한 권한을 선택한 채로 열립니다.
-2. 아래쪽의 **Generate token**을 누르고 만들어진 토큰을 복사합니다.
+2. 만료일을 고르고 맨 아래 **Generate token**을 누른 뒤 만들어진 토큰을 복사합니다.
 3. Teum의 토큰 입력란에 붙여 넣습니다. 토큰과 복구 문구는 오류 보고나 채팅에 붙여 넣지 마세요.
 
-이 토큰은 내 모든 비공개 저장소에 접근할 수 있습니다. 이미 있는 백업을 열기만 한다면 [저장소 하나만 허용하는 토큰](https://github.com/settings/personal-access-tokens/new?name=Teum%20Sync&contents=write)을 쓸 수도 있습니다. 백업 저장소 하나를 고르고 **Contents** 읽기·쓰기를 허용하세요. 이 토큰으로는 새 백업을 만들 수 없습니다.
+이 토큰은 내 모든 비공개 저장소에 접근할 수 있습니다. 이미 있는 백업을 열기만 한다면 [저장소 하나만 허용하는 토큰](https://github.com/settings/personal-access-tokens/new?contents=write&name=Teum%20Sync)을 쓸 수도 있습니다. 백업 저장소 하나를 고르고 **Contents** 읽기·쓰기를 허용하세요. 이 토큰으로는 새 백업을 만들 수 없습니다.
 
 토큰이 만료되면 새로 발급한 뒤 **토큰 교체**에서 바꿉니다. 복구 문구를 다시 넣지 않아도 동기화가 이어집니다. 다른 계정이나 다른 저장소의 토큰은 거절하고 저장된 토큰을 유지합니다.
 

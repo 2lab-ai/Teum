@@ -97,7 +97,7 @@ impl<'a> Git<'a> {
         let res = response.or_else(|error| -> Result<ureq::Response> {
             match error {
                 ureq::Error::Status(404, response) if allow_missing => Ok(response),
-                ureq::Error::Status(409, response) if allow_missing && !path.ends_with(MARKER) => Ok(response),
+                ureq::Error::Status(409, response) if allow_missing && method == "GET" && !path.ends_with(MARKER) => Ok(response),
                 ureq::Error::Status(401, _) => Err(EXPIRED.into()),
                 ureq::Error::Status(403, response) if response.header("X-RateLimit-Remaining") == Some("0") || response.header("Retry-After").is_some() => {
                     Err("GitHub API 요청 한도에 도달했어요. 잠시 뒤 다시 시도하세요.".into())
@@ -720,28 +720,32 @@ fn sync_repository(
             return Err(MISSING.into());
         }
     }
-    if creating {
-        // A previous PATCH may have landed even if the connection failed.
-        // Never replace its marker or initialize over unrelated user data.
-        if files.contains_key(MARKER) {
-            return Err(CreateError::Recover.into());
-        }
-        if files.len() != 1
+    // A previous PATCH may have landed even if the connection failed. Then continue
+    // as an ordinary connection. Never initialize over unrelated user data.
+    let initializing = creating && !files.contains_key(MARKER);
+    if initializing
+        && (files.len() != 1
             || !files.contains_key("README.md")
-            || !commit["parents"].as_array().is_some_and(Vec::is_empty)
-        {
-            return Err(MISSING.into());
-        }
+            || !commit["parents"].as_array().is_some_and(Vec::is_empty))
+    {
+        return Err(MISSING.into());
     }
     let key = backup_key(login)?;
     let mut diff = vec![];
-    let marker_sha = if creating {
+    let marker_sha = if initializing {
         let data = serde_json::to_vec(&onboarding::marker()?)?;
         git.put(&mut diff, MARKER, crypt(&key, data, true)?)?;
         require(&diff[0], "sha")?.to_owned()
     } else {
         let sha = files.get(MARKER).ok_or(MISSING)?;
-        open_marker(&key, git.blob(sha)?)?;
+        let sealed = git.blob(sha)?;
+        open_marker(&key, sealed).map_err(|error| {
+            if creating {
+                CreateError::Recover.into()
+            } else {
+                error
+            }
+        })?;
         sha.clone()
     };
     if db.marker.as_deref() != Some(&marker_sha) {
@@ -780,7 +784,7 @@ fn sync_repository(
         Some(sha) => Some(serde_json::from_slice(&git.blob(sha)?)?),
         None => None,
     };
-    if !creating {
+    if !initializing {
         verify_index(&db.base, &paths, index.as_ref())?;
     }
     let (writes, deletes) = reconcile(db, remote)?;

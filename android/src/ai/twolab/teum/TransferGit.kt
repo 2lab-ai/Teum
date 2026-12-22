@@ -70,15 +70,23 @@ internal class BackupCreation(private val pause: (Long) -> Unit = Thread::sleep)
 
     fun <T> open(owner: String, post: () -> CreatedRepo, state: (String) -> CreatedRepo,
         load: (String) -> T, marked: (T) -> Boolean): T {
-        val repo = pending?.takeIf { it.name.substringBefore('/').equals(owner, true) } ?: try {
+        val resumed = pending?.takeIf { it.name.substringBefore('/').equals(owner, true) }
+        val repo = resumed ?: try {
             post().also { pending = it }
         } catch (error: GitHttpError) {
             // GitHub answers 404 here when a classic token lacks the repo scope.
             throw if (error.status == 403 || error.status == 404) CreationError(CreationError.Reason.DENIED) else error
         }
-        return settled {
-            if (!repo.isPrivate || state(repo.name) != repo) throw CreationError(CreationError.Reason.CHANGED)
-            load(repo.name).also { if (marked(it)) throw CreationError(CreationError.Reason.HAS_BACKUP) }
+        try {
+            return settled {
+                if (!repo.isPrivate || state(repo.name) != repo) throw CreationError(CreationError.Reason.CHANGED)
+                load(repo.name).also { if (marked(it)) throw CreationError(CreationError.Reason.HAS_BACKUP) }
+            }
+        } catch (error: CreationError) {
+            // Only a repository that may still appear is worth resuming. Anything else, including one
+            // that is still missing on the second try, must not block a new backup until a restart.
+            if (error.reason != CreationError.Reason.NOT_READY || resumed != null) pending = null
+            throw error
         }
     }
 

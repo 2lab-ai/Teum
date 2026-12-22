@@ -96,8 +96,9 @@ pub(super) fn credentials(v: &Value) -> Result<Value> {
 }
 
 // A retry after POST must not call POST again or adopt an arbitrary repository
-// with the same name. Keep one short-lived receipt under the journal lock.
-// Only GitHub IDs and the initial repository coordinates are persisted here.
+// with the same name. Keep one receipt under the journal lock until the first
+// sync succeeds. It has no time limit: a GitHub rate limit alone can take an
+// hour, and the ID, owner and contents are checked again before any write.
 const RECEIPT: &str = ".github-create.json";
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -106,32 +107,27 @@ pub(super) struct Creation {
     id: u64,
     owner: u64,
     branch: String,
-    created: i64,
 }
 impl Creation {
-    fn read(home: &Path) -> Result<Option<Self>> {
+    /// A receipt that cannot be trusted counts as none. The next POST then either
+    /// creates a repository or is refused because the name is taken.
+    fn read(home: &Path) -> Option<Self> {
         use std::os::unix::fs::MetadataExt;
-        let file = match fs::OpenOptions::new()
+        let file = fs::OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(home.join(RECEIPT))
-        {
-            Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(_) => return Err(MISSING.into()),
-        };
-        let meta = file.metadata()?;
+            .ok()?;
+        let meta = file.metadata().ok()?;
         if !meta.is_file()
             || meta.nlink() != 1
             || meta.uid() != unsafe { libc::geteuid() }
             || meta.mode() & 0o077 != 0
             || meta.len() > 4096
         {
-            return Err(MISSING.into());
+            return None;
         }
-        Ok(Some(
-            serde_json::from_reader(file.take(4097)).map_err(|_| MISSING)?,
-        ))
+        serde_json::from_reader(file.take(4097)).ok()
     }
 
     pub(super) fn matches(&self, info: &Value) -> bool {
@@ -151,7 +147,7 @@ impl Creation {
 pub(crate) fn finish_creation(home: &Path, db: &Db) {
     // Called only after a successful journal save, including recovery after
     // GitHub accepted the commit but its acknowledgement was lost.
-    if let Ok(Some(previous)) = Creation::read(home) {
+    if let Some(previous) = Creation::read(home) {
         if db.repo_id == Some(previous.id)
             && db
                 .repo
@@ -164,16 +160,8 @@ pub(crate) fn finish_creation(home: &Path, db: &Db) {
 }
 
 pub(super) fn create(git: &Git<'_>, home: &Path, owner: u64) -> Result<Creation> {
-    if let Some(previous) = Creation::read(home)? {
-        if previous.repo.eq_ignore_ascii_case(git.repo) {
-            if previous.owner != owner
-                || previous.id == 0
-                || !(0..3600).contains(&Utc::now().timestamp().saturating_sub(previous.created))
-            {
-                return Err(
-                    "이전 생성 요청을 확인할 수 없어요. 기존 백업을 다시 검색하세요.".into(),
-                );
-            }
+    if let Some(previous) = Creation::read(home) {
+        if previous.repo.eq_ignore_ascii_case(git.repo) && previous.owner == owner {
             return Ok(previous);
         }
     }
@@ -192,7 +180,6 @@ pub(super) fn create(git: &Git<'_>, home: &Path, owner: u64) -> Result<Creation>
             .ok_or(MISSING)?,
         owner,
         branch: require(&response, "default_branch")?.into(),
-        created: Utc::now().timestamp(),
     };
     if !creation.matches(&response) {
         return Err(MISSING.into());

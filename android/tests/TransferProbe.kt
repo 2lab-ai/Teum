@@ -126,6 +126,7 @@ private fun testBackupValidation() {
         !validGitCredential("line\nbreak") && !validGitCredential("x".repeat(1025)))
     check(GITHUB_SIGNUP_URL == "https://github.com/signup")
     check(GITHUB_TOKEN_URL == "https://github.com/settings/tokens/new?scopes=repo&description=Teum%20Backup")
+    check(namedTokenUrl(GITHUB_TOKEN_URL, java.time.LocalDateTime.of(2026, 1, 2, 3, 4)) == GITHUB_TOKEN_URL + "%202026-01-02%200304")
     val single = java.net.URI(GITHUB_REPOSITORY_TOKEN_URL)
     check(single.host == "github.com" && single.path == "/settings/personal-access-tokens/new")
     check(single.rawQuery.split("&").filterNot { it.startsWith("name=") } == listOf("contents=write"))
@@ -195,23 +196,34 @@ private fun testBackupCreation() {
         open()
         expect("POST count after failed reads", posts, 1)
     }
-    CreationFixture().apply {
+    for (changed in with(CreationFixture()) { listOf(made.copy(id = 987), made.copy(owner = 19), made.copy(isPrivate = false),
+        made.copy(name = "user/mono-backup-other")) }) CreationFixture().apply {
         failures.add(500)
         status()
         val before = loads
-        for (changed in listOf(made.copy(id = 987), made.copy(owner = 19), made.copy(isPrivate = false),
-            made.copy(name = "user/mono-backup-other"))) {
-            remote = changed
-            expect("resumed repository changed", reason(), CreationError.Reason.CHANGED)
-        }
+        remote = changed
+        expect("resumed repository changed", reason(), CreationError.Reason.CHANGED)
         expect("nothing is read from a changed repository", loads, before)
         expect("POST count for a changed repository", posts, 1)
+        remote = made
+        open()
+        expect("a changed repository does not block a new backup", posts, 2)
     }
     CreationFixture().apply {
         marked = true
-        repeat(2) { expect("an existing backup is never replaced", reason(), CreationError.Reason.HAS_BACKUP) }
+        expect("an existing backup is never replaced", reason(), CreationError.Reason.HAS_BACKUP)
         expect("POST count with a backup present", posts, 1)
         expect("marker is not retried", waits, emptyList<Long>())
+        marked = false
+        open()
+        expect("an existing backup does not block a new one", posts, 2)
+    }
+    CreationFixture().apply {
+        failures.addAll(List(8) { 404 })
+        repeat(2) { expect("deleted during setup", reason(), CreationError.Reason.NOT_READY) }
+        expect("POST count while it may still appear", posts, 1)
+        open()
+        expect("a missing repository does not block a new backup", posts, 2)
     }
     CreationFixture().apply {
         for (status in listOf(403, 404)) {
