@@ -417,7 +417,6 @@
 "settings_version" = "Version";
 "settings_reset_all" = "Reset All Settings";
 "settings_open" = "Open Settings";
-"settings_whisper_transcription" = "Whisper Transcription";
 "settings_build_configuration" = "Build Configuration";
 
 /* Widget Setup */
@@ -624,18 +623,13 @@
 "select_all" = "Select All";
 "apply" = "Apply";
 
-/* Media & Whisper */
+/* Media */
 "paste_from_clipboard" = "Paste from Clipboard";
 "delete" = "Delete";
-"api_key_configured" = "API Key Configured";
-"about_whisper" = "About Whisper";
-"multiple_languages" = "Multiple languages";
-"technical_terminology" = "Technical terminology";
-"accents_and_dialects" = "Accents and dialects";
 /* Media Gallery */
 "media_not_available" = "Media Not Available";
 "media_unable_to_load" = "Unable to load this media";
-"sample_image_text" = "Sample Image";
+"sample_image_text" = "Unable to load this photo";
 "close" = "Close";
 
 /* Talk Alarm (R4 W4.9) */
@@ -813,3 +807,86 @@
 "voice.settings" = "See microphone levels and a live draft while you record. Audio is saved even when on-device speech recognition is unavailable.";
 "voice.review" = "Audio saved · Review transcription";
 "voice.draft" = "Live transcript draft";
+
+/* Trash */
+"trash_no_notes" = "No Deleted Notes";
+"trash_retention" = "Deleted notes appear here for 30 days";
+"trash_count_single" = "%d deleted note";
+"trash_count_plural" = "%d deleted notes";
+"trash_delete_all" = "Permanently Delete All";
+"trash_empty_confirm_title" = "Empty Trash?";
+"trash_empty_confirm_message" = "All deleted notes will be permanently removed. This action cannot be undone.";
+"trash_empty_confirm_action" = "Empty Trash";
+"trash_restore" = "Restore";
+"trash_delete_forever" = "Delete Forever";
+"trash_delete_forever_confirm_title" = "Delete Forever?";
+"trash_delete_forever_confirm_message" = "This note will be permanently deleted and cannot be recovered.";
+"trash_deleted_ago" = "Deleted %@";
+"trash_deleted_just_now" = "Deleted just now";
+
+/* Search filters and statistics */
+"search_filter_by_date" = "Filter by Date Range";
+"search_start_date" = "Start Date";
+"search_end_date" = "End Date";
+"search_filter_by_length" = "Filter by Character Count";
+"search_min" = "Min:";
+"search_max" = "Max:";
+"search_average_length" = "Avg Length";
+"search_chars_single" = "%d char";
+"search_chars_plural" = "%d chars";
+"search_days_single" = "%d day";
+"search_days_plural" = "%d days";
+"search_most_productive" = "Most productive: %@";
+
+/* Note cards */
+"action_copy_audio" = "Copy Audio";
+"action_copy_media" = "Copy Media";
+"action_delete_group" = "Delete Group";
+"audio_language_auto" = "Auto";
+
+/* Colors */
+"color_none" = "None";
+"color_gray" = "Gray";
+"color_pale_red" = "Pale Red";
+"color_custom" = "Custom";
+
+/* Import */
+"GitHub Backup" = "GitHub Backup";
+"ZIP Archive" = "ZIP Archive";
+"import_status_select" = "Select a file to import";
+"import_status_selected" = "File selected: %@";
+"import_status_reading" = "Reading file...";
+"import_status_reading_size" = "Reading %@...";
+"import_status_validating" = "Validating data...";
+"import_status_processing" = "Processing notes...";
+"import_status_saving" = "Saving notes...";
+"import_status_done" = "Import completed: %d added, %d replaced or merged, %d skipped";
+"import_status_failed" = "Import failed";
+"import_result_imported" = "%d imported";
+"import_result_updated" = "%d updated";
+"import_result_skipped" = "%d skipped";
+"import_result_failed" = "%d failed";
+"import_error" = "Import Error";
+"import_error_too_large" = "The file is too large. Teum can import files up to 100 MB.";
+"import_error_unreadable" = "The file could not be read. Select it again.";
+"import_error_unsupported" = "This file cannot be imported. Select a file exported from Teum.";
+"import_error_save" = "The imported notes could not be saved. Your notes have not changed.";
+"Failed to create ZIP archive" = "Failed to create ZIP archive";
+
+/* Recording errors */
+"Invalid audio file URL" = "The recording file could not be found.";
+"Audio conversion failed" = "The recording could not be converted.";
+
+/* GitHub errors */
+"Invalid GitHub token. Please check your Personal Access Token." = "Invalid GitHub token. Please check your Personal Access Token.";
+"Check token permissions for this private repository or the GitHub rate limit." = "Check token permissions for this private repository or the GitHub rate limit.";
+"Resource not found." = "Resource not found.";
+"GitHub API error (HTTP %d)" = "GitHub API error (HTTP %d)";
+"Invalid response from GitHub API" = "Invalid response from GitHub API";
+"Missing required data" = "Missing required data";
+"Missing GitHub credentials (token or username)" = "Missing GitHub credentials (token or username)";
+"A private Teum repository owned by this account is required." = "A private Teum repository owned by this account is required.";
+"GitHub returned an incomplete backup tree." = "GitHub returned an incomplete backup tree.";
+"The backup is damaged, unsupported or cannot be verified." = "The backup is damaged, unsupported or cannot be verified.";
+"An attachment could not be verified. Sync will retry." = "An attachment could not be verified. Sync will retry.";
+"Notes or the connection changed during sync. Please retry." = "Notes or the connection changed during sync. Please retry.";

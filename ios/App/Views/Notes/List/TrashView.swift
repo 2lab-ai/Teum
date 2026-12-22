@@ -4,6 +4,7 @@ import SwiftUI
 
 struct TrashView: View {
     @EnvironmentObject private var dayNoteManager: DayNoteManager
+    @EnvironmentObject private var languageManager: LanguageManager
     @State private var deletedNotes: [DayNote] = []
     @State private var showingEmptyTrashAlert = false
     @State private var showingRestoreConfirmation = false
@@ -17,19 +18,19 @@ struct TrashView: View {
                 deletedNotesList
             }
         }
-        .navigationTitle("notes_deleted_title")
+        .navigationTitle(NSLocalizedString("notes_deleted_title", comment: ""))
         .navigationBarTitleDisplayMode(.large)
         .alert(
-            "Empty Trash?",
+            NSLocalizedString("trash_empty_confirm_title", comment: ""),
             isPresented: $showingEmptyTrashAlert,
             actions: {
-                Button("Cancel", role: .cancel) {}
-                Button("Empty Trash", role: .destructive) {
+                Button(NSLocalizedString("button_cancel", comment: ""), role: .cancel) {}
+                Button(NSLocalizedString("trash_empty_confirm_action", comment: ""), role: .destructive) {
                     emptyTrash()
                 }
             },
             message: {
-                Text("All deleted notes will be permanently removed. This action cannot be undone.")
+                Text(NSLocalizedString("trash_empty_confirm_message", comment: ""))
             }
         )
         .onAppear {
@@ -43,11 +44,11 @@ struct TrashView: View {
                 .font(.system(size: 60))
                 .foregroundColor(Color("textSecondary"))
 
-            Text("No Deleted Notes")
+            Text(NSLocalizedString("trash_no_notes", comment: ""))
                 .font(.title2)
                 .fontWeight(.semibold)
 
-            Text("Deleted notes appear here for 30 days")
+            Text(NSLocalizedString("trash_retention", comment: ""))
                 .font(.subheadline)
                 .foregroundColor(.secondary)
         }
@@ -88,7 +89,10 @@ struct TrashView: View {
                 Divider()
 
                 // Note count indicator
-                Text("\(deletedNotes.count) deleted note\(deletedNotes.count == 1 ? "" : "s")")
+                Text(String(
+                    format: NSLocalizedString(deletedNotes.count == 1 ? "trash_count_single" : "trash_count_plural", comment: ""),
+                    deletedNotes.count
+                ))
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .padding(.top, 8)
@@ -100,7 +104,7 @@ struct TrashView: View {
                     label: {
                         HStack {
                             Image(systemName: "trash.fill")
-                            Text("Permanently Delete All")
+                            Text(NSLocalizedString("trash_delete_all", comment: ""))
                                 .fontWeight(.semibold)
                         }
                         .frame(maxWidth: .infinity)
@@ -125,18 +129,16 @@ struct TrashView: View {
     }
 
     private func sectionHeader(for date: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) {
-            return "Today"
-        } else if calendar.isDateInYesterday(date) {
-            return "Yesterday"
-        } else if let daysAgo = calendar.dateComponents([.day], from: date, to: Date()).day,
-                  daysAgo < 7
-        {
-            return "\(daysAgo) days ago"
+        let daysAgo = Calendar.current.dateComponents([.day], from: date, to: Date()).day ?? 0
+        if daysAgo < 7 {
+            let formatter = RelativeDateTimeFormatter()
+            formatter.locale = languageManager.appLocale
+            formatter.dateTimeStyle = .named
+            formatter.formattingContext = .beginningOfSentence
+            return formatter.localizedString(from: DateComponents(day: -daysAgo))
         } else {
             let formatter = DateFormatter()
-            formatter.locale = Locale.current
+            formatter.locale = languageManager.appLocale
             formatter.dateStyle = .medium
             return formatter.string(from: date)
         }
@@ -177,6 +179,7 @@ struct DeletedNoteRow: View {
     let onRestore: () -> Void
     let onPermanentlyDelete: () -> Void
 
+    @EnvironmentObject private var languageManager: LanguageManager
     @State private var showingDeleteConfirmation = false
 
     var body: some View {
@@ -197,7 +200,7 @@ struct DeletedNoteRow: View {
                         .foregroundColor(.secondary)
 
                     if let deletedAt = note.deletedAt {
-                        Label("Deleted \(timeAgo(from: deletedAt))", systemImage: "trash")
+                        Label(deletedText(deletedAt), systemImage: "trash")
                             .font(.caption)
                             .foregroundColor(.orange)
                     }
@@ -213,7 +216,7 @@ struct DeletedNoteRow: View {
                         Image(systemName: "arrow.uturn.backward.circle.fill")
                             .font(.title2)
                             .foregroundColor(.green)
-                        Text("Restore")
+                        Text(NSLocalizedString("trash_restore", comment: ""))
                             .font(.caption2)
                             .foregroundColor(.green)
                     }
@@ -230,7 +233,7 @@ struct DeletedNoteRow: View {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.title2)
                                 .foregroundColor(.red.opacity(0.8))
-                            Text("Delete")
+                            Text(NSLocalizedString("action_delete", comment: ""))
                                 .font(.caption2)
                                 .foregroundColor(.red.opacity(0.8))
                         }
@@ -245,7 +248,7 @@ struct DeletedNoteRow: View {
             Button(action: {
                 onRestore()
             }, label: {
-                Label("Restore", systemImage: "arrow.uturn.backward")
+                Label(NSLocalizedString("trash_restore", comment: ""), systemImage: "arrow.uturn.backward")
             })
             .tint(.green)
         }
@@ -256,45 +259,41 @@ struct DeletedNoteRow: View {
                     showingDeleteConfirmation = true
                 },
                 label: {
-                    Label("Delete Forever", systemImage: "trash.fill")
+                    Label(NSLocalizedString("trash_delete_forever", comment: ""), systemImage: "trash.fill")
                 }
             )
         }
         .alert(
-            "Delete Forever?",
+            NSLocalizedString("trash_delete_forever_confirm_title", comment: ""),
             isPresented: $showingDeleteConfirmation,
             actions: {
-                Button("Cancel", role: .cancel) {}
-                Button("Delete", role: .destructive) {
+                Button(NSLocalizedString("button_cancel", comment: ""), role: .cancel) {}
+                Button(NSLocalizedString("action_delete", comment: ""), role: .destructive) {
                     onPermanentlyDelete()
                 }
             },
             message: {
-                Text("This note will be permanently deleted and cannot be recovered.")
+                Text(NSLocalizedString("trash_delete_forever_confirm_message", comment: ""))
             }
         )
     }
 
     private func formattedDate(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale.current
+        formatter.locale = languageManager.appLocale
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
         return formatter.string(from: date)
     }
 
-    private func timeAgo(from date: Date) -> String {
-        let components = Calendar.current.dateComponents([.day, .hour, .minute], from: date, to: Date())
-
-        if let days = components.day, days > 0 {
-            return "\(days) day\(days == 1 ? "" : "s") ago"
-        } else if let hours = components.hour, hours > 0 {
-            return "\(hours) hour\(hours == 1 ? "" : "s") ago"
-        } else if let minutes = components.minute, minutes > 0 {
-            return "\(minutes) minute\(minutes == 1 ? "" : "s") ago"
-        } else {
-            return "just now"
+    private func deletedText(_ date: Date) -> String {
+        let elapsed = Calendar.current.dateComponents([.day, .hour, .minute], from: Date(), to: date)
+        guard elapsed != DateComponents(day: 0, hour: 0, minute: 0) else {
+            return NSLocalizedString("trash_deleted_just_now", comment: "")
         }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = languageManager.appLocale
+        return String(format: NSLocalizedString("trash_deleted_ago", comment: ""), formatter.localizedString(from: elapsed))
     }
 }
 

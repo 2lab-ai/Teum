@@ -85,7 +85,7 @@
 
         // swiftlint:disable:next function_body_length
         public func transcribeAudioFile(at url: URL, language: String? = nil) async throws -> String {
-            guard let apiKey else {
+            guard let apiKey, !apiKey.isEmpty else {
                 throw WhisperError.noAPIKey
             }
 

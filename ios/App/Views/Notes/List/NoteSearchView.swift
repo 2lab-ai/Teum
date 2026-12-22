@@ -55,13 +55,13 @@ import SwiftUI
                             Button {
                                 showFilterOptions = true
                             } label: {
-                                Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
+                                Label(NSLocalizedString("search_filter_options", comment: ""), systemImage: "line.3.horizontal.decrease.circle")
                             }
 
                             Button {
                                 showExportOptions = true
                             } label: {
-                                Label("Export", systemImage: "square.and.arrow.up")
+                                Label(NSLocalizedString("export_button", comment: ""), systemImage: "square.and.arrow.up")
                             }
                             .disabled(searchManager?.searchResults.isEmpty != false && searchManager?.searchText.isEmpty != false)
                         } label: {
@@ -138,14 +138,14 @@ import SwiftUI
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     if searchManager?.dateRangeFilter != nil {
-                        FilterChip(title: "Date Range") {
+                        FilterChip(title: NSLocalizedString("search_date_range", comment: "")) {
                             searchManager?.dateRangeFilter = nil
                             searchManager?.performSearch()
                         }
                     }
 
                     if searchManager?.minCharacterCount != nil || searchManager?.maxCharacterCount != nil {
-                        FilterChip(title: "Character Count") {
+                        FilterChip(title: NSLocalizedString("search_character_count", comment: "")) {
                             searchManager?.minCharacterCount = nil
                             searchManager?.maxCharacterCount = nil
                             searchManager?.performSearch()
@@ -153,7 +153,7 @@ import SwiftUI
                     }
 
                     if (searchManager?.selectedWeekdays.count ?? 7) < 7 {
-                        FilterChip(title: "Weekdays") {
+                        FilterChip(title: NSLocalizedString("search_weekdays", comment: "")) {
                             searchManager?.selectedWeekdays = Set(1 ... 7)
                             searchManager?.performSearch()
                         }
@@ -234,13 +234,16 @@ import SwiftUI
                     .font(.headline)
 
                 HStack(spacing: 20) {
-                    StatItem(label: "Notes", value: "\(stats.totalNotes)")
-                    StatItem(label: "Avg Length", value: "\(stats.averageLength) chars")
-                    StatItem(label: "Streak", value: "\(stats.longestStreak) days")
+                    StatItem(label: NSLocalizedString("tab_notes", comment: ""), value: "\(stats.totalNotes)")
+                    StatItem(label: NSLocalizedString("search_average_length", comment: ""), value: charsText(stats.averageLength))
+                    StatItem(label: NSLocalizedString("streak_longest", comment: ""), value: String(
+                        format: NSLocalizedString(stats.longestStreak == 1 ? "search_days_single" : "search_days_plural", comment: ""),
+                        stats.longestStreak
+                    ))
                 }
 
                 if stats.totalNotes > 0 {
-                    Text("Most productive: \(stats.weekdayName)")
+                    Text(String(format: NSLocalizedString("search_most_productive", comment: ""), stats.weekdayName))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -256,6 +259,10 @@ import SwiftUI
                 searchManager?.maxCharacterCount != nil ||
                 (searchManager?.selectedWeekdays.count ?? 7) < 7
         }
+    }
+
+    private func charsText(_ count: Int) -> String {
+        String(format: NSLocalizedString(count == 1 ? "search_chars_single" : "search_chars_plural", comment: ""), count)
     }
 
     struct FilterChip: View {
@@ -299,24 +306,16 @@ import SwiftUI
         let note: DayNote
         let highlightedText: AttributedString
 
-        private let dateFormatter: DateFormatter = {
-            let formatter = DateFormatter()
-            formatter.locale = Locale.current
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .short
-            return formatter
-        }()
-
         var body: some View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(dateFormatter.string(from: note.date))
+                    Text(note.date, format: Date.FormatStyle(date: .abbreviated, time: .shortened))
                         .font(.caption)
                         .foregroundColor(.secondary)
 
                     Spacer()
 
-                    Text("\(note.charCount) chars")
+                    Text(charsText(note.charCount))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }

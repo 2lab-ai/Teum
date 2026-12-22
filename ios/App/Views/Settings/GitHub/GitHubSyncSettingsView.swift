@@ -291,7 +291,7 @@ private struct BackupPanel: View {
             LabeledContent("Synced notes", value: String(state.syncedNotesCount))
             LabeledContent("Pending changes", value: String(state.pendingSyncCount))
             if let date = state.lastSyncDate {
-                LabeledContent("Last sync") { Text(date.formatted(date: .abbreviated, time: .standard)) }
+                LabeledContent("Last sync") { Text(date, format: Date.FormatStyle(date: .abbreviated, time: .standard)) }
             }
             if !state.errorMessage.isEmpty {
                 Label(state.errorMessage, systemImage: "exclamationmark.triangle").font(.footnote)

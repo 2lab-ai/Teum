@@ -14,6 +14,7 @@ struct YearGridViewTests {
         // Given
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyyy-MM-dd"
+        dateFormatter.timeZone = TimeZone(identifier: "UTC")
 
         let testCases: [(date: Date, expectedKey: String)] = [
             (Date(timeIntervalSince1970: 1_700_000_000), "2023-11-14"), // Nov 14, 2023

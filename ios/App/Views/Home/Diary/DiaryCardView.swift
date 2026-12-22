@@ -125,14 +125,14 @@ struct DiaryCardView: View {
             // Copy Audio button if audio recordings exist
             if let audioRecordings = audioRecordingProvider?(note.id), !audioRecordings.isEmpty {
                 Button(action: { copyAudioToClipboard(audioRecordings.first!) }, label: {
-                    Label("Copy Audio", systemImage: "waveform")
+                    Label(NSLocalizedString("action_copy_audio", comment: ""), systemImage: "waveform")
                 })
             }
 
             // Copy Media button if media attachments exist
             if note.hasMediaAttachments, let mediaIds = note.mediaAttachmentIds, !mediaIds.isEmpty {
                 Button(action: { copyMediaFromNote() }, label: {
-                    Label("Copy Media", systemImage: "photo")
+                    Label(NSLocalizedString("action_copy_media", comment: ""), systemImage: "photo")
                 })
             }
 
@@ -325,14 +325,14 @@ struct DiaryCardView: View {
             // Copy Audio button if audio recordings exist
             if let audioRecordings = audioRecordingProvider?(note.id), !audioRecordings.isEmpty {
                 Button(action: { copyAudioToClipboard(audioRecordings.first!) }, label: {
-                    Label("Copy Audio", systemImage: "waveform")
+                    Label(NSLocalizedString("action_copy_audio", comment: ""), systemImage: "waveform")
                 })
             }
 
             // Copy Media button if media attachments exist
             if note.hasMediaAttachments, let mediaIds = note.mediaAttachmentIds, !mediaIds.isEmpty {
                 Button(action: { copyMediaFromNote() }, label: {
-                    Label("Copy Media", systemImage: "photo")
+                    Label(NSLocalizedString("action_copy_media", comment: ""), systemImage: "photo")
                 })
             }
 

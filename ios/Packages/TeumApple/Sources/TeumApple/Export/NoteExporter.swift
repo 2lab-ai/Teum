@@ -275,7 +275,7 @@ public enum ExportError: LocalizedError {
         case let .fileSystemError(message):
             "File system error: \(message)"
         case .unsupportedFormat: "Unsupported export format"
-        case .zipCreationFailed: "Failed to create ZIP archive"
+        case .zipCreationFailed: LanguageService.shared.localizedString(for: "Failed to create ZIP archive")
         }
     }
 }

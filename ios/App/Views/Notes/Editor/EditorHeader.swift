@@ -5,17 +5,9 @@ struct EditorHeader: View {
     let date: Date
     let characterCount: Int
 
-    private var formattedDate: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale.current
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
-    }
-
     var body: some View {
         HStack {
-            Text(formattedDate)
+            Text(date, format: Date.FormatStyle(date: .abbreviated, time: .shortened))
                 .font(.subheadline.weight(.medium))
                 .foregroundColor(.secondary)
 

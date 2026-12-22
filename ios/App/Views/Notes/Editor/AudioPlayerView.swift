@@ -154,7 +154,7 @@ struct AudioPlayerView: View {
 
     private func languageText(language: String) -> String {
         let value = language.lowercased()
-        return Self.languages.first { $0.code == value || $0.english == value }?.code.uppercased() ?? "Auto"
+        return Self.languages.first { $0.code == value || $0.english == value }?.code.uppercased() ?? NSLocalizedString("audio_language_auto", comment: "")
     }
 
     @ViewBuilder

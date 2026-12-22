@@ -37,13 +37,14 @@ final class MockURLProtocol: URLProtocol {
 }
 
 final class GitHubBackupDetectorTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        URLProtocol.registerClass(MockURLProtocol.self)
+    /// The detector's own session ignores registered protocols, so the mock goes into its client.
+    private func makeDetector() -> GitHubBackupDetector {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MockURLProtocol.self]
+        return GitHubBackupDetector(client: URLSessionHTTPClient(session: URLSession(configuration: configuration)))
     }
 
     override func tearDown() {
-        URLProtocol.unregisterClass(MockURLProtocol.self)
         MockURLProtocol.requestHandler = nil
         super.tearDown()
     }
@@ -82,7 +83,7 @@ final class GitHubBackupDetectorTests: XCTestCase {
             return (response, payload)
         }
 
-        let detector = GitHubBackupDetector()
+        let detector = makeDetector()
         let repoInfo = GitHubBackupDetector.BackupRepository(
             id: "\(owner)/\(repo)",
             name: repo,
@@ -123,7 +124,7 @@ final class GitHubBackupDetectorTests: XCTestCase {
             return (response, payload)
         }
 
-        let detector = GitHubBackupDetector()
+        let detector = makeDetector()
         let repoInfo = GitHubBackupDetector.BackupRepository(
             id: "\(owner)/\(repo)",
             name: repo,
@@ -180,7 +181,7 @@ final class GitHubBackupDetectorTests: XCTestCase {
             return (response, payload)
         }
 
-        let detector = GitHubBackupDetector()
+        let detector = makeDetector()
         let repoInfo = GitHubBackupDetector.BackupRepository(
             id: "\(owner)/\(repo)",
             name: repo,

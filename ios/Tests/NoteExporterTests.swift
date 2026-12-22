@@ -44,12 +44,12 @@ struct NoteExporterTests {
         let data = try exporter.export(notes: notes, format: .markdown, includeStatistics: true)
         let markdown = String(data: data, encoding: .utf8)!
 
-        #expect(markdown.contains("# My Day Notes"))
+        #expect(markdown.hasPrefix("# Teum\n"))
         #expect(markdown.contains("Test note 1"))
         #expect(markdown.contains("Test note 2"))
         #expect(markdown.contains("Test note 3"))
         #expect(markdown.contains("## Statistics"))
-        #expect(markdown.contains("Total notes**: 3"))
+        #expect(markdown.contains("**Total Notes:** 3"))
     }
 
     @Test("Export to CSV format")
@@ -60,7 +60,7 @@ struct NoteExporterTests {
         let data = try exporter.export(notes: notes, format: .csv, includeStatistics: false)
         let csv = String(data: data, encoding: .utf8)!
 
-        #expect(csv.contains("Date,Time,Note,Characters"))
+        #expect(csv.hasPrefix("Date,Time,Text,Character Count,Audio Count,Media Count\n"))
         #expect(csv.contains("Test note 1"))
         #expect(csv.contains("Test note 2"))
         #expect(csv.contains("Test note 3"))
@@ -98,7 +98,7 @@ struct NoteExporterTests {
         let data = try exporter.export(notes: notes, format: .markdown, includeStatistics: false)
         let markdown = String(data: data, encoding: .utf8)!
 
-        #expect(markdown.contains("No notes to export"))
+        #expect(markdown.hasSuffix("## Notes\n\n"))
     }
 
     @Test("Export handles special characters")
@@ -115,7 +115,7 @@ struct NoteExporterTests {
         let csv = String(data: csvData, encoding: .utf8)!
 
         #expect(csv.contains("\"Note with \"\"quotes\"\"\""))
-        #expect(csv.contains("Note with newlines")) // Newlines replaced with spaces
+        #expect(csv.contains("\"Note with\nnewlines\"")) // Newlines kept inside the quotes
         #expect(csv.contains("émojis 🎉"))
 
         // Test JSON encoding
@@ -137,11 +137,11 @@ struct NoteExporterTests {
         for format in formats {
             let filename = exporter.generateFilename(format: format)
 
-            #expect(filename.hasPrefix("DayNotes_"))
+            #expect(filename.hasPrefix("MonoExport_"))
             #expect(filename.hasSuffix(".\(format.fileExtension)"))
 
-            // Check date format (yyyy-MM-dd)
-            let datePattern = #/DayNotes_(\d{4}-\d{2}-\d{2})\./#
+            // Check date format (yyyy-MM-dd-HHmmss)
+            let datePattern = #/MonoExport_(\d{4}-\d{2}-\d{2}-\d{6})\./#
             #expect(filename.contains(datePattern))
         }
     }
