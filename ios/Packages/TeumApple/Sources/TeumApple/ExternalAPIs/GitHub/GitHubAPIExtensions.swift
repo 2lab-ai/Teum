@@ -95,6 +95,10 @@ public extension GitHubAPI {
         let (data, response) = try await client.send(request)
 
         guard response.statusCode == 201 else {
+            let limited = response.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0" ||
+                response.value(forHTTPHeaderField: "Retry-After") != nil
+            // GitHub answers 404 here when a classic token lacks the repo scope.
+            if [403, 404].contains(response.statusCode), !limited { throw GitHubAPIError.repositoryCreationDenied }
             throw GitHubAPIError.httpError(statusCode: response.statusCode)
         }
 
@@ -508,6 +512,7 @@ public extension GitHubAPI {
 
 public enum GitHubAPIError: LocalizedError {
     case httpError(statusCode: Int)
+    case repositoryCreationDenied
     case invalidResponse
     case missingData
     case missingCredentials
@@ -525,6 +530,8 @@ public enum GitHubAPIError: LocalizedError {
             default:
                 "GitHub API error (HTTP \(statusCode))"
             }
+        case .repositoryCreationDenied:
+            NSLocalizedString("This token can’t create a repository. Go back to Create a token and use a new one.", comment: "")
         case .invalidResponse:
             "Invalid response from GitHub API"
         case .missingData:

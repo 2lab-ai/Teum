@@ -1,7 +1,7 @@
 //! First-device setup. Never send saved credentials back to the WebKit snapshot.
 use super::*;
 
-fn token(v: &Value) -> Result<&str> {
+pub(super) fn token(v: &Value) -> Result<&str> {
     let token = require(v, "token")?.trim();
     if !(1..=1024).contains(&token.len())
         || !token

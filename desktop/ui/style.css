@@ -279,40 +279,29 @@ main + #composer { margin-top: 10px; }
 #settings .split { align-items: start; grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); }
 #settings .card { min-width: 0; padding: 15px; background: #111; border: none; }
 #settings .card h2 { font-size: 15px; letter-spacing: -.015em; }
-#pair p { font-size: 12px; margin: 7px 0; line-height: 1.5; word-break: keep-all; }
-#pair button { min-width: 0; min-height: 32px; }
-#pair .primary, #pair .secondary { width: 100%; min-height: 34px; }
-#pair label { color: var(--fg); margin: 6px 0 9px; font-size: 13px; font-weight: 560; }
-#pair label input { font-size: 13px; font-weight: 400; }
+:is(#pair, #tokenForm) p { font-size: 12px; margin: 7px 0; line-height: 1.5; word-break: keep-all; }
+:is(#pair, #tokenForm) button { min-width: 0; min-height: 32px; }
+:is(#pair, #tokenForm) :is(.primary, .secondary) { width: 100%; min-height: 34px; }
+:is(#pair, #tokenForm) label { color: var(--fg); margin: 6px 0 9px; font-size: 13px; font-weight: 560; }
+:is(#pair, #tokenForm) label input { font-size: 13px; font-weight: 400; }
 #pair .setupLink, #pair .setupBack { justify-content: flex-start; padding-inline: 0; font-weight: 570; color: var(--fg); }
 #pair .setupLink { width: 100%; gap: 8px; text-align: left; }
 #pair .setupLink small { font-size: 11px; color: var(--muted); }
 #pair .setupLink span:last-child { margin-left: auto; width: 20px; color: var(--muted); }
-#pair .setupChoice { margin: 4px 0 2px; }
-#pair .setupChoiceTitle { display: flex; align-items: center; gap: 8px; margin: 3px 0 4px; color: var(--secondary); font-size: 12px; }
-#pair .setupChoiceTitle > span { display: inline-grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; font-size: 11px; font-weight: 600; background: var(--hover); flex: none; }
-#pair .setupChoice .setupLink { min-height: 42px; padding-block: 5px; border-radius: 9px; }
-#pair .setupChoice .setupLink { padding-inline: 10px; background: var(--surface); margin-top: 4px; }
-#pair .setupChoice .setupLink:hover { background: var(--hover); }
-#pair .setupChoice .setupLink svg { margin-left: auto; width: 15px; height: 15px; flex: none; }
-#pair .setupChoice [aria-expanded=true] svg { transform: rotate(90deg); }
-#pair #tokenGuide { padding: 1px 8px 10px; }
-#pair #tokenGuide b { color: var(--fg); }
 #pair #pendingTokenForm h3 { margin: 8px 0; font-size: 14px; }
-#pair .setupLinkCopy { justify-items: start; text-align: left; }
-#pair .setupLinkCopy { display: grid; min-width: 0; gap: 1px; }
-#pair .setupLinkCopy b { font-size: 13px; font-weight: 600; color: var(--fg); }
-#pair .setupLinkCopy small { overflow-wrap: anywhere; line-height: 1.25; }
 #pair [data-action=githubAccount] > span:first-child, #pair .step {
   display: inline-grid; place-items: center; width: 19px; height: 19px; border-radius: 50%;
   font-size: 11px; font-weight: 600; background: var(--hover); flex: none;
 }
-#pair .step { margin-right: 8px; }
+#pair label .step { margin-right: 8px; }
+#pair .tokenStep { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+#pair .tokenStep .primary { flex: 1; }
+#pair :is(.stepNote, #tokenScope) { margin-left: 27px; }
+#pair :is(.stepNote, #tokenScope) b { color: var(--fg); }
 #pair .switchSetup { margin: 5px auto -5px; color: var(--secondary); font-size: 12px; }
 #pair .switchSetup svg { width: 12px; }
-#permissions summary { cursor: pointer; padding: 5px 0 5px 27px; color: var(--secondary); font-size: 12px; }
-#permissions summary:hover { color: var(--fg); }
-#permissions p { padding-left: 27px; }
+#tokenScope summary { cursor: pointer; padding: 5px 0; color: var(--secondary); font-size: 12px; }
+#tokenScope summary:hover { color: var(--fg); }
 #backupList button, #pair .repoTitle { text-align: left; word-break: break-all; overflow-wrap: anywhere; color: var(--fg); }
 #backupList button { width: 100%; justify-content: space-between; padding: 9px; margin-bottom: 6px; background: var(--surface); }
 #backupList button:hover { background: var(--hover); }
@@ -327,7 +316,7 @@ main + #composer { margin-top: 10px; }
   font: 13px/1.65 var(--mono); padding: 10px; border-radius: 9px; background: var(--surface); }
 #pair .consent { display: flex; align-items: center; gap: 8px; padding-block: 6px; }
 #pair .consent input { width: 16px; height: 16px; margin: 0; flex: none; }
-#pair #setupMessage { margin: 10px 0 0; color: #ffce96; }
+#pair #setupMessage, #tokenForm #tokenMessage { margin: 10px 0 0; color: #ffce96; }
 #pair[aria-busy=true] #setupMessage { color: var(--secondary); }
 #pair .setupErrorActions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 #pair .setupErrorActions button { width: auto; padding-inline: 12px; }
@@ -346,6 +335,7 @@ dd { text-align: right; font-family: var(--mono); }
 .controls { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
 #repository { font-family: var(--mono); color: var(--fg); }
 #connected button { display: inline-flex; }
+#tokenForm { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--line); }
 .busy svg { animation: spin 1.2s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 #toast, dialog {

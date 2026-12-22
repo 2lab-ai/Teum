@@ -414,9 +414,8 @@ impl Db {
                 self.ddays.remove(require(v, "dayId")?);
             }
             "state" | "search" => (),
-            "connect" | "githubConnect" | "githubCreate" | "sync" | "disconnect" => {
-                sync::run(self, v, home, stage)?
-            }
+            "connect" | "githubConnect" | "githubCreate" | "githubToken" | "sync"
+            | "disconnect" => sync::run(self, v, home, stage)?,
             _ => return Err("Unknown operation".into()),
         }
         Ok(())
@@ -547,7 +546,7 @@ fn handle(v: &Value) -> Result<Value> {
     });
     if matches!(
         require(v, "op")?,
-        "save" | "purge" | "connect" | "githubConnect" | "githubCreate" | "sync"
+        "save" | "purge" | "connect" | "githubConnect" | "githubCreate" | "githubToken" | "sync"
     ) {
         // Only collect files previously owned by a journal entry. A recorder can
         // still be writing to another file in this directory.
@@ -594,6 +593,11 @@ fn error_reply(error: Box<dyn std::error::Error>) -> Value {
         reply["code"] = json!(match setup {
             sync::CreateError::Pending(_) => "githubCreatePending",
             sync::CreateError::Recover => "githubCreateRecover",
+        });
+    } else if let Some(token) = error.downcast_ref::<sync::TokenError>() {
+        reply["code"] = json!(match token {
+            sync::TokenError::Expired => "githubTokenExpired",
+            sync::TokenError::Replaced(_) => "githubTokenReplaced",
         });
     }
     reply

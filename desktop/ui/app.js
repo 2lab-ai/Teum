@@ -181,6 +181,7 @@ function renderConnection() {
   $('syncNow').classList.toggle('failed', !!syncError);
   for (const button of all('#connected button, #syncNow')) button.disabled = syncing;
   if (linked && (setupToken || !$('setupPacket').hidden || $('accessToken').value)) resetSetup();
+  if (!linked && !$('tokenForm').hidden) showTokenForm(false);
 }
 function apply(snapshot) {
   if (!Array.isArray(snapshot.notes) || !snapshot.stats) throw new Error('메모를 불러오지 못했어요.');
@@ -199,6 +200,7 @@ async function refresh(onOpen = false) {
 async function synchronize(op = 'sync', args = {}) {
   if (syncing || (op === 'sync' && !state?.repo)) return;
   clearTimeout(syncTimer);
+  const before = syncError;
   syncing = true;
   syncError = null;
   renderConnection();
@@ -206,9 +208,12 @@ async function synchronize(op = 'sync', args = {}) {
     const result = await native(op, args);
     lastSynced = result.repo ? new Date() : null;
     apply(result);
-    if (op !== 'sync') notify(result.repo ? '기기를 연결했어요.' : '연결을 해제했어요.');
+    if (op !== 'sync') notify(op === 'githubToken' ? '토큰을 교체했어요.' :
+      result.repo ? '기기를 연결했어요.' : '연결을 해제했어요.');
   } catch (error) {
-    syncError = error.message;
+    // A refused replacement leaves the saved connection and its status as they were.
+    syncError = op === 'githubToken' && error.code !== 'githubTokenReplaced' ? before : error.message;
+    if (error.code === 'githubTokenExpired' && $('tokenForm').hidden) showTokenForm(true);
     throw error;
   } finally {
     syncing = false;
@@ -264,13 +269,34 @@ $('pendingTokenForm').onsubmit = event => {
   showSetup('setupCreate');
   $('setupCreate').requestSubmit();
 };
-function showTokenGuide(visible) {
-  $('tokenGuide').hidden = !visible;
-  document.querySelector('[data-action=githubTokenCreate]').setAttribute('aria-expanded', String(visible));
-  if (visible) $('tokenGuide').scrollIntoView({block:'nearest'});
+function tokenMessage(text = '') {
+  $('tokenMessage').textContent = text;
+  $('tokenMessage').hidden = !text;
 }
-$('issueCreateToken').onclick = () => run(native('external', {action:'tokenCreate'}));
-$('issuePendingToken').onclick = () => run(native('external', {action:'tokenExisting'}));
+function showTokenForm(visible) {
+  $('tokenForm').hidden = !visible;
+  $('replaceToken').setAttribute('aria-expanded', String(visible));
+  $('newToken').value = '';
+  tokenMessage();
+}
+$('replaceToken').onclick = () => {
+  showTokenForm($('tokenForm').hidden);
+  $('tokenForm').scrollIntoView({block:'nearest'});
+};
+// Issuing a token leaves this window, so keep the form open and drop only its value.
+window.addEventListener('blur', () => { $('newToken').value = ''; });
+$('tokenForm').onsubmit = event => {
+  event.preventDefault();
+  const token = $('newToken').value.trim();
+  if (!token || syncing) return;
+  tokenMessage('새 토큰을 확인하는 중…');
+  run(synchronize('githubToken', {token}).then(() => showTokenForm(false), error => {
+    if (error.code === 'githubTokenReplaced') showTokenForm(false);
+    if ($('tokenForm').hidden) throw error;
+    tokenMessage(error.message);
+    $('tokenMessage').scrollIntoView({block:'nearest'});
+  }));
+};
 function showSetup(name) {
   setupMessage();
   for (const step of all('#pair > div, #pair > form')) step.hidden = step.id !== name;
@@ -294,8 +320,8 @@ function resetSetup() {
   $('backupList').replaceChildren();
   $('accounts').textContent = $('unavailable').textContent = '';
   for (const title of all('#pair .repoTitle')) title.textContent = '';
-  $('permissions').open = false;
-  showTokenGuide(false);
+  $('tokenScope').open = false;
+  showTokenForm(false);
   showSetup('setupStart');
 }
 async function setupJob(message, work, retry = null) {
@@ -1281,8 +1307,8 @@ async function action(name) {
       }
       break;
     case 'githubAccount': await native('external', {action:'signup'}); break;
+    case 'githubToken': await native('external', {action:'token'}); break;
     case 'githubTokenExisting': await native('external', {action:'tokenExisting'}); break;
-    case 'githubTokenCreate': showTokenGuide($('tokenGuide').hidden); break;
     case 'hide': present(false); await native('window', {action: 'hide'}); break;
     case 'quit':
       if ((!$('quick').value && !quickDraft.items.length && !quickDraft.busy) || await confirmAction('Teum을 종료할까요?', '입력 중인 메모는 저장되지 않아요.', '종료')) {

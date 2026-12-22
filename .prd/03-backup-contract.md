@@ -17,11 +17,13 @@ iOS에서 기존 백업을 찾는 코드는 [GitHubBackupDetector](../ios/Packag
 
 ## 새 백업과 기존 백업의 토큰 발급
 
-- 새 백업과 기존 백업은 발급 링크를 구분한다. 본인 계정의 새 비공개 저장소를 앱에서 만들려면 해당 저장소를 포함하는 접근 범위와 Contents 쓰기, 저장소 생성 권한이 필요하다. GitHub는 생성에 Repository creation 쓰기 또는 Administration 쓰기를 허용한다. URL로 미리 채울 수 있는 권한과 GitHub에서 직접 고르는 저장소 범위를 별도로 설명한다.
-- 기존 백업은 대상 저장소만 선택하고 Contents 읽기·쓰기를 허용한다. 신규용 권한을 복원에 요구하지 않는다. 토큰을 바꿔도 기존 저장소의 소유자와 복구 문구를 다시 검증한다.
+- 기본 발급 링크는 네 플랫폼에서 하나다. `repo` 권한이 선택된 classic 토큰 화면을 연다. 사용자는 GitHub에서 고르는 항목 없이 Generate token만 누른다. classic 토큰은 `repo`만으로 비공개 저장소를 만들 수 있다. 세분화된(fine-grained) 토큰의 저장소 접근 범위는 링크로 미리 고를 수 없어서 신규 생성에 안내하지 않는다.
+- `repo` 토큰은 내 모든 비공개 저장소에 접근할 수 있다. 화면에서 이 범위를 알린다. 기존 백업을 열기만 하는 사람에게는 저장소 하나에 Contents 읽기·쓰기만 허용하는 세분화된 토큰을 접힌 선택지로 둔다. 신규 생성에 필요한 권한을 복원에 요구하지 않는다.
+- 저장된 토큰은 연결을 해제하지 않고 바꿀 수 있다. 새 토큰으로 계정, 저장소 고유 번호, 비공개 여부, 쓰기 권한을 확인하고 저장된 복구 문구로 백업 표식을 연 다음에만 저장한다. 하나라도 어긋나면 저장된 토큰을 그대로 둔다. 만료된 토큰은 이 확인에 쓰지 않는다.
+- 생성 요청은 한 번만 보낸다. 저장소가 생긴 직후의 404와 409는 읽기만 다시 시도한다. 실패한 뒤 다시 누르면 같은 저장소에서 이어 간다. 데스크톱과 Android는 그 저장소의 고유 번호·소유자·공개 설정이 바뀌었거나 이미 백업이 있으면 쓰지 않는다. iOS는 이미 있는 백업을 같은 문구로 연다. 데스크톱은 생성 기록을 한 시간, 모바일은 앱이 실행되는 동안 기억한다.
 - 데스크톱의 검색은 읽기만 한다. 20단어를 보관했다고 확인한 다음에만 저장소를 만든다. 권한 거절, 요청 제한, 초기화 대기, 저장소가 생긴 뒤의 실패를 구분하고 로컬 기록을 보존한다. 같은 이름의 임의 저장소에 덮어쓰지 않는다.
 
-[GitHub 토큰 템플릿](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#pre-filling-fine-grained-personal-access-token-details-using-url-parameters) · [신규 저장소 권한](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user)
+[토큰 발급과 권한](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) · [신규 저장소 권한](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user)
 
 ## 저장과 전송 시점
 

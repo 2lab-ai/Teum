@@ -31,6 +31,16 @@ internal class GitHubDialog(activity: Activity, private val refresh: () -> Unit,
                 "GitHub rate limit reached. Try again later.")
             else -> fallback
         }
+        is CreationError -> when (error.reason) {
+            CreationError.Reason.DENIED -> t("이 토큰으로는 새 저장소를 만들 수 없어요. 토큰 발급하기로 새 토큰을 만들어 바꿔 주세요.",
+                "This token can’t create a repository. Go back to Create a token and use a new one.")
+            CreationError.Reason.NOT_READY -> t("저장소는 만들었지만 아직 준비 중이에요. 잠시 뒤 다시 누르면 이어서 백업해요.",
+                "The repository was created but isn’t ready yet. Try again in a moment to continue.")
+            CreationError.Reason.CHANGED -> t("만든 저장소의 소유자나 공개 설정이 바뀌었어요. GitHub에서 확인하세요.",
+                "The new repository’s owner or visibility changed. Check it on GitHub.")
+            CreationError.Reason.HAS_BACKUP -> t("이 저장소에 이미 백업이 있어요. 뒤로 가서 백업을 다시 찾은 뒤 보관한 복구 문구로 여세요.",
+                "This repository already has a backup. Go back, search again and open it with the same recovery words.")
+        }
         is IOException -> t("인터넷 연결을 확인한 뒤 다시 시도하세요.", "Check your connection and try again.")
         else -> fallback
     }
@@ -74,27 +84,18 @@ internal class GitHubDialog(activity: Activity, private val refresh: () -> Unit,
             runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 .onFailure { panel.error(t("브라우저에서 열어 주세요. ", "Open in your browser. ") + url) }
         }
-        panel.explain(t("내 비공개 저장소에 암호화해 백업해요.", "Encrypted backups in your private repository."), 0)
+        panel.explain(t("글과 첨부를 내 비공개 저장소에 암호화해요. 파일명, 크기, 날짜는 저장소에 표시돼요.",
+            "Notes and attachments are encrypted in your private repository. File names, sizes and dates remain visible."), 0)
         panel.item(t("GitHub 계정 만들기", "Create a GitHub account"), 1) { open(GITHUB_SIGNUP_URL) }
         panel.explain(t("이미 가입했다면 건너뛰세요.", "Skip if you have an account."), 0)
         a.separator(panel.body, top = 10)
-        panel.item(t("기존 백업용 토큰 발급", "Token for an existing backup"), 2) { open(GITHUB_TOKEN_URL) }
-        panel.explain(t("기존 백업은 저장소 하나만 선택하세요.", "Select only the backup repository."), 0)
-        panel.item(t("새 백업용 토큰 발급", "Token for a new backup")) { open(GITHUB_CREATE_TOKEN_URL) }
-        panel.explain(t("처음 만들 때는 본인 계정과 All repositories를 직접 고르세요. 모든 개인 저장소에 관리 권한을 줍니다. 첫 백업 뒤 GitHub에서 이 토큰을 편집해 해당 저장소의 Contents 읽기·쓰기만 남기세요.",
-            "For creation, choose your account and All repositories. This grants management access to every personal repository. After setup, edit the token on GitHub to allow Contents read and write only on the backup."), 0)
-        panel.disclosure(t("권한과 발급 방법", "Permissions and setup"), listOf(
-            t("본인 계정과 기존 비공개 백업을 선택하고 Contents 읽기·쓰기를 허용하세요.",
-                "Select your account and private backup. Allow Contents read and write."),
-            t("새 백업은 Administration 쓰기와 새 저장소 접근 권한도 필요해요.",
-                "Creating a backup also requires Administration write and access to the new repository."),
-            t("만료일을 정하고 Generate token을 누른 뒤 바로 복사하세요.",
-                "Set an expiration date, select Generate token and copy it before leaving GitHub."),
-            t("노트와 첨부는 암호화하지만 파일명, 크기, 날짜는 저장소에 표시돼요.",
-                "Notes and attachments are encrypted. File names, sizes and dates remain visible."),
-            t("연결된 기기가 있다면 파일과 별도 코드로 시작할 수 있어요.",
-                "You can also use a file and separate code from a linked device.")
-        ))
+        panel.item(t("토큰 발급하기", "Create a token"), 2) { open(GITHUB_TOKEN_URL) }
+        panel.explain(t("권한이 선택된 채로 열려요. 아래의 Generate token만 누르고 복사하세요.",
+            "Permissions are already selected. Just tap Generate token at the bottom and copy it."), 0)
+        panel.disclosure(t("저장소 하나만 허용하고 싶다면", "Limit the token to one repository"),
+            t("위 토큰은 내 모든 비공개 저장소에 접근할 수 있어요. 이미 있는 백업을 열기만 한다면, 그 저장소 하나만 고르고 Contents 읽기·쓰기를 허용한 토큰을 써도 돼요.",
+                "The token above can reach all of your private repositories. To only open an existing backup, you can select that one repository and allow Contents read and write."),
+            t("저장소 하나용 토큰 발급 ↗", "Token for one repository ↗")) { open(GITHUB_REPOSITORY_TOKEN_URL) }
         panel.button(t("토큰 입력하기", "Enter a token"), true, top = 12) { panel.close(); login() }
         panel.button(t("기존 기기에서 연결", "Link from another device"), top = 8) {
             panel.close()
@@ -140,6 +141,10 @@ internal class GitHubDialog(activity: Activity, private val refresh: () -> Unit,
             "현재 연결된 백업만 다시 확인해요. 새 토큰이 다른 계정이나 저장소를 가리키면 교체하지 않습니다.",
             "Only the connected backup is checked. A token for another account or repository is rejected."
         ), 0)
+        panel.item(t("토큰 발급하기", "Create a token")) {
+            runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_TOKEN_URL))) }
+                .onFailure { panel.error(t("브라우저에서 열어 주세요. ", "Open in your browser. ") + GITHUB_TOKEN_URL) }
+        }
         val key = panel.field(t("새 개인 액세스 토큰", "New personal access token"),
             t("GitHub에서 복사한 토큰", "Token from GitHub"), true)
         panel.button(t("확인하고 교체", "Verify and replace"), true, top = 18) {

@@ -17,8 +17,8 @@ import android.widget.*
 import kotlin.concurrent.thread
 
 internal const val GITHUB_SIGNUP_URL = "https://github.com/signup"
-internal const val GITHUB_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?name=Teum%20Sync&contents=write"
-internal const val GITHUB_CREATE_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&description=Create%20a%20private%20Teum%20backup&contents=write&administration=write"
+internal const val GITHUB_TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo&description=Teum%20Backup"
+internal const val GITHUB_REPOSITORY_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?name=Teum%20Sync&contents=write"
 
 /** Every step scrolls independently of its close button. Only the public instructions allow screenshots. */
 internal class GitHubPanel(
@@ -129,7 +129,7 @@ internal class GitHubPanel(
         body.add(action(row.tap(tap)))
     }
 
-    fun disclosure(title: String, paragraphs: List<String>) {
+    fun disclosure(title: String, text: String, link: String, tap: () -> Unit) {
         val row = a.row().pad(0, 8).apply {
             minimumHeight = a.dp(48)
             contentDescription = title
@@ -137,9 +137,8 @@ internal class GitHubPanel(
         row.fill(a.label(title, 14, a.muted, true))
         val arrow = row.add(a.icon("next", a.muted), 18, 18, left = 8)
         val detail = a.col()
-        for (text in paragraphs) detail.add(a.label(text, 14, a.muted).apply {
-            setLineSpacing(a.dp(4).toFloat(), 1f)
-        }, top = 8)
+        detail.add(a.label(text, 14, a.muted).apply { setLineSpacing(a.dp(4).toFloat(), 1f) }, top = 8)
+        detail.add(action(a.button(link, false, tap)), top = 10)
         fun expand(open: Boolean) {
             detail.visibility = if (open) View.VISIBLE else View.GONE
             arrow.rotation = if (open) -90f else 90f

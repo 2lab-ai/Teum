@@ -146,27 +146,22 @@ private struct BackupPanel: View {
                 }
             }
             Section {
-                Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new?name=Teum%20Sync&contents=write")!) {
-                    Label("Token for an existing backup", systemImage: "arrow.up.right")
+                Link(destination: URL(string: "https://github.com/settings/tokens/new?scopes=repo&description=Teum%20Backup")!) {
+                    Label("Create a token", systemImage: "arrow.up.right")
                 }
                 .accessibilityIdentifier("github.issue")
-                if !state.isGitHubSyncEnabled {
-                    DisclosureGroup("Token for a new backup") {
-                        Text("Choose your account and All repositories for creation. This grants Administration and Contents write across your personal repositories. After setup, edit the token on GitHub to allow Contents read and write only on your backup.").font(.subheadline)
-                        Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&description=Create%20a%20private%20Teum%20backup&contents=write&administration=write")!) {
-                            Label("Create a token on GitHub", systemImage: "arrow.up.right")
-                        }
-                        .accessibilityIdentifier("github.issue.create")
+                DisclosureGroup("Limit the token to one repository") {
+                    Text("The token above can reach all of your private repositories. To only open an existing backup, you can select that one repository and allow Contents read and write.")
+                    Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new?name=Teum%20Sync&contents=write")!) {
+                        Label("Token for one repository", systemImage: "arrow.up.right")
                     }
-                }
-                DisclosureGroup("Which permissions do I need?") {
-                    Text("Select your own account. For an existing backup, select its private mono-backup repository and allow Contents read and write.")
+                    .accessibilityIdentifier("github.issue.repository")
                 }.font(.subheadline)
             } header: {
                 if state.isGitHubSyncEnabled { Text("Replace token") }
                 else { Text("2 · Create a token") }
             } footer: {
-                Text("Choose an expiration date. Tap Generate token, copy it, then return here.")
+                Text("Permissions are already selected. Just tap Generate token at the bottom and copy it.")
             }
             Section {
                 SecureField("Personal access token", text: $token)
