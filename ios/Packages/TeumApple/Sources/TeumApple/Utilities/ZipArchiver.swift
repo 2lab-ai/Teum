@@ -67,12 +67,6 @@ public class ZipArchiver: IZipArchiver {
         // Get all files to archive
         let files = try getAllFiles(in: sourceDir)
 
-        // Create empty ZIP even if no files (valid ZIP with just end record)
-        if files.isEmpty {
-            try createEmptyZipArchive(at: zipURL)
-            return
-        }
-
         var zipData = Data()
         var centralDirectory = Data()
         var fileRecords: [(offset: Int, size: Int)] = []
@@ -160,68 +154,6 @@ public class ZipArchiver: IZipArchiver {
     }
 
     // MARK: - Helper Methods for createZipArchive
-
-    private func createEmptyZipArchive(at zipURL: URL) throws {
-        // Create minimal valid ZIP archive with proper header
-        var zipData = Data()
-
-        // Add local file header signature to make it a valid ZIP
-        // Even an empty archive needs this
-        zipData.append(littleEndian: ZipConstants.localFileHeaderSignature)
-
-        // Version needed to extract
-        zipData.append(littleEndian: ZipConstants.versionNeeded)
-        // General purpose bit flag
-        zipData.append(littleEndian: UInt16(0))
-        // Compression method (store)
-        zipData.append(littleEndian: ZipConstants.noCompressionMethod)
-        // Last mod file time and date
-        let (dosTime, dosDate) = getCurrentDOSDateTime()
-        zipData.append(littleEndian: dosTime)
-        zipData.append(littleEndian: dosDate)
-        // CRC-32 (0 for empty)
-        zipData.append(littleEndian: UInt32(0))
-        // Compressed size (0)
-        zipData.append(littleEndian: UInt32(0))
-        // Uncompressed size (0)
-        zipData.append(littleEndian: UInt32(0))
-        // File name length (0 for empty archive)
-        zipData.append(littleEndian: UInt16(0))
-        // Extra field length (0)
-        zipData.append(littleEndian: UInt16(0))
-
-        // Add central directory header
-        let centralDirOffset = zipData.count
-
-        // Central directory header
-        zipData.append(littleEndian: ZipConstants.centralDirectoryHeaderSignature)
-        zipData.append(littleEndian: ZipConstants.versionMadeBy)
-        zipData.append(littleEndian: ZipConstants.versionNeeded)
-        zipData.append(littleEndian: UInt16(0)) // flags
-        zipData.append(littleEndian: ZipConstants.noCompressionMethod)
-        zipData.append(littleEndian: dosTime)
-        zipData.append(littleEndian: dosDate)
-        zipData.append(littleEndian: UInt32(0)) // CRC
-        zipData.append(littleEndian: UInt32(0)) // compressed size
-        zipData.append(littleEndian: UInt32(0)) // uncompressed size
-        zipData.append(littleEndian: UInt16(0)) // filename length
-        zipData.append(littleEndian: UInt16(0)) // extra field length
-        zipData.append(littleEndian: UInt16(0)) // comment length
-        zipData.append(littleEndian: UInt16(0)) // disk number
-        zipData.append(littleEndian: UInt16(0)) // internal attributes
-        zipData.append(littleEndian: UInt32(0x81A4_0000)) // external attributes
-        zipData.append(littleEndian: UInt32(0)) // local header offset
-
-        // Add end of central directory record
-        let endRecord = createEndOfCentralDirectoryRecord(
-            numberOfEntries: 1,
-            centralDirectorySize: UInt32(zipData.count - centralDirOffset),
-            centralDirectoryOffset: UInt32(centralDirOffset)
-        )
-        zipData.append(endRecord)
-
-        try writeArchive(zipData, to: zipURL)
-    }
 
     private func calculateRelativePath(from sourceDir: URL, to fileURL: URL) throws -> String {
         // Calculate relative path using standardized URLs for consistency
@@ -558,8 +490,8 @@ public class ZipArchiver: IZipArchiver {
             buffer.bindMemory(to: UInt32.self).baseAddress?.pointee ?? 0
         }
 
-        if signature == ZipConstants.localFileHeaderSignature {
-            // It's a standard ZIP file
+        // An archive without files holds only the end record.
+        if signature == ZipConstants.localFileHeaderSignature || signature == ZipConstants.endOfCentralDirectorySignature {
             try extractStandardZip(archiveData, to: destDir, canonicalDestination: canonicalDestination)
         } else {
             // Zero‑compat policy: reject non‑ZIP inputs

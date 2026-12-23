@@ -31,10 +31,11 @@ struct DayNoteManagerTests {
         manager.saveNote(note)
 
         manager.deleteNote(id: note.id)
-        let loaded = manager.loadNotes()
-        #expect(loaded.count == 1)
-        #expect(loaded[0].charCount == 0)
-        #expect(loaded[0].text.isEmpty)
+        #expect(manager.loadNotes().isEmpty)
+        let trash = manager.loadDeletedNotes()
+        #expect(trash.map(\.id) == [note.id])
+        #expect(trash.first?.text == "temp")
+        #expect(trash.first?.deletedAt != nil)
     }
 
     final class ReloadStub: WidgetReloader {

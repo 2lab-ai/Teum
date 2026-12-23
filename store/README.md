@@ -15,7 +15,7 @@ Teum은 무료다. 세 앱 모두 기기에서 바로 기록할 수 있고 GitHu
 - [Apple 개인정보, 연령 등급 및 암호화 확인](compliance/APPLE.md) 및 [Google 데이터 보안과 권한 신고](compliance/GOOGLE_PLAY.md)
 - [Google 마이크 서비스 시연](https://raw.githubusercontent.com/2lab-ai/Teum/store-media/android/microphone.mp4) 및 [iPhone·iPad 원본 캡처](https://github.com/2lab-ai/Teum/tree/store-media)
 
-1.0 후보는 앱 버전 `1.0`, 빌드 번호 `17`, 정식 태그 `v1.0.0`을 사용한다. 저장소 루트에서 `python3 tools/release-contract.py --tag v1.0.0`으로 일치 여부를 확인한다. GitHub `build-N` 프리릴리스의 개발 패키지와 스토어 제출용 서명 파일은 분리한다.
+1.0.2 후보는 앱 버전 `1.0.2`, 빌드 번호 `18`, 정식 태그 `v1.0.2`를 사용한다. 저장소 루트에서 `python3 tools/release-contract.py --tag v1.0.2`로 일치 여부를 확인한다. GitHub `build-N` 프리릴리스의 개발 패키지와 스토어 제출용 서명 파일은 분리한다.
 
 공개 지원 이메일은 z@2lab.ai다. 비공개 심사 연락처는 운영 계정에서 확인한다. GitHub 연동 심사에는 개인 기록이 없는 전용 비공개 저장소를 사용한다. 심사용 자격 증명은 심사자 전용 입력란에만 넣는다. Mac은 직접 연결과 휴대폰에서 발급한 연결 파일 가져오기를 각각 확인한다. iOS에서 판매하던 상품이 있다면 기존 구독의 갱신 상태와 전환 공지를 별도로 검토한다.
 

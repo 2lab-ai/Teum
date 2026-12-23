@@ -395,8 +395,11 @@ struct LargeWeekProgressView: View {
 
             // Time info
             VStack(alignment: .leading, spacing: 4) {
-                Text(formatFullDateTime())
-                    .font(.headline)
+                // Smaller only when the line is too wide, such as "Wednesday, September 30 at 12:59 PM".
+                ViewThatFits(in: .horizontal) {
+                    Text(formatFullDateTime()).font(.headline).lineLimit(1)
+                    Text(formatFullDateTime()).font(.subheadline.weight(.semibold)).lineLimit(1)
+                }
                 Text(formatDetailedRemainingTime())
                     .font(.subheadline)
                     .foregroundColor(.secondary)
@@ -443,13 +446,9 @@ struct LargeWeekProgressView: View {
 
     private func formatFullDateTime() -> String {
         let formatter = WidgetLocalizationHelper.createDateFormatter()
-        formatter.dateFormat = "EEEE, MMMM d"
-        let date = formatter.string(from: entry.date)
-
-        formatter.dateFormat = "h:mm a"
-        let time = formatter.string(from: entry.date)
-
-        return "\(date), \(time)"
+        // Weekday, month, day and time in the language's own order and wording.
+        formatter.setLocalizedDateFormatFromTemplate("MMMMdEEEEjmm")
+        return formatter.string(from: entry.date)
     }
 
     private func formatDetailedRemainingTime() -> String {

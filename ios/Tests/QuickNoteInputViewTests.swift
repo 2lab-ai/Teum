@@ -401,8 +401,8 @@ import XCTest
             // User taps stop button
             recordingPhase = .finishingEnd
 
-            // Verify finishing state shows spinner on stop button
-            XCTAssertFalse(shouldShowMicSpinner(for: recordingPhase))
+            // Verify finishing state shows spinner on both buttons
+            XCTAssertTrue(shouldShowMicSpinner(for: recordingPhase))
             XCTAssertTrue(shouldShowStopSpinner(for: recordingPhase))
 
             // Recording completes

@@ -94,7 +94,7 @@ struct LinkPreviewServiceTests {
             _ = try await service.fetchPreview(for: invalidURL)
             Issue.record("Should have thrown an error for invalid URL")
         } catch {
-            #expect(error is LinkPreviewError)
+            #expect((error as? URLError)?.code == .unsupportedURL)
         }
     }
 }

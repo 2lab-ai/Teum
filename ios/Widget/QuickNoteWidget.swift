@@ -75,21 +75,24 @@ struct SmallQuickNoteView: View {
                     .shadow(color: shadowColor, radius: 3, x: 0, y: 2)
 
                 // Content
-                HStack(spacing: 12) {
-                    // Placeholder text
-                    Text(WidgetStrings.localized("widget.quicknote.tap_to_write", comment: "Placeholder text for quick note widget"))
-                        .font(.system(size: 15, weight: .regular))
-                        .foregroundColor(placeholderTextColor)
-                        .lineLimit(1)
-
-                    Spacer()
+                HStack(spacing: 4) {
+                    // Placeholder text, always whole. The first that fits: full size, a little smaller, two lines.
+                    let prompt = WidgetStrings.localized("widget.quicknote.tap_to_write", comment: "Placeholder text for quick note widget")
+                    ViewThatFits(in: .horizontal) {
+                        Text(prompt).font(.system(size: 15)).lineLimit(1)
+                        Text(prompt).font(.system(size: 13)).lineLimit(1)
+                        Text(prompt).font(.system(size: 12)).lineLimit(1)
+                        Text(prompt).font(.system(size: 15)).lineLimit(2)
+                    }
+                    .foregroundColor(placeholderTextColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                     // Writing icon
                     Image(systemName: "square.and.pencil")
                         .font(.system(size: 18, weight: .medium))
                         .foregroundColor(iconColor)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 12)
             }
             .padding(8)
@@ -236,8 +239,12 @@ struct MediumQuickNoteView: View {
 struct LargeQuickNoteView: View {
     let entry: QuickNoteEntry
 
+    /// With four templates the rows share the height that is left, so the title and the write
+    /// button stay inside the widget on every screen size.
+    private var compact: Bool { entry.configuration.showTemplates }
+
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: compact ? 8 : 16) {
             // Header
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
@@ -259,7 +266,7 @@ struct LargeQuickNoteView: View {
 
             // Templates
             if entry.configuration.showTemplates {
-                VStack(spacing: 12) {
+                VStack(spacing: 6) {
                     ForEach(getTemplates(), id: \.id) { template in
                         Link(destination: DeepLink.quickNote(template: template.id).url) {
                             HStack {
@@ -278,7 +285,8 @@ struct LargeQuickNoteView: View {
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
-                            .padding()
+                            .padding(.horizontal)
+                            .frame(maxHeight: 44)
                             .background(Color.secondary.opacity(0.1))
                             .cornerRadius(10)
                         }
@@ -288,7 +296,7 @@ struct LargeQuickNoteView: View {
 
             // Recent Notes Preview
             if let lastNote = entry.lastNote {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: compact ? 4 : 8) {
                     HStack {
                         Text(WidgetStrings.localized("widget.quicknote.last_note", comment: "Last note label"))
                             .font(.caption)
@@ -312,15 +320,16 @@ struct LargeQuickNoteView: View {
                     Text(lastNote.text)
                         .font(.caption)
                         .foregroundColor(.primary)
-                        .lineLimit(4)
+                        .lineLimit(compact ? 1 : 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
+                        .padding(.horizontal)
+                        .padding(.vertical, compact ? 8 : 16)
                         .background(Color.secondary.opacity(0.05))
                         .cornerRadius(8)
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 0)
 
             // Quick Action Button
             Link(destination: DeepLink.quickNote(template: nil).url) {
@@ -330,13 +339,15 @@ struct LargeQuickNoteView: View {
                     Image(systemName: "arrow.right.circle.fill")
                 }
                 .foregroundColor(Color(UIColor.systemBackground))
-                .padding()
+                .padding(.horizontal)
+                .padding(.vertical, compact ? 8 : 16)
                 .frame(maxWidth: .infinity)
                 .background(accentColor)
                 .cornerRadius(12)
             }
         }
-        .padding()
+        .padding(.horizontal)
+        .padding(.vertical, compact ? 0 : 16)
         .background(Color("WidgetBackground"))
     }
 

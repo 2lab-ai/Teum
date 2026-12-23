@@ -13,7 +13,7 @@ struct ImportOptionsView: View {
     @State private var errorMessage = ""
     @State private var importResult: TeumCore.ImportResult?
     @State private var importProgress: Double = 0
-    @State private var importStatus = "Ready to import"
+    @State private var importStatus = NSLocalizedString("import_status_select", comment: "")
     @State private var isImporting = false
     @State private var selectedFileURL: URL?
 
@@ -32,7 +32,7 @@ struct ImportOptionsView: View {
                 Section(header: Text(NSLocalizedString("notes_import_source", comment: ""))) {
                     Picker(NSLocalizedString("import_format", comment: ""), selection: $selectedFormat) {
                         ForEach(ImportFormat.allCases, id: \.self) { format in
-                            Text(format.rawValue).tag(format)
+                            Text(NSLocalizedString(format.rawValue, comment: "")).tag(format)
                         }
                     }
 
@@ -105,10 +105,10 @@ struct ImportOptionsView: View {
                 )
             }
             .alert(
-                "Import Error",
+                NSLocalizedString("import_error", comment: ""),
                 isPresented: $showingError,
                 actions: {
-                    Button("button_ok") {}
+                    Button(NSLocalizedString("button_ok", comment: "")) {}
                 },
                 message: {
                     Text(errorMessage)
@@ -119,7 +119,7 @@ struct ImportOptionsView: View {
 
     private func performImport() {
         guard let url = selectedFileURL else {
-            importStatus = "Please select a file to import"
+            importStatus = NSLocalizedString("import_status_select", comment: "")
             return
         }
 
@@ -130,7 +130,7 @@ struct ImportOptionsView: View {
 
     private func handleFilePicked(_ url: URL) {
         selectedFileURL = url
-        importStatus = "File selected: \(url.lastPathComponent)"
+        importStatus = String(format: NSLocalizedString("import_status_selected", comment: ""), url.lastPathComponent)
     }
 
     @MainActor
@@ -138,7 +138,7 @@ struct ImportOptionsView: View {
         isImporting = true
         showingImportProgress = true
         importProgress = 0
-        importStatus = "Reading file..."
+        importStatus = NSLocalizedString("import_status_reading", comment: "")
 
         do {
             // Start accessing the security-scoped resource
@@ -164,8 +164,10 @@ struct ImportOptionsView: View {
                             "\(ByteCountFormatter.string(fromByteCount: Int64(fileSize), countStyle: .file))"
                     ))
                 }
-                importStatus = "Reading " +
-                    "\(ByteCountFormatter.string(fromByteCount: Int64(fileSize), countStyle: .file))..."
+                importStatus = String(
+                    format: NSLocalizedString("import_status_reading_size", comment: ""),
+                    ByteCountFormatter.string(fromByteCount: Int64(fileSize), countStyle: .file)
+                )
             }
 
             // Read file data in background thread to avoid blocking main thread
@@ -173,7 +175,7 @@ struct ImportOptionsView: View {
                 try Data(contentsOf: url)
             }.value
             importProgress = 0.2
-            importStatus = "Validating data..."
+            importStatus = NSLocalizedString("import_status_validating", comment: "")
 
             // Create import options
             let options = ImportOptions(
@@ -184,22 +186,21 @@ struct ImportOptionsView: View {
             )
 
             importProgress = 0.3
-            importStatus = "Processing notes..."
+            importStatus = NSLocalizedString("import_status_processing", comment: "")
 
             // Read the file; notes already stored are decided when they are saved (duplicate strategy).
             let (result, importedNotes) = try await container.noteImporter.importNotes(
                 from: data,
                 format: selectedFormat,
                 options: options
-            ) { progress, status in
+            ) { progress, _ in
                 await MainActor.run {
                     importProgress = 0.3 + (progress * 0.5) // 30% to 80%
-                    importStatus = status
                 }
             }
 
             importProgress = 0.8
-            importStatus = "Saving to database..."
+            importStatus = NSLocalizedString("import_status_saving", comment: "")
 
             // Save: what the store actually did is the result the user sees.
             guard let saved = await applyImportResult(result, notes: importedNotes) else {
@@ -209,8 +210,10 @@ struct ImportOptionsView: View {
             }
 
             importProgress = 1.0
-            importStatus = "Import completed: \(saved.imported) added, " +
-                "\(saved.updated) replaced or merged, \(saved.skipped) skipped"
+            importStatus = String(
+                format: NSLocalizedString("import_status_done", comment: ""),
+                saved.imported, saved.updated, saved.skipped
+            )
             importResult = saved
 
             // Refresh UI - loadNotes is not async, just call it directly
@@ -224,14 +227,25 @@ struct ImportOptionsView: View {
             // Show success for 2 seconds before dismissing progress
             try? await Task.sleep(nanoseconds: 2_000_000_000)
         } catch {
-            errorMessage = error.localizedDescription
+            MonoLogger.general.error("Import failed: \(error.localizedDescription)")
+            errorMessage = message(for: error)
             showingError = true
-            importStatus = "Import failed: \(error.localizedDescription)"
+            importStatus = NSLocalizedString("import_status_failed", comment: "")
             importProgress = 0
         }
 
         showingImportProgress = false
         isImporting = false
+    }
+
+    /// The package's import errors name files and formats in English, for the log.
+    private func message(for error: Error) -> String {
+        switch error {
+        case TeumCore.ImportError.fileTooLarge: NSLocalizedString("import_error_too_large", comment: "")
+        case TeumCore.ImportError.fileNotReadable: NSLocalizedString("import_error_unreadable", comment: "")
+        case is TeumCore.ImportError: NSLocalizedString("import_error_unsupported", comment: "")
+        default: error.localizedDescription
+        }
     }
 
     @MainActor
@@ -252,9 +266,10 @@ struct ImportOptionsView: View {
                 duration: result.duration
             )
         } catch {
-            errorMessage = "Failed to apply import: \(error.localizedDescription)"
+            MonoLogger.general.error("Failed to apply import: \(error.localizedDescription)")
+            errorMessage = NSLocalizedString("import_error_save", comment: "")
             showingError = true
-            importStatus = "Import failed during application"
+            importStatus = NSLocalizedString("import_status_failed", comment: "")
             return nil
         }
     }
@@ -269,27 +284,27 @@ struct ImportResultView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("\(result.imported) imported", systemImage: "checkmark.circle.fill")
+                Label(String(format: NSLocalizedString("import_result_imported", comment: ""), result.imported), systemImage: "checkmark.circle.fill")
                     .foregroundColor(.green)
             }
 
             if result.updated > 0 {
                 HStack {
-                    Label("\(result.updated) updated", systemImage: "arrow.triangle.2.circlepath")
+                    Label(String(format: NSLocalizedString("import_result_updated", comment: ""), result.updated), systemImage: "arrow.triangle.2.circlepath")
                         .foregroundColor(.blue)
                 }
             }
 
             if result.skipped > 0 {
                 HStack {
-                    Label("\(result.skipped) skipped", systemImage: "minus.circle")
+                    Label(String(format: NSLocalizedString("import_result_skipped", comment: ""), result.skipped), systemImage: "minus.circle")
                         .foregroundColor(.orange)
                 }
             }
 
             if result.failed > 0 {
                 HStack {
-                    Label("\(result.failed) failed", systemImage: "xmark.circle")
+                    Label(String(format: NSLocalizedString("import_result_failed", comment: ""), result.failed), systemImage: "xmark.circle")
                         .foregroundColor(.red)
                 }
             }

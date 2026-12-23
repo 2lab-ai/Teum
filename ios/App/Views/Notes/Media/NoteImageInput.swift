@@ -101,6 +101,8 @@ final class NoteTextView: UITextView {
     }
 }
 
+/// Callers must also attach `.focused` with the same binding. SwiftUI resets a focus state that
+/// no view claims, and the next refresh would then close the keyboard in the middle of a word.
 struct NoteTextInput: UIViewRepresentable {
     @Binding var text: String
     @FocusState.Binding var focused: Bool

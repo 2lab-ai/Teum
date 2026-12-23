@@ -8,11 +8,11 @@ struct GitHubRevision {
 
         var errorDescription: String? {
             switch self {
-            case .invalidRepository: "A private Teum repository owned by this account is required."
-            case .incompleteTree: "GitHub returned an incomplete backup tree."
-            case .invalidBackup: "The backup is damaged, unsupported or cannot be verified."
-            case .invalidAttachment: "An attachment could not be verified. Sync will retry."
-            case .changed: "Notes or the connection changed during sync. Please retry."
+            case .invalidRepository: LanguageService.shared.localizedString(for: "A private Teum repository owned by this account is required.")
+            case .incompleteTree: LanguageService.shared.localizedString(for: "GitHub returned an incomplete backup tree.")
+            case .invalidBackup: LanguageService.shared.localizedString(for: "The backup is damaged, unsupported or cannot be verified.")
+            case .invalidAttachment: LanguageService.shared.localizedString(for: "An attachment could not be verified. Sync will retry.")
+            case .changed: LanguageService.shared.localizedString(for: "Notes or the connection changed during sync. Please retry.")
             }
         }
     }

@@ -92,14 +92,13 @@ final class ZipArchiverTests {
 
         try archiver.createZipArchive(from: emptyDir, to: zipURL)
 
-        #expect(FileManager.default.fileExists(atPath: zipURL.path), "ZIP file should be created")
-
+        // A ZIP without files is the 22-byte end record and nothing else.
         let zipData = try Data(contentsOf: zipURL)
-        #expect(zipData.count > 0, "ZIP should have header even if empty")
+        #expect(zipData == Data([0x50, 0x4B, 0x05, 0x06]) + Data(count: 18))
 
-        // Verify ZIP signature
-        let signature = zipData.prefix(4)
-        #expect(signature == Data([0x50, 0x4B, 0x03, 0x04]), "Should have valid ZIP signature")
+        let extracted = tempDirectory.appendingPathComponent("empty-extracted")
+        try archiver.extractZipArchive(from: zipURL, to: extracted)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: extracted.path).isEmpty)
     }
 
     @Test("Create ZIP from directory with single file")

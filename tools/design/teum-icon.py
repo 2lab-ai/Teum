@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render Teum's seven clock hands for the Apple, Android and Linux launchers."""
+"""Render the Teum clock for the Apple, Android, Linux and Mac Island marks."""
 
 import json
 import math
@@ -12,43 +12,55 @@ CATALOG = ROOT / "ios/App/Assets.xcassets/AppIcon.appiconset"
 ANDROID = ROOT / "android/res/drawable-xxxhdpi/ic_teum.jpg"
 MARK = ROOT / "desktop/ui/teum-mark.svg"
 
+# The weight and hub follow the 2lab.ai avatar: 24 spokes, a solid center.
+# Teum keeps the ring, leaves 6 to 9 o'clock empty and extends 12, 3, 6 and 9.
+LARGE = dict(ring=(408, 380), cardinal=338, spoke=276, cardinal_width=17, spoke_width=15, hub=58, step=15)
+# 24 spokes merge into grey at 40 px and below. Draw every other one, thicker.
+SMALL = dict(ring=(412, 372), cardinal=322, spoke=270, cardinal_width=28, spoke_width=24, hub=50, step=30)
+SMALL_MAX = 40
 
-def render() -> tuple[Image.Image, str]:
+
+def spokes(look):
+    for degree in range(0, 360, look["step"]):
+        if 180 < degree < 270:
+            continue
+        cardinal = degree % 90 == 0
+        length = look["cardinal" if cardinal else "spoke"]
+        half = look["cardinal_width" if cardinal else "spoke_width"] / 2
+        angle = math.radians(degree - 90)
+        x, y = 512 + length * math.cos(angle), 512 + length * math.sin(angle)
+        px, py = -math.sin(angle) * half, math.cos(angle) * half
+        yield [(512 - px, 512 - py), (512 + px, 512 + py), (x + px, y + py), (x - px, y - py)]
+
+
+def render(look) -> Image.Image:
     scale = 4
     image = Image.new("L", (1024 * scale, 1024 * scale), 255)
     draw = ImageDraw.Draw(image)
-    x = y = 512 * scale
-    radius, half = 336 * scale, 10 * scale
-    svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">']
-    # Two circular boundaries form a ring with a transparent interior in SVG.
-    contours = []
-    for r, color in ((408, 0), (380, 255)):
-        span = r * scale
-        draw.ellipse((x - span, y - span, x + span - 1, y + span - 1), fill=color)
-        contours.append(
-            f"M {512 - r} 512 a {r} {r} 0 1 0 {2 * r} 0 a {r} {r} 0 1 0 {-2 * r} 0 Z"
-        )
-    svg.append(f'  <path fill="#000" fill-rule="evenodd" d="{" ".join(contours)}"/>')
-    for degrees in range(0, 91, 15):
-        angle = math.radians(degrees)
-        dx, dy = -math.sin(angle), math.cos(angle)
-        end_x, end_y = x + radius * dx, y + radius * dy
-        # A perpendicular offset keeps the flat tips and stroke widths uniform.
-        a, b = half * dy, -half * dx
-        hand = [
-            (x - a, y - b), (x + a, y + b),
-            (end_x + a, end_y + b), (end_x - a, end_y - b),
-        ]
-        draw.polygon(hand, fill=0)
-        points = " ".join(f"{u / scale:.4f},{v / scale:.4f}" for u, v in hand)
-        svg.append(f'  <polygon points="{points}" fill="#000"/>')
-    draw.ellipse((x - half, y - half, x + half - 1, y + half - 1), fill=0)
-    svg.extend([
-        f'  <circle cx="{x // scale}" cy="{y // scale}" r="{half // scale}" fill="#000"/>',
-        '</svg>',
-    ])
-    source = image.resize((1024, 1024), Image.Resampling.LANCZOS).convert("RGB")
-    return source, "\n".join(svg) + "\n"
+
+    def disc(radius, fill):
+        draw.ellipse([(512 - radius) * scale] * 2 + [(512 + radius) * scale - 1] * 2, fill=fill)
+
+    outer, inner = look["ring"]
+    disc(outer, 0)
+    disc(inner, 255)
+    for points in spokes(look):
+        draw.polygon([(x * scale, y * scale) for x, y in points], fill=0)
+    disc(look["hub"], 0)
+    return image.resize((1024, 1024), Image.Resampling.LANCZOS).convert("RGB")
+
+
+def svg(look) -> str:
+    def circle(radius):
+        return f"M {512 - radius} 512 a {radius} {radius} 0 1 0 {radius * 2} 0 a {radius} {radius} 0 1 0 {-radius * 2} 0 Z"
+
+    outer, inner = look["ring"]
+    lines = ['<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">',
+             f'  <path fill="#000" fill-rule="evenodd" d="{circle(outer)} {circle(inner)}"/>']
+    for points in spokes(look):
+        lines.append('  <polygon points="' + " ".join(f"{x:.4f},{y:.4f}" for x, y in points) + '" fill="#000"/>')
+    lines += [f'  <circle cx="512" cy="512" r="{look["hub"]}" fill="#000"/>', "</svg>"]
+    return "\n".join(lines) + "\n"
 
 
 def main():
@@ -60,13 +72,13 @@ def main():
         if sizes.setdefault(name, size) != size:
             raise ValueError(f"conflicting icon sizes for {name}")
 
-    source, svg = render()
-    MARK.write_text(svg)
+    large, small = render(LARGE), render(SMALL)
+    # The menu bar and the Island show this mark at 16 to 19 points.
+    MARK.write_text(svg(SMALL))
     for name, size in sizes.items():
+        source = small if size <= SMALL_MAX else large
         source.resize((size, size), Image.Resampling.LANCZOS).save(CATALOG / name, optimize=True)
-    source.resize((180, 180), Image.Resampling.LANCZOS).save(
-        ANDROID, quality=100, subsampling=0, optimize=True
-    )
+    large.resize((180, 180), Image.Resampling.LANCZOS).save(ANDROID, quality=100, subsampling=0, optimize=True)
     print(f"Generated {len(sizes)} Apple PNGs, one Android/Linux JPEG and one desktop SVG")
 
 

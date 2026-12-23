@@ -133,6 +133,14 @@ private struct BackupPanel: View {
         .onDisappear { operation?.cancel(); token = ""; phrase = "" }
     }
 
+    /// GitHub can refuse a second token with the same name. Both links end with the name, so add the time.
+    private static func named(_ link: String) -> URL {
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "'%20'yyyy-MM-dd'%20'HHmm"
+        return URL(string: link + stamp.string(from: Date()))!
+    }
+
     private var accountForm: some View {
         Group {
             if !state.isGitHubSyncEnabled {
@@ -146,19 +154,22 @@ private struct BackupPanel: View {
                 }
             }
             Section {
-                Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&contents=write")!) {
-                    Label("Create a token on GitHub", systemImage: "arrow.up.right")
+                Link(destination: Self.named("https://github.com/settings/tokens/new?scopes=repo&description=Teum%20Backup")) {
+                    Label("Create a token", systemImage: "arrow.up.right")
                 }
                 .accessibilityIdentifier("github.issue")
-                DisclosureGroup("Which permissions do I need?") {
-                    Text("Select your own account. For an existing backup, select its private mono-backup repository and allow Contents read and write.")
-                    Text("To create a private backup, GitHub also requires Administration write access and access to the new repository. You can replace the token after setup.")
+                DisclosureGroup("Limit the token to one repository") {
+                    Text("The token above can reach all of your private repositories. To only open an existing backup, you can select that one repository and allow Contents read and write.")
+                    Link(destination: Self.named("https://github.com/settings/personal-access-tokens/new?contents=write&name=Teum%20Sync")) {
+                        Label("Token for one repository", systemImage: "arrow.up.right")
+                    }
+                    .accessibilityIdentifier("github.issue.repository")
                 }.font(.subheadline)
             } header: {
                 if state.isGitHubSyncEnabled { Text("Replace token") }
                 else { Text("2 · Create a token") }
             } footer: {
-                Text("Choose an expiration date. Tap Generate token, copy it, then return here.")
+                Text("Permissions are already selected. Choose an expiration, tap Generate token at the bottom and copy it.")
             }
             Section {
                 SecureField("Personal access token", text: $token)
@@ -280,7 +291,7 @@ private struct BackupPanel: View {
             LabeledContent("Synced notes", value: String(state.syncedNotesCount))
             LabeledContent("Pending changes", value: String(state.pendingSyncCount))
             if let date = state.lastSyncDate {
-                LabeledContent("Last sync") { Text(date.formatted(date: .abbreviated, time: .standard)) }
+                LabeledContent("Last sync") { Text(date, format: Date.FormatStyle(date: .abbreviated, time: .standard)) }
             }
             if !state.errorMessage.isEmpty {
                 Label(state.errorMessage, systemImage: "exclamationmark.triangle").font(.footnote)
