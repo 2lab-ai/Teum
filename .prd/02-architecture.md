@@ -1,6 +1,6 @@
 # 02 · 앱에서 저장한 기록이 위젯과 백업에 도달하는 경로
 
-Status: in-progress
+Status: shipped
 
 [1.0 기준 원본 iOS 동작과 인수 순서](10-ios-baseline.md) · [녹음과 계정 연결 검증](11-release-contract.md)
 

@@ -1,6 +1,6 @@
 # 01 · Teum에서 시간을 보고 기록을 남기는 방법
 
-Status: in-progress
+Status: shipped
 
 [1.0 기준 원본 iOS 동작과 인수 순서](10-ios-baseline.md) · [녹음과 계정 연결 검증](11-release-contract.md)
 

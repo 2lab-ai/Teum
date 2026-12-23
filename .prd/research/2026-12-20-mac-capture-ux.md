@@ -1,6 +1,6 @@
 # Mac 캡처와 Island UX 리서치
 
-Status: in-progress
+Status: done
 
 2026-12-20에 공개 페이지와 임베드 데모만 확인했다. 앱 설치·로그인·폼 제출은 하지 않았다. 외부 제품의 동작은 직접 조작한 네이티브 세션이 아니라 `Seen` 또는 `Documented` 범위로만 기록한다.
 
