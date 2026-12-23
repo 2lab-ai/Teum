@@ -5,8 +5,11 @@ import android.app.*
 import android.content.*
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.service.quicksettings.TileService
 import java.lang.ref.WeakReference
+import kotlin.concurrent.thread
 
 class RecordTile : TileService() {
     override fun onClick() {
@@ -39,6 +42,7 @@ class VoiceService : Service() {
         private var foreground = WeakReference<MainActivity>(null)
         private var editor: ((Attachment) -> Unit)? = null
         private var launching = false
+        private var recovering = false
         private val pending = mutableSetOf<String>()
 
         fun transcribing(audio: Attachment) = audio.id in pending
@@ -63,6 +67,36 @@ class VoiceService : Service() {
         fun resume(a: MainActivity) {
             foreground = WeakReference(a)
             active?.show(a)
+        }
+
+        /** Puts the takes that a crash or an empty battery cut off into notes, at the time they were made. */
+        fun recover(a: MainActivity) {
+            if (active != null || launching || recovering) return
+            val app = a.applicationContext
+            val journals = CaptureJournal.pending(app)
+            if (journals.isEmpty()) return
+            recovering = true
+            thread(name = "teum-recovery") {
+                val store = Store(app)
+                val takes = runCatching { CaptureJournal.rebuild(app, journals) }.getOrDefault(emptyList())
+                val saved = takes.filter { take ->
+                    val known = store.notes().any { note -> note.attachments.any { it.fileName == take.audio.fileName } }
+                    val kept = known || store.save(Note(date = take.audio.createdAt, transcriptionStatus = "failed",
+                        attachments = listOf(take.audio.copy(duration = take.duration))))
+                    if (kept) CaptureJournal.remove(app, take.audio.id)
+                    kept && !known
+                }
+                Handler(Looper.getMainLooper()).post {
+                    recovering = false
+                    val shown = foreground.get() ?: return@post
+                    if (saved.isEmpty() || shown.isDestroyed) return@post
+                    if (shown.editorBack == null) shown.render(true)
+                    shown.alert().setTitle(shown.local("녹음을 되살렸어요", "Recording recovered"))
+                        .setMessage(shown.local("앱이 꺼지기 전까지 녹음한 소리를 노트에 저장했어요. 노트에서 전사할 수 있어요.",
+                            "The sound recorded before the app was cut off is saved in a note. You can transcribe it there."))
+                        .setPositiveButton(android.R.string.ok, null).show()
+                }
+            }
         }
 
         fun detach(a: MainActivity) {
@@ -97,7 +131,8 @@ class VoiceService : Service() {
         var quiet: CaptureIssue? = null
         var elapsed = 0L
         val speech = CaptureSpeech(applicationContext) { if (session === this) preview() }
-        val worker: CaptureAudio = CaptureAudio(Media.file(this@VoiceService, audio), speech::offer,
+        val worker: CaptureAudio = CaptureAudio(Media.file(this@VoiceService, audio),
+            CaptureJournal.file(this@VoiceService, audio.id), speech::offer,
             { level, millis, low ->
                 if (session === this && !workerPaused()) {
                     elapsed = millis
@@ -245,6 +280,7 @@ class VoiceService : Service() {
                 attach(audio)
             } else saveNote(audio, issue)
         }
+        CaptureJournal.remove(this, audio.id)
         idle()
     }
 

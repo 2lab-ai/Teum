@@ -100,6 +100,7 @@ struct OnboardingTutorialView: View {
                                     .background(Color.secondary.opacity(0.1))
                                     .cornerRadius(20)
                             }
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                             .padding()
                         }
                     }
@@ -133,6 +134,7 @@ struct OnboardingTutorialView: View {
                                         HStack {
                                             Image(systemName: "chevron.left")
                                             Text(NSLocalizedString("button_previous", comment: ""))
+                                                .lineLimit(1).minimumScaleFactor(0.6)
                                         }
                                         .frame(maxWidth: .infinity)
                                         .padding()
@@ -155,6 +157,7 @@ struct OnboardingTutorialView: View {
                                 label: {
                                     HStack {
                                         Text(currentPage < pages.count - 1 ? NSLocalizedString("action_next", comment: "") : NSLocalizedString("action_get_started", comment: ""))
+                                            .lineLimit(1).minimumScaleFactor(0.6)
                                         Image(systemName: currentPage < pages.count - 1
                                             ? "chevron.right"
                                             : "arrow.right.circle.fill")
@@ -169,6 +172,8 @@ struct OnboardingTutorialView: View {
                         }
                         .padding(.horizontal)
                         .font(.headline)
+                        // At the largest sizes leave the room to the page the buttons belong to.
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                         .padding(.bottom, 16)
                     }
                 }

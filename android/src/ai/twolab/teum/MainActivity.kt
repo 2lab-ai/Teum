@@ -53,9 +53,18 @@ class MainActivity : Activity() {
     internal var originalEdit: Note? = null
     private var undo: View? = null
     private var tutorial = -1
+    private var nav: View? = null
+    private var typing = false
     private var renderedAt = LocalDateTime.now()
 
     override fun onCreate(state: Bundle?) {
+        // Like the original iOS app, a new install starts in the phone's language. Before 1.0.3 every
+        // install started in Korean, so people who already use the app keep Korean.
+        if (!prefs.contains("language")) {
+            val korean = Locale.getDefault().language == "ko" || prefs.getBoolean("tutorial", false) ||
+                store.notes().isNotEmpty()
+            prefs.edit().putString("language", if (korean) "ko" else "en").apply()
+        }
         setTheme(if (dark) R.style.TeumDark else R.style.TeumLight)
         super.onCreate(state)
         root = col().apply {
@@ -68,6 +77,9 @@ class MainActivity : Activity() {
                 val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
                     or WindowInsets.Type.ime())
                 view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                // On a short phone the tabs above the keyboard would cover the line being typed.
+                typing = insets.isVisible(WindowInsets.Type.ime())
+                nav?.visibility = if (typing) View.GONE else View.VISIBLE
                 insets
             }
         }
@@ -220,15 +232,15 @@ class MainActivity : Activity() {
                 header.add(label(t("건너뛰기", "Skip"), 15, muted).pad(8, 14).tap { finishTutorial(false) }, WRAP)
             }
             trash || search != null -> {
-                header.add(actionIcon("back", t("뒤로", "Back")) { open(tab) }, 46, 46)
+                header.add(actionIcon("back", t("뒤로", "Back")) { open(tab) }, 48, 48)
                 header.fill(label(if (trash) t("휴지통", "Trash") else t("검색", "Search"), 25, ink, true))
             }
             tab == 0 -> {
                 val today = LocalDate.now()
-                header.fill(label(today.year.toString(), 46, ink, true))
-                header.add(label(today.format(java.time.format.DateTimeFormatter.ofPattern(
-                    t("M월 d일 EEEE", "EEE, MMM d"), locale)), 15, muted, true).pad(0, 13)
-                    .tap { showDay(today) }, WRAP)
+                header.add(label(today.year.toString(), 46, ink, true).apply { maxLines = 1 }, WRAP)
+                header.fill(label(today.format(java.time.format.DateTimeFormatter.ofPattern(
+                    t("M월 d일 EEEE", "EEE, MMM d"), locale)), 15, muted, true).apply { gravity = Gravity.END }.pad(0, 15)
+                    .tap { showDay(today) }, 12)
             }
             else -> header.fill(label(titles[tab], 32, ink, true).pad(0, 7))
         }
@@ -236,7 +248,7 @@ class MainActivity : Activity() {
         body = col().apply { setPadding(dp(side), dp(8), dp(side), dp(32)) }
         scroll.addView(body)
         when {
-            tutorial >= 0 -> tutorialPage(tutorial, { tutorial += it; render() }, { finishTutorial(true) })
+            tutorial >= 0 -> tutorialPage(tutorial)
             trash -> trashPage()
             search != null -> searchPage(search!!)
             tab == 0 -> homePage()
@@ -244,10 +256,15 @@ class MainActivity : Activity() {
             tab == 2 -> notePage()
             else -> settingsPage()
         }
-        if (tutorial < 0) {
+        nav = null
+        if (tutorial >= 0) tutorialActions(root, tutorial, { tutorial += it; render() }, { finishTutorial(true) })
+        else {
             if (tab == 0) homeActions(root)
-            separator(root)
-            val nav = root.add(row().pad(8, 5))
+            val tabs = root.add(col())
+            tabs.visibility = if (typing) View.GONE else View.VISIBLE
+            nav = tabs
+            separator(tabs)
+            val nav = tabs.add(row().pad(8, 5))
             val icons = listOf("home", "day", "notes", "settings")
             titles.forEachIndexed { i, title ->
                 val tone = if (tab == i) ink else muted
@@ -284,7 +301,7 @@ class MainActivity : Activity() {
             if (store.restore(note.id)) render(true)
         }, WRAP)
         undo = line
-        root.addView(line, root.childCount - 2)
+        root.addView(line, root.childCount - 1)
         root.postDelayed({ if (undo === line) root.removeView(line) }, 10000)
     }
 
@@ -320,6 +337,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         VoiceService.resume(this)
+        VoiceService.recover(this)
         transfer.foreground()
         root.postDelayed(clock, 60000 - System.currentTimeMillis() % 60000)
         if (editorBack == null && tab <= 1 && tutorial < 0 &&

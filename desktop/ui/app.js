@@ -373,7 +373,7 @@ $('findBackups').onsubmit = event => {
     $('accessToken').value = '';
     account = result;
     $('accounts').textContent = '@' + result.login + ' · 내 백업 ' + result.repositories.length + '개';
-    $('unavailable').textContent = result.unavailable ? '사용할 수 없는 저장소 ' + result.unavailable + '개가 있어요. 저장소 권한을 확인하세요.' :
+    $('unavailable').textContent = result.unavailable ? '사용할 수 없는 저장소 ' + result.unavailable + '개가 있어요. 방금 만든 백업이면 잠시 뒤 다시 찾아 보세요. 계속 보이지 않으면 토큰 권한을 확인하세요.' :
       result.repositories.length ? '' : '기존 백업이 있다면 토큰이 해당 저장소를 읽고 쓸 수 있는지 확인하세요.';
     $('backupList').replaceChildren();
     for (const name of result.repositories) {
@@ -1158,6 +1158,22 @@ async function transcribe(note) {
     render();
   }
 }
+// A take that a crash, a forced quit or a power cut interrupted. The host kept its sound; put it in a note.
+async function recoverRecordings() {
+  const {recordings = []} = await record('recover');
+  const added = [];
+  for (const {name, duration, date} of recordings) {
+    // The app can also die after the note was saved. Then only the host's copy is left to remove.
+    if (!state.notes.some(note => note.audio === name)) {
+      await change('save', {date, text:'', audio:name, duration, audioStatus:'queued'});
+      added.push(name);
+    }
+    await record('commit', name);
+  }
+  if (!added.length) return;
+  notify('Teum이 꺼지기 전까지의 녹음 ' + added.length + '개를 되살렸어요.');
+  for (const name of added) run(transcribe(state.notes.find(note => note.audio === name)));
+}
 async function startRecording() {
   if (editor.open || switching) return;
   if (isListening() || recording === 'retry') return stopRecording();
@@ -1386,7 +1402,7 @@ $('dayDate').value = today();
 setupScreen();
 navigate('home');
 displayClock();
-run(refresh(true));
+run(refresh().then(recoverRecordings).finally(() => refresh(true)));
 
 // Render locally. Never send a note to a network share target.
 function cardPNG(text, stamp) {

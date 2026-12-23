@@ -96,7 +96,7 @@ internal fun MainActivity.homePage() {
             if (active) paper else ink, true).apply {
             background = shape(if (active) ink else paper, 24, if (date == today) ink else null)
             gravity = Gravity.CENTER
-            minHeight = dp(40)
+            minHeight = dp(48)
             contentDescription = dayText(date)
         }.tap { showDay(date) }
         week.fill(cell, if (it == 0) 0 else 5)
@@ -107,21 +107,25 @@ internal fun MainActivity.homePage() {
 }
 
 internal fun MainActivity.homeActions(parent: LinearLayout) {
-    val actions = parent.add(row().pad(sideInset, 12))
+    val names = listOf(t("바로 녹음", "Record"), t("빠른 메모", "Quick note"))
+    val room = (resources.configuration.screenWidthDp - 2 * sideInset - 10) / 2 - 38
+    val wide = names.any { label(it, 15, ink, true).run { paint.measureText(it) } > dp(room) }
+    val actions = parent.add((if (wide) col() else row()).pad(sideInset, 12))
     fun action(symbol: String, title: String, primary: Boolean, run: () -> Unit) {
         val tone = if (primary) paper else ink
         val control = row().apply {
             gravity = Gravity.CENTER
-            minimumHeight = dp(54)
+            minimumHeight = dp(if (wide) 48 else 54)
             contentDescription = title
             background = if (primary) shape(ink, 28) else shape(paper, 28, elapsed)
         }.tap(run)
         control.add(icon(symbol, tone), 21, 21)
         control.add(label(title, 15, tone, true), WRAP, left = 9)
-        actions.fill(control, if (primary) 0 else 10)
+        if (wide) actions.add(control, top = if (primary) 0 else 8)
+        else actions.fill(control, if (primary) 0 else 10)
     }
-    action("wave", t("바로 녹음", "Record"), true) { quickRecord() }
-    action("pen", t("빠른 메모", "Quick note"), false) { openQuick() }
+    action("wave", names[0], true) { quickRecord() }
+    action("pen", names[1], false) { openQuick() }
 }
 
 internal fun MainActivity.widgetGuide() {
@@ -132,7 +136,9 @@ internal fun MainActivity.widgetGuide() {
         .setNegativeButton(t("닫기", "Close"), null).show()
 }
 
-internal fun MainActivity.tutorialPage(index: Int, move: (Int) -> Unit, finish: () -> Unit) {
+private const val TUTORIAL_PAGES = 5
+
+internal fun MainActivity.tutorialPage(index: Int) {
     val pages = listOf(
         t("지금, 하루의 어디쯤인가요?", "Where are you in your day?") to
             t("점 하나가 15분이에요. 지나간 시간은 회색, 노트를 남긴 시간은 테두리로 표시돼요.",
@@ -150,24 +156,29 @@ internal fun MainActivity.tutorialPage(index: Int, move: (Int) -> Unit, finish: 
             t("설정에서 파일로 내보내거나 GitHub 백업을 선택할 수 있어요. 첫 노트를 남겨 보세요.",
                 "Use Settings to export a file or back up to GitHub. Write your first note to begin.")
     )
+    check(pages.size == TUTORIAL_PAGES)
     val p = pages[index]
-    body.add(label("0${index + 1}    /    0${pages.size}", 13, muted, true), top = 26)
+    body.add(label("0${index + 1}    /    0${pages.size}", 13, muted, true), top = 14)
     val art = body.add(card(), top = 16)
     val now = LocalTime.now()
     art.add(dotGrid(Core.slot(now.hour, now.minute), setOf(9, 24, 41)), h = 124)
-    body.add(label(p.first, 25, ink, true), top = 28)
+    body.add(label(p.first, 25, ink, true), top = 24)
     body.add(label(p.second, 17, muted).apply { setLineSpacing(dp(6).toFloat(), 1f) }, top = 14)
-    val next = body.add(row(), top = 30)
+    if (index == 2) body.add(button(t("위젯 추가 방법", "How to add widgets")) { widgetGuide() }, top = 22)
+}
+
+/** Below the scrolling page, so the way on is on screen on every phone and text size. */
+internal fun MainActivity.tutorialActions(parent: LinearLayout, index: Int, move: (Int) -> Unit, finish: () -> Unit) {
+    val next = parent.add(row().pad(sideInset, 12))
     if (index > 0) next.add(button(t("이전", "Back")) { move(-1) }, WRAP)
-    next.fill(if (index == pages.lastIndex) button(t("시작하기", "Get started"), true, finish)
+    next.fill(if (index == TUTORIAL_PAGES - 1) button(t("시작하기", "Get started"), true, finish)
         else button(t("다음", "Next"), true) { move(1) }, if (index > 0) 10 else 0)
-    if (index == 2) item(body, t("위젯 추가 방법", "How to add widgets")) { widgetGuide() }
 }
 
 internal fun MainActivity.dayPage() {
     val days = store.ddays()
     val title = t("D-Day 추가", "Add D-Day")
-    header.add(actionIcon("add", title) { editDay() }, 46, 46)
+    header.add(actionIcon("add", title) { editDay() }, 48, 48)
     if (days.isEmpty()) {
         body.gravity = Gravity.CENTER
         body.add(icon("flag", muted), 62, 62)
@@ -200,7 +211,7 @@ internal fun MainActivity.editDay(day: DDay? = null) {
     listOf("", "#E5E5E5", "#CACACA", "#A9A9A9", "#848484", "#565656", "#222222").forEachIndexed { i, value ->
         val swatch = label(if (i == 0) "×" else "", 18).apply {
             gravity = Gravity.CENTER
-            minHeight = dp(38)
+            minHeight = dp(48)
             contentDescription = value.ifEmpty { t("색상 없음", "No color") }
             background = shape(if (i == 0) panel else Color.parseColor(value), 10)
         }.tap { hex.setText(value) }

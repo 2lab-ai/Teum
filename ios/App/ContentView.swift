@@ -31,6 +31,8 @@ struct ContentView: View {
     @State private var dismissedDDayFailure = 0
     /// The mini-game of the tapped Talk Alarm, shown before recording.
     @State private var alarmGame: MiniGame?
+    /// How many recordings were brought back after the app had been cut off while recording.
+    @State private var recoveredRecordings = 0
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -113,6 +115,15 @@ struct ContentView: View {
             }
         } message: {
             Text(String(format: NSLocalizedString("dday.storage_error.message", comment: ""), ddayManager.storageError ?? ""))
+        }
+        .task { recoveredRecordings = await InterruptedRecordings.save(from: .shared, to: dayNoteManager) }
+        .alert(
+            NSLocalizedString("voice.recovered.title", comment: ""),
+            isPresented: Binding(get: { recoveredRecordings > 0 }, set: { if !$0 { recoveredRecordings = 0 } })
+        ) {
+            Button(NSLocalizedString("button_ok", comment: ""), role: .cancel) {}
+        } message: {
+            Text(NSLocalizedString("voice.recovered.message", comment: ""))
         }
         .fullScreenCover(item: $alarmGame) { game in
             TalkAlarmChallengeView(game: game) {

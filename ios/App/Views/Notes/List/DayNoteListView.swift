@@ -72,23 +72,30 @@ import SwiftUI
                     }
 
                     if validNotes.isEmpty {
-                        VStack(spacing: 16) {
-                            Image(systemName: "square.and.pencil")
-                                .font(.system(size: 24, weight: .medium))
-                                .foregroundStyle(Color.primary)
-                                .frame(width: 58, height: 58)
-                                .background(Color("backgroundSecondary"), in: Circle())
+                        // With large text and the keyboard open this is taller than the room it has.
+                        GeometryReader { proxy in
+                            ScrollView {
+                                VStack(spacing: 16) {
+                                    Image(systemName: "square.and.pencil")
+                                        .font(.system(size: 24, weight: .medium))
+                                        .foregroundStyle(Color.primary)
+                                        .frame(width: 58, height: 58)
+                                        .background(Color("backgroundSecondary"), in: Circle())
 
-                            Text(NSLocalizedString("notes_no_notes_yet", comment: ""))
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(Color.primary)
+                                    Text(NSLocalizedString("notes_no_notes_yet", comment: ""))
+                                        .font(.title3.weight(.semibold))
+                                        .foregroundStyle(Color.primary)
+                                        .multilineTextAlignment(.center)
 
-                            Text(NSLocalizedString("notes_tap_plus_create", comment: ""))
-                                .font(.body)
-                                .foregroundColor(.secondary)
-                                .multilineTextAlignment(.center)
+                                    Text(NSLocalizedString("notes_tap_plus_create", comment: ""))
+                                        .font(.body)
+                                        .foregroundColor(.secondary)
+                                        .multilineTextAlignment(.center)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                            }
+                            .scrollBounceBehavior(.basedOnSize)
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         ScrollView {
                             LazyVStack(spacing: 6) {

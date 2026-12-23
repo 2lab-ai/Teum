@@ -17,10 +17,47 @@ struct LiveVoiceCaptureTests {
         return buffer
     }
 
+    private func recordings() throws -> (root: URL, take: URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("teum-voice-" + UUID().uuidString)
+        let folder = root.appendingPathComponent("AudioRecordings")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return (root, folder.appendingPathComponent("recording_\(UUID().uuidString).m4a"))
+    }
+
+    /// The files on disk at the moment of a kill are the files of a writer that was never closed.
+    @Test("A killed app loses nothing it recorded, twice in a row, and a kept take does not come back")
+    func killed() throws {
+        let (live, url) = try recordings()
+        let root = live.appendingPathExtension("after")
+        defer { for folder in [live, root] { try? FileManager.default.removeItem(at: folder) } }
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        let take = try VoicePCMWriter(url: url, format: format)
+        for _ in 0..<80 { take.consume(try pcm(0.3, format: format)) }
+        try FileManager.default.copyItem(at: live, to: root)
+        let folder = root.appendingPathComponent("AudioRecordings")
+        let cut = folder.appendingPathComponent(url.lastPathComponent)
+        #expect((try? AVAudioFile(forReading: cut)) == nil, "the m4a alone is lost")
+        #expect(RecordingJournal.interrupted(in: folder, except: cut).isEmpty, "a running take is left alone")
+        for _ in 0..<2 {
+            let found = RecordingJournal.interrupted(in: folder)
+            #expect(found.map(\.url.lastPathComponent) == [url.lastPathComponent])
+            #expect((7.5 ... 8.3).contains(try #require(found.first).duration))
+        }
+        let sound = try AVAudioFile(forReading: cut)
+        let decoded = try #require(AVAudioPCMBuffer(pcmFormat: sound.processingFormat, frameCapacity: AVAudioFrameCount(sound.length)))
+        try sound.read(into: decoded)
+        #expect(VoicePCMWriter.power(of: decoded) > -20)
+        RecordingJournal.remove(for: cut)
+        #expect(RecordingJournal.interrupted(in: folder).isEmpty)
+        #expect(FileManager.default.fileExists(atPath: cut.path))
+        take.close()
+        #expect(RecordingJournal.duration(of: url) != nil)
+    }
+
     @Test("One PCM feed drives the meter, recognition and playable AAC with pause gaps removed")
     func stream() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
-        defer { try? FileManager.default.removeItem(at: url) }
+        let (root, url) = try recordings()
+        defer { try? FileManager.default.removeItem(at: root) }
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
         let take = try VoicePCMWriter(url: url, format: format)
         let quiet = try pcm(0, format: format)
@@ -120,8 +157,8 @@ struct LiveVoiceCaptureTests {
 
     @Test("Capture refuses an incompatible PCM source before the encoder or Speech sees it")
     func wrongFormat() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
-        defer { try? FileManager.default.removeItem(at: url) }
+        let (root, url) = try recordings()
+        defer { try? FileManager.default.removeItem(at: root) }
         let mono = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
         let stereo = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
         #expect(throws: AudioRecordingError.self) { try VoicePCMWriter(url: url, format: stereo) }

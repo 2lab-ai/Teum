@@ -90,6 +90,7 @@ final class VoicePCMWriter: @unchecked Sendable {
     let url: URL
     private let lock = NSLock()
     private var file: AVAudioFile?
+    private let journal: RecordingJournal?
     private var speechInput: ((AVAudioPCMBuffer) -> Void)?
     private var meter = Snapshot()
     private var frames: Int64 = 0
@@ -105,6 +106,7 @@ final class VoicePCMWriter: @unchecked Sendable {
             AVNumberOfChannelsKey: 1,
             AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
         ], commonFormat: .pcmFormatFloat32, interleaved: false)
+        journal = RecordingJournal(take: url, sampleRate: format.sampleRate)
     }
 
     var snapshot: Snapshot { lock.withLock { meter } }
@@ -127,6 +129,7 @@ final class VoicePCMWriter: @unchecked Sendable {
                     throw AudioRecordingError.conversionFailed
                 }
                 try file.write(from: pcm)
+                journal?.append(pcm)
             } catch {
                 meter.failed = true
                 return
@@ -152,6 +155,7 @@ final class VoicePCMWriter: @unchecked Sendable {
         lock.withLock {
             speechInput = nil
             file = nil // Finalize the AAC container before reopening for validation.
+            journal?.close()
         }
     }
 

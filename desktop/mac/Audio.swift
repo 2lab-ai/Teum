@@ -157,8 +157,21 @@ final class Audio {
                 }
             }
         case "commit":
+            // The note now owns the file. Until here a crash can still bring the take back.
+            if let name, let file = safeFile(name) { RecordingJournal.remove(for: file) }
             if let name, name == unsaved?.lastPathComponent { unsaved = nil }
             complete(ok)
+        case "recover":
+            // After a crash, a forced quit or a power cut: the takes that never reached a note.
+            let active = [capture?.url, unsaved].compactMap { $0 }
+            guard active.isEmpty else { return complete(["ok": true, "recordings": []]) }
+            Task {
+                let takes = await Task.detached { [folder] in RecordingJournal.interrupted(in: folder) }.value
+                complete(["ok": true, "recordings": takes.map {
+                    ["name": $0.url.lastPathComponent, "duration": $0.duration,
+                     "date": Int64($0.date.timeIntervalSince1970 * 1000)] as [String: Any]
+                }])
+            }
         case "stopPlayback":
             player?.stop()
             complete(ok)
@@ -170,6 +183,7 @@ final class Audio {
                 player?.stop()
                 do { try FileManager.default.removeItem(at: file) }
                 catch { return complete(["ok": false, "error": "녹음을 지우지 못했어요."]) }
+                RecordingJournal.remove(for: file)
                 unsaved = nil
                 complete(ok)
             } else {

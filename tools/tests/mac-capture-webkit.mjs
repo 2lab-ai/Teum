@@ -119,7 +119,9 @@ async function exercise(width, height, notchWidth, colorScheme, platform) {
                 result = {name:'USB 마이크'};
                 break;
               case 'settings': fixture.openedPane = message.name; break;
-              case 'commit': case 'play': case 'stopPlayback': break;
+              case 'recover': result = {recordings:fixture.lost || []}; break;
+              case 'commit': (fixture.commits ||= []).push(message.name); break;
+              case 'play': case 'stopPlayback': break;
               default: fixture.errors.push('Unsupported record action');
             }
           } else if (message.op !== 'window') {
@@ -321,6 +323,26 @@ async function exercise(width, height, notchWidth, colorScheme, platform) {
       await shot('mic-denied',['#micRecovery button','#micRecovery .icon']);
       await click('#micRecovery [data-action="micSettings"]');
       assert.equal((await current()).openedPane,'mic');
+    }
+    if (width === 662 && !notchWidth && platform === 'macOS') {
+      // The app was killed twice: once with a take the journal does not know, once right after its note was saved.
+      const lost = randomUUID().toUpperCase() + '.wav';
+      await writeFile(join(home,'attachments',lost), data);
+      const began = Date.now() - 3600_000;
+      await page.addInitScript(lost => { window.testAudio.lost = lost; },
+        [{name:lost,duration:61.5,date:began}, {name:session,duration:5,date:began}]);
+      await page.reload();
+      await page.waitForFunction(() => !!window.resolveTranscript);
+      await complete({text:'꺼지기 전에 한 말'});
+      // It is an hour old, so it is not the latest note.
+      for (let i = 0; i < 50 && !notes().find(n => n.audio === lost)?.text; i++) await page.waitForTimeout(100);
+      const back = notes().find(n => n.audio === lost);
+      assert.equal(notes().length,2);
+      assert.equal(notes().filter(n => n.audio === session).length,1);
+      assert.equal(back.text,'꺼지기 전에 한 말');
+      assert.ok(Math.abs(new Date(back.date) - began) < 1000, back.date);
+      assert.deepEqual((await current()).commits,[lost,session]);
+      assert.deepEqual((await current()).errors,[]);
     }
     assert.deepEqual(errors,[]);
   } finally {

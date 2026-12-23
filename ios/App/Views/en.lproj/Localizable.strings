@@ -890,3 +890,5 @@
 "The backup is damaged, unsupported or cannot be verified." = "The backup is damaged, unsupported or cannot be verified.";
 "An attachment could not be verified. Sync will retry." = "An attachment could not be verified. Sync will retry.";
 "Notes or the connection changed during sync. Please retry." = "Notes or the connection changed during sync. Please retry.";
+"voice.recovered.title" = "Recording recovered";
+"voice.recovered.message" = "The sound recorded before the app was cut off is saved in a note.";

@@ -16,18 +16,18 @@ import SwiftUI
 
         var body: some View {
             Section(NSLocalizedString("settings_section_calendar", comment: "")) {
-                HStack {
-                    Image(systemName: "calendar")
-                    Picker(NSLocalizedString("settings_holiday_country", comment: ""), selection: Binding(
-                        get: { holidayService.selectedCountry },
-                        set: { holidayService.selectCountry($0) }
-                    )) {
-                        ForEach(holidayService.availableCountries, id: \.code) { country in
-                            Text(country.name).tag(country.code)
-                        }
+                Picker(selection: Binding(
+                    get: { holidayService.selectedCountry },
+                    set: { holidayService.selectCountry($0) }
+                )) {
+                    ForEach(holidayService.availableCountries, id: \.code) { country in
+                        Text(languageManager.appLocale.localizedString(forRegionCode: country.code) ?? country.name)
+                            .tag(country.code)
                     }
-                    .pickerStyle(.menu)
+                } label: {
+                    Label(NSLocalizedString("settings_holiday_country", comment: ""), systemImage: "calendar")
                 }
+                .pickerStyle(.menu)
 
                 Text(NSLocalizedString("settings_holiday_description", comment: ""))
                     .font(.caption)

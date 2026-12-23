@@ -51,6 +51,7 @@ function installBridge(host) {
     else if (msg.op === 'search') result = { ...snapshot, notes: snapshot.notes.filter(n => n.text.includes(msg.query)) };
     else if (msg.op === 'window' && msg.action === 'resize') result = { ok: true };
     else if (msg.op === 'record' && ['play', 'stopPlayback'].includes(msg.action)) result = { ok: true };
+    else if (msg.op === 'record' && msg.action === 'recover') result = { ok: true, recordings: [] };
     else if (msg.op === 'record' && msg.action === 'start') result = { error: '마이크 사용을 허용해 주세요.' };
     else if (msg.op === 'save') result = { error: '메모를 저장하지 못했어요.' };
     else {
@@ -183,7 +184,7 @@ async function run(browser, colorScheme, width, notchWidth) {
       if (!expanded) await click('#expand > .row:first-child');
     } else await click('#expand > .row:first-child');
     await shot(empty ? 'empty' : 'home', '#home');
-    check(await page.evaluate(() => !window.calls.some(m => m.op === 'record')), 'expansion triggered recording');
+    check(await page.evaluate(() => !window.calls.some(m => m.op === 'record' && m.action !== 'recover')), 'expansion triggered recording');
     check(await page.evaluate(() => document.activeElement.id === 'quick'), 'click did not focus the composer');
   };
   try {

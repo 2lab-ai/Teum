@@ -32,6 +32,7 @@ struct CapturePacket: Sendable {
 /// Confined to LiveCapture. Encoding and measuring never run on the realtime tap or UI thread.
 final class CaptureWriter {
     private var file: AVAudioFile?
+    private let journal: RecordingJournal?
     private let format: AVAudioFormat
     private var frames: Int64 = 0
     private var lastSignal: Int64 = 0
@@ -48,6 +49,7 @@ final class CaptureWriter {
         ], commonFormat: .pcmFormatFloat32, interleaved: false)
         self.file = file
         format = file.processingFormat
+        journal = RecordingJournal(take: url, sampleRate: sampleRate)
     }
 
     func append(_ packet: CapturePacket) throws -> AVAudioPCMBuffer {
@@ -62,6 +64,7 @@ final class CaptureWriter {
             sum += Double(value) * Double(value)
         }
         try file.write(from: buffer)
+        journal?.append(buffer)
         frames += Int64(buffer.frameLength)
         let db = 10 * log10(max(1e-10, sum / Double(buffer.frameLength)))
         // Judge individual windows. A short phrase in a long, quiet take must still be transcribed.
@@ -74,7 +77,9 @@ final class CaptureWriter {
     func finish() throws {
         guard let url = file?.url else { throw CocoaError(.fileWriteUnknown) }
         file = nil // Close and flush AAC, including on macOS 13 where close() is unavailable.
-        guard frames > 0, try AVAudioFile(forReading: url).length > 0 else {
+        journal?.close()
+        // A full disk can spoil the last write of the m4a. The journal still has the sound.
+        guard frames > 0, RecordingJournal.restore(url) != nil else {
             throw CocoaError(.fileWriteUnknown)
         }
     }
@@ -324,5 +329,6 @@ actor LiveCapture {
         endPreview()
         writer = nil
         try? FileManager.default.removeItem(at: url)
+        RecordingJournal.remove(for: url)
     }
 }

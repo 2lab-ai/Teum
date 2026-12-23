@@ -73,6 +73,7 @@ struct DiaryCardView: View {
                 Text(dayNumber)
                     .font(.system(.title, design: .rounded, weight: .semibold))
                     .monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.5)
                     .foregroundColor(isFutureNote ? .secondary : .primary)
 
                 // Holiday indicator
@@ -94,11 +95,13 @@ struct DiaryCardView: View {
             Button(action: { onTimeClick?(note.date) }, label: {
                 HStack(spacing: 4) {
                     Image(systemName: "clock")
-                        .font(.system(size: 12))
+                        .font(.caption)
                     Text(timeString(from: note.date))
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.footnote.weight(.medium))
                 }
                 .foregroundColor(.secondary)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             })
             .buttonStyle(PlainButtonStyle())
 
@@ -159,7 +162,7 @@ struct DiaryCardView: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 16))
                 .foregroundColor(.secondary)
-                .frame(width: 30, height: 30)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
     }

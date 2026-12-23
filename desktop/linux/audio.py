@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from uuid import uuid4
+import os
 import re
 import wave
 
@@ -13,13 +14,45 @@ def failure(reason):
     return {"ok": False, "error": reason}
 
 
+RATE = 24000
+NAME = re.compile(r"[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}"
+                  r"\.(?:wav|m4a|mp3|aac|caf|ogg|opus|webm|mp4|flac|3gp|amr|oga|aiff|m4b)")
+
+
 def playable(folder, name):
-    if not isinstance(name, str) or not re.fullmatch(
-        r"[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}\.(?:wav|m4a|mp3|aac|caf|ogg|opus|webm|mp4|flac|3gp|amr|oga|aiff|m4b)", name
-    ):
+    if not isinstance(name, str) or not NAME.fullmatch(name):
         return None
     path = folder / name
     return path if path.is_file() and not path.is_symlink() else None
+
+
+def restore(path, folder):
+    """Put a cut-off take into the attachments, with the length its samples really have.
+
+    wavenc writes the lengths into the header only at the end, so a killed recorder leaves zeros there.
+    The original stays in the capture folder until a note owns the take."""
+    part = path.with_suffix(".part")
+    try:
+        data = path.read_bytes()
+        start = data.find(b"data", 12) if data[:4] == b"RIFF" else -1
+        samples = data[start + 8:] if start > 0 else b""
+        samples = samples[:len(samples) // 2 * 2]
+        duration = len(samples) / 2 / RATE
+        if duration < 0.3 or not NAME.fullmatch(path.name):
+            path.unlink(missing_ok=True)
+            return None
+        # The take began this long before its last write.
+        date = int((path.stat().st_mtime - duration) * 1000)
+        with wave.open(str(part), "wb") as fixed:
+            fixed.setnchannels(1)
+            fixed.setsampwidth(2)
+            fixed.setframerate(RATE)
+            fixed.writeframes(samples)
+        part.replace(folder / path.name)
+        return {"name": path.name, "duration": duration, "date": date}
+    except (OSError, wave.Error):
+        part.unlink(missing_ok=True)
+        return None
 
 
 class Audio:
@@ -27,8 +60,13 @@ class Audio:
         self.folder = Path(home) / "attachments"
         if Path(home).is_symlink() or self.folder.is_symlink():
             raise OSError("Invalid data path")
-        self.unsaved = None
+        self.unsaved = self.broken = None
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # A take stays here until it is complete. Whatever is left at the next start was cut off.
+        self.capture = Path(home) / "capture"
+        if self.capture.is_symlink():
+            raise OSError("Invalid data path")
+        self.capture.mkdir(mode=0o700, exist_ok=True)
         self.pipeline = self.bus = self.path = self.timer = self.pending = None
         self.mode = None
 
@@ -69,7 +107,15 @@ class Audio:
         if bus != self.bus:
             return
         gst = self.gst
-        if message.type == gst.MessageType.ERROR:
+        if self.mode in ("recording", "saving") and (message.type == gst.MessageType.ERROR or
+                                                     message.type == gst.MessageType.EOS and self.mode == "recording"):
+            # An unplugged microphone ends the take. What it recorded stays.
+            path, stopping = self.path, self.mode == "saving"
+            self._clear()
+            self.broken = restore(path, self.folder)
+            if stopping:
+                self._complete(self._publish_broken())
+        elif message.type == gst.MessageType.ERROR:
             self._clear(discard=True)
             self._complete(failure("오디오 장치와 GStreamer 플러그인을 확인해 주세요."))
         elif message.type == gst.MessageType.STATE_CHANGED and message.src == self.pipeline:
@@ -91,16 +137,33 @@ class Audio:
                     duration = audio.getnframes() / audio.getframerate()
                 if duration <= 0:
                     raise wave.Error("empty recording")
-                self.unsaved = path
+                # Both names lead to one file until the note is saved.
+                saved = self.folder / path.name
+                os.link(path, saved)
+                self.unsaved = saved
                 self._complete({"ok": True, "name": path.name, "duration": duration})
             except (OSError, EOFError, wave.Error, ZeroDivisionError):
                 path.unlink(missing_ok=True)
                 self._complete(failure("녹음 파일을 저장하지 못했어요."))
 
+    def _publish_broken(self):
+        take, self.broken = self.broken, None
+        if not take:
+            return failure("녹음이 중단됐어요. 입력 장치를 확인하세요.")
+        self.unsaved = self.folder / take["name"]
+        return {"ok": True, "interrupted": True, "name": take["name"], "duration": take["duration"]}
+
     def handle(self, request, complete):
         action = request.get("action")
         name = request.get("name")
+        if action == "recover":
+            if self.busy:
+                return complete({"ok": True, "recordings": []})
+            files = sorted(self.capture.glob("*.wav"), key=lambda path: path.stat().st_mtime)
+            return complete({"ok": True, "recordings": [take for path in files if (take := restore(path, self.folder))]})
         if action == "commit":
+            if isinstance(name, str) and NAME.fullmatch(name):
+                (self.capture / name).unlink(missing_ok=True)
             if self.unsaved and self.unsaved.name == name:
                 self.unsaved = None
             return complete({"ok": True})
@@ -115,6 +178,7 @@ class Audio:
                 self._clear()
                 try:
                     self.unsaved.unlink()
+                    (self.capture / name).unlink(missing_ok=True)
                     self.unsaved = None
                 except OSError:
                     return complete(failure("녹음을 지우지 못했어요."))
@@ -122,6 +186,8 @@ class Audio:
                 self.cancel()
             return complete({"ok": True})
         if action == "stop":
+            if self.broken:
+                return complete(self._publish_broken())
             if self.mode != "recording":
                 return complete(failure("녹음 중이 아니에요."))
             self.mode, self.pending = "saving", complete
@@ -139,10 +205,11 @@ class Audio:
             self.gst = Gst
             self._clear()
             if action == "start":
-                self.path = self.folder / (str(uuid4()).upper() + ".wav")
+                self.broken = None
+                self.path = self.capture / (str(uuid4()).upper() + ".wav")
                 self.pipeline = Gst.parse_launch(
                     "autoaudiosrc ! audioconvert ! audioresample ! "
-                    "audio/x-raw,format=S16LE,rate=24000,channels=1 ! wavenc ! filesink name=output"
+                    "audio/x-raw,format=S16LE,rate=%d,channels=1 ! wavenc ! filesink name=output" % RATE
                 )
                 self.pipeline.get_by_name("output").set_property("location", str(self.path))
                 self.mode, self.pending = "starting", complete
@@ -173,7 +240,6 @@ class Audio:
 def transcribe(folder, name):
     """Use only an installed Vosk model. Path-based loading never fetches a model."""
     import json
-    import os
     path = playable(folder, name)
     if not path:
         return failure("녹음을 찾을 수 없어요.")

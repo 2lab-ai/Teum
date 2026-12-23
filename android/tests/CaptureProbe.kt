@@ -90,7 +90,22 @@ private fun savedNote() {
     check(complete.withRecognition(take, "늦은 결과") == null)
 }
 
+private fun journal() {
+    // ffprobe reads the same bytes as aac, 16000 Hz, mono.
+    val frames = listOf(1, 7, 400, 8184).map { size -> ByteArray(size) { (it * 31 + size).toByte() } }
+    val whole = frames.fold(ByteArray(0)) { all, frame -> all + Adts.header(frame.size, CAPTURE_RATE) + frame }
+    fun read(data: ByteArray) = Adts.frames(data).map { data.copyOfRange(it.first, it.last + 1) }
+    check(read(whole).zip(frames).all { (a, b) -> a.contentEquals(b) } && read(whole).size == frames.size)
+    // Killed in the middle of a frame, in the middle of a header and before the first frame.
+    check(read(whole.copyOf(whole.size - 1)).size == 3)
+    check(read(whole.copyOf(7 + 1 + 5)).size == 1)
+    check(read(ByteArray(0)).isEmpty() && read(whole.copyOf(6)).isEmpty() && read(ByteArray(64)).isEmpty())
+    check(runCatching { Adts.header(8185, CAPTURE_RATE) }.isFailure && runCatching { Adts.header(10, 16_001) }.isFailure)
+    check(Adts.config(16_000).contentEquals(byteArrayOf(0x14, 0x08)))
+}
+
 fun main() {
+    journal()
     check(voiceTime(0) == "00:00" && voiceTime(65_999) == "01:05" && voiceTime(7_267_000) == "2:01:07")
     check(voiceTime(voiceDuration(17.95, 18_014L)) == "00:18")
     check(voiceTime(voiceDuration(17.95, null)) == "00:17")

@@ -40,9 +40,11 @@ struct AudioProbe {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("teum-audio-probe-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
+        let takes = root.appendingPathComponent("attachments")
+        try FileManager.default.createDirectory(at: takes, withIntermediateDirectories: true)
         for rate in [16_000.0, 44_100, 48_000] {
             for amplitude: Float in [0, 0.2] {
-                let url = root.appendingPathComponent(UUID().uuidString + ".m4a")
+                let url = takes.appendingPathComponent(UUID().uuidString + ".m4a")
                 let writer = try CaptureWriter(url: url, sampleRate: rate)
                 for _ in 0..<25 { _ = try writer.append(packet(0, rate: rate)) }
                 precondition(writer.weak && writer.silent && writer.levels.allSatisfy { $0 <= -90 })
@@ -84,11 +86,57 @@ struct AudioProbe {
         preview.update("after stop", id: second)
         precondition(preview.text == text2 + " 이어쓰기")
         let audio = try Audio(home: root)
+        try await recovery(root: root, audio: audio)
         for action in ["pause", "resume", "stop", "transcribe", "play", "selectInput"] {
             audio.handle(action: action, name: "../bad.m4a") { result in
                 precondition(result["ok"] as? Bool == false)
             }
         }
-        print("Teum capture: 6 AAC round trips, mono/stereo, silence, levels, short speech, URL and stale result checks passed")
+        print("Teum capture: 6 AAC round trips, takes recovered after a kill, mono/stereo, silence, levels, short speech, URL and stale result checks passed")
+    }
+
+    /// The files on disk at the moment of a kill are the files of a writer that was never closed.
+    private static func recovery(root: URL, audio: Audio) async throws {
+        func ask(_ action: String, _ name: String? = nil) async -> [String: Any] {
+            await withCheckedContinuation { done in audio.handle(action: action, name: name) { value in
+                nonisolated(unsafe) let value = value
+                done.resume(returning: value)
+            } }
+        }
+        let files = FileManager.default
+        let takes = root.appendingPathComponent("attachments"), journals = root.appendingPathComponent("capture")
+        for file in try files.contentsOfDirectory(at: takes, includingPropertiesForKeys: nil) { RecordingJournal.remove(for: file) }
+        let before = try files.contentsOfDirectory(atPath: journals.path)
+        precondition(before.isEmpty, "\(before)")
+
+        let live = root.appendingPathComponent("live/attachments")
+        try files.createDirectory(at: live, withIntermediateDirectories: true)
+        let name = UUID().uuidString + ".m4a", short = UUID().uuidString + ".m4a"
+        let writer = try CaptureWriter(url: live.appendingPathComponent(name), sampleRate: 48_000)
+        let tap = try CaptureWriter(url: live.appendingPathComponent(short), sampleRate: 48_000)
+        for _ in 0..<80 { _ = try writer.append(packet(0.2, rate: 48_000)) }
+        _ = try tap.append(packet(0.2, rate: 48_000))
+        for (from, to) in [(live, takes), (live.deletingLastPathComponent().appendingPathComponent("capture"), journals)] {
+            for file in try files.contentsOfDirectory(at: from, includingPropertiesForKeys: nil) {
+                try files.copyItem(at: file, to: to.appendingPathComponent(file.lastPathComponent))
+            }
+        }
+        precondition((try? AVAudioFile(forReading: takes.appendingPathComponent(name))) == nil, "The killed m4a must be unreadable")
+        for _ in 0..<2 { // A second crash before the note is saved changes nothing.
+            let found = await ask("recover")["recordings"] as! [[String: Any]]
+            precondition(found.count == 1 && found[0]["name"] as? String == name, "\(found)")
+            let seconds = found[0]["duration"] as! Double
+            precondition(seconds > 7.5 && seconds < 8.3, "\(seconds)")
+        }
+        let file = try AVAudioFile(forReading: takes.appendingPathComponent(name))
+        let sound = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+        try file.read(into: sound)
+        precondition(CapturePacket(sound)!.samples.contains { abs($0) > 0.1 })
+        precondition(!files.fileExists(atPath: takes.appendingPathComponent(short).path), "Nothing worth keeping was recorded")
+        _ = await ask("commit", name)
+        let left = await ask("recover")["recordings"] as! [[String: Any]]
+        precondition(left.isEmpty && files.fileExists(atPath: takes.appendingPathComponent(name).path))
+        try writer.finish()
+        try tap.finish()
     }
 }

@@ -137,6 +137,35 @@ import SwiftUI
         }
     }
 
+    /// Puts the takes that a crash or an empty battery cut off into notes, at the time they were made.
+    @MainActor
+    enum InterruptedRecordings {
+        static func save(from audio: AudioRecordingService, to manager: DayNoteManager) async -> Int {
+            var saved = 0
+            for take in await audio.interruptedRecordings() {
+                if manager.loadAudioRecordings().contains(where: { $0.fileName == take.fileName }) {
+                    audio.keptInterrupted(take)
+                    continue
+                }
+                let recording = AudioRecording(id: take.id, noteId: UUID(), fileName: take.fileName,
+                                               duration: take.duration, fileSize: take.fileSize, createdAt: take.createdAt)
+                let note = DayNote(id: recording.noteId, date: take.createdAt, text: "", audioRecordingIds: [take.id],
+                                   transcriptionStatus: .pending)
+                manager.saveAudioRecordingDirectly(recording)
+                guard manager.loadAudioRecordings().contains(where: { $0.id == take.id }), manager.saveNote(note)
+                else { continue }
+                audio.keptInterrupted(take)
+                saved += 1
+                SavedVoiceTranscription.enqueue(audio.audioFileURL(for: take), note: note, recording: recording, manager: manager)
+            }
+            if saved > 0 {
+                manager.objectWillChange.send()
+                _ = manager.loadNotes()
+            }
+            return saved
+        }
+    }
+
     /// The saved note owns the result. A subsequent take or dismissal cannot cancel it.
     @MainActor
     enum SavedVoiceTranscription {
