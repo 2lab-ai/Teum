@@ -56,9 +56,10 @@ function notify(message, stay = false) {
   box.hidden = false;
   if (!stay) toastTimer = setTimeout(() => { box.hidden = true; }, 3600);
 }
-// Nobody is waiting for a message that Teum starts by itself. It stays until the person touches Teum.
+// Nobody is waiting for a message that Teum starts by itself. It stays until the person uses the open panel.
+// The click that opens the panel comes before anyone could read it.
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => {
-  if ($('toast').dataset.stay === 'true') $('toast').hidden = true;
+  if (opened && $('toast').dataset.stay === 'true') $('toast').hidden = true;
 }, true);
 function report(error) {
   if ($('editor').open) {
@@ -1180,7 +1181,7 @@ async function recoverRecordings() {
     await record('commit', name);
   }
   // Teum starts folded, and messages are inside the panel.
-  if (failed || added.length) present(true);
+  if (failed || added.length) present(true, false);
   if (failed) notify('녹음 ' + failed + '개를 아직 되살리지 못했어요. 저장 공간을 확인하고 Teum을 다시 켜세요.', true);
   else if (added.length) notify('Teum이 꺼지기 전까지의 녹음 ' + added.length + '개를 되살렸어요.', true);
   for (const name of added) run(transcribe(state.notes.find(note => note.audio === name)));

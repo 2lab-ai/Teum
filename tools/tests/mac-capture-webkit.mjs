@@ -338,9 +338,16 @@ async function exercise(width, height, notchWidth, colorScheme, platform) {
       assert.equal(await page.locator('#toast').isVisible(),true);
       assert.match(await page.locator('#toast').textContent(),/녹음 1개를 되살렸어요/);
       await shot('recovered',['#toast']);
-      await click('#collapse');
+      // Working in another app folds the panel. The click that opens it again is not a sign that it was read.
+      const folded = () => page.waitForFunction(() => document.getElementById('panel').hidden);
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      await folded();
       await click('#expand');
+      assert.equal(await page.locator('#toast').isVisible(),true);
+      await click('#panel nav [data-tab="home"]');
       assert.equal(await page.locator('#toast').isVisible(),false);
+      await click('#collapse');
+      await folded();
       await complete({text:'꺼지기 전에 한 말'});
       // It is an hour old, so it is not the latest note.
       for (let i = 0; i < 50 && !notes().find(n => n.audio === lost)?.text; i++) await page.waitForTimeout(100);
@@ -358,6 +365,9 @@ async function exercise(width, height, notchWidth, colorScheme, platform) {
       assert.equal(await page.locator('#toast').isVisible(),true);
       assert.match(await page.locator('#toast').textContent(),/녹음 1개를 아직 되살리지 못했어요/);
       await shot('not-recovered',['#toast']);
+      // Teum opened by itself, so it folds like after a glance, without a click.
+      await page.evaluate(() => document.getElementById('island').dispatchEvent(new MouseEvent('mouseleave')));
+      await folded();
       // Transcription can fail while the message is still unread. Keep both.
       const second = randomUUID().toUpperCase() + '.wav';
       await writeFile(join(home,'attachments',second), data);
@@ -368,7 +378,7 @@ async function exercise(width, height, notchWidth, colorScheme, platform) {
       await until('toast','음성 인식을 사용할 수 없어요.');
       await page.waitForTimeout(4500);
       assert.equal(await page.locator('#toast').isVisible(),true);
-      assert.match(await page.locator('#toast').textContent(),/녹음 1개를 되살렸어요/);
+      assert.match(await page.locator('#toast').textContent(),/녹음 1개를 되살렸어요.*음성 인식을 사용할 수 없어요/);
       await shot('recovered-not-transcribed',['#toast']);
     }
     assert.deepEqual(errors,[]);
