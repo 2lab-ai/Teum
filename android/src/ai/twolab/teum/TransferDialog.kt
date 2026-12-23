@@ -181,8 +181,8 @@ internal class GitHubDialog(activity: Activity, private val refresh: () -> Unit,
                 "No accessible backup found. Check repository access if you already have one."))
         }
         if (account.unverified > 0) {
-            panel.explain(t("확인하지 못한 저장소가 ${account.unverified}개 있어요. Contents 권한과 백업 파일을 확인하세요.",
-                "Could not verify ${account.unverified} repositories. Check Contents access and the backup files."))
+            panel.explain(t("확인하지 못한 저장소가 ${account.unverified}개 있어요. 방금 만든 백업이면 잠시 뒤 다시 찾아 보세요. 계속 보이지 않으면 토큰이 그 저장소를 읽을 수 있는지 확인하세요.",
+                "Could not verify ${account.unverified} repositories. If you just made the backup, search again in a moment. If it stays missing, check that the token can read it."))
         }
         for (repo in options) {
             if (repo == null) {

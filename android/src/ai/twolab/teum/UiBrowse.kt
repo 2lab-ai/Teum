@@ -39,11 +39,11 @@ internal fun MainActivity.monthGrid(all: List<Note>) {
     val today = LocalDate.now()
     val first = selected.withDayOfMonth(1)
     val title = body.add(row(), top = 8)
-    title.add(actionIcon("back", t("이전 달", "Previous month")) { jump(selected.minusMonths(1)) }, 44, 44)
+    title.add(actionIcon("back", t("이전 달", "Previous month")) { jump(selected.minusMonths(1)) }, 48, 48)
     title.fill(label(first.format(DateTimeFormatter.ofPattern(t("yyyy년 M월", "MMM yyyy"), locale)),
         17, ink, true).apply { gravity = Gravity.CENTER }.pad(0, 10).tap { pickDate(selected, ::jump) })
-    title.add(actionIcon("next", t("다음 달", "Next month")) { jump(selected.plusMonths(1)) }, 44, 44)
-    title.add(label(t("오늘", "Today"), 14, ink, true).pad(6, 12).tap { jump(today) }, WRAP)
+    title.add(actionIcon("next", t("다음 달", "Next month")) { jump(selected.plusMonths(1)) }, 48, 48)
+    title.add(label(t("오늘", "Today"), 14, ink, true).pad(6, 16).tap { jump(today) }, WRAP)
     val names = body.add(row())
     weekdays().forEach { day ->
         names.fill(label(day.getDisplayName(TextStyle.SHORT, locale), 12, muted).apply {
@@ -63,7 +63,7 @@ internal fun MainActivity.monthGrid(all: List<Note>) {
                 val textColor = if (active) paper else if (day.dayOfWeek == DayOfWeek.SUNDAY || holiday(day)) muted else ink
                 val cell = col().apply {
                     gravity = Gravity.CENTER
-                    minimumHeight = dp(46)
+                    minimumHeight = dp(48)
                     isSelected = active
                     contentDescription = dayText(day) + " · " + (count[day] ?: 0)
                     if (active) background = shape(ink, 13)
@@ -150,7 +150,7 @@ private fun MainActivity.filterDialog(f: Filters) {
     weekdays().forEach { day ->
         val tile = label(day.getDisplayName(TextStyle.NARROW, locale), 14, ink, true).apply {
             gravity = Gravity.CENTER
-            minHeight = dp(42)
+            minHeight = dp(48)
         }
         fun color() {
             val set = day.value in days

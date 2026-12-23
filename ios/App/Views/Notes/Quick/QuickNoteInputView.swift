@@ -153,6 +153,8 @@ struct QuickNoteInputView: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 5)
         .background(inputBackground)
+        // The bar is one line high. Larger text and symbols would overlap each other in it.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         #if !EXTENSION
             .disabled(state.isSaving || state.isProcessingMedia)
         #endif

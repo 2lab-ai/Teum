@@ -13,8 +13,8 @@ import java.time.format.DateTimeFormatter
 internal fun MainActivity.notePage() {
     header.add(actionIcon("search", t("검색", "Search")) {
         search = Filters(); pageLimit = 40; render()
-    }, 46, 46)
-    header.add(actionIcon("add", t("노트 추가", "New note")) { editNote() }, 46, 46)
+    }, 48, 48)
+    header.add(actionIcon("add", t("노트 추가", "New note")) { editNote() }, 48, 48)
     fun append(list: List<Attachment>) {
         photos += list
         render()
@@ -28,10 +28,10 @@ internal fun MainActivity.notePage() {
         media.photos(::append)
     }.apply {
         setOnLongClickListener { media.paste(::append); true }
-    }, 44, 46)
-    input.add(actionIcon("paste", t("사진 붙여넣기", "Paste image")) { media.paste(::append) }, 44, 46)
-    input.fill(compose, 3)
-    val trailing = input.add(row(), 46, 46, left = 4)
+    }, 48, 48)
+    input.add(actionIcon("paste", t("사진 붙여넣기", "Paste image")) { media.paste(::append) }, 48, 48)
+    input.fill(compose)
+    val trailing = input.add(row(), 48, 48)
     var showingSend: Boolean? = null
     fun update() {
         val send = draft.isNotBlank() || photos.isNotEmpty()
@@ -46,7 +46,7 @@ internal fun MainActivity.notePage() {
             else if (store.save(Note(text = draft.trim(), attachments = photos))) {
                 draft = ""; photos = emptyList(); selected = LocalDate.now(); render()
             }
-        }, 46, 46)
+        }, 48, 48)
     }
     compose.watch { draft = it; update() }
     update()
@@ -55,14 +55,16 @@ internal fun MainActivity.notePage() {
         Media.delete(this, it)
         render()
     })
-    val modes = body.add(row().apply { background = shape(panel, 24) }.pad(4), top = 16)
-    listOf(t("목록", "List"), t("달력", "Calendar"), t("연간", "Year")).forEachIndexed { i, title ->
+    val modes = body.add(row().apply { background = pill(panel, 24) }.pad(4, 0), top = 12)
+    val names = listOf(t("목록", "List"), t("달력", "Calendar"), t("연간", "Year"))
+    val size = rowSize(names, 14, (resources.configuration.screenWidthDp - 2 * sideInset - 8) / 3 - 12)
+    names.forEachIndexed { i, title ->
         val active = if (!calendar) i == 0 else if (yearly) i == 2 else i == 1
-        modes.fill(label(title, 14, if (active) paper else muted, active).apply {
+        modes.fill(label(title, 14, if (active) paper else muted, active).oneLine(size).apply {
             gravity = Gravity.CENTER
-            minHeight = dp(38)
+            minHeight = dp(48)
             isSelected = active
-            if (active) background = shape(ink, 21)
+            if (active) background = pill(ink, 21)
         }.tap { calendar = i > 0; yearly = i == 2; pageLimit = 40; render() })
     }
     val all = store.visible()
@@ -184,7 +186,7 @@ internal fun MainActivity.noteList(parent: LinearLayout, notes: List<Note>) {
             day = date
             section(parent, dayText(date))
         }
-        val box = parent.add(card(), top = 8)
+        val box = parent.add(card().pad(16, 6), top = 8)
         group.forEachIndexed { index, note ->
             if (index > 0) separator(box, top = 12)
             val entry = box.add(col().tap { editNote(note) })
@@ -193,8 +195,8 @@ internal fun MainActivity.noteList(parent: LinearLayout, notes: List<Note>) {
             meta.fill(label(clock, 13, muted, true))
             meta.add(actionIcon("photo", t("이미지 복사 및 공유", "Copy and share as image")) {
                 copyNoteImage(note)
-            }.pad(8), 40, 34)
-            meta.add(actionIcon("more", t("노트 메뉴", "Note options")) { noteMenu(note) }.pad(8), 40, 34)
+            }.pad(15), 48, 48)
+            meta.add(actionIcon("more", t("노트 메뉴", "Note options")) { noteMenu(note) }.pad(15), 48, 48)
             if (note.text.isNotBlank()) {
                 val text = entry.add(label(note.text, 16).apply {
                     maxLines = 12
@@ -342,7 +344,10 @@ internal fun MainActivity.editNote(note: Note? = null, pending: Note? = null) {
         editorBack = null
         originalEdit = null
         currentEdit = null
-        created.filter { file -> !saved || files.none { it.id == file.id } }.forEach { Media.delete(this, it) }
+        val (kept, dropped) = created.partition { file -> saved && files.any { it.id == file.id } }
+        dropped.forEach { Media.delete(this, it) }
+        // The saved note owns these takes now, so their copies for a crash can go.
+        kept.filter { it.kind == "audio" }.forEach { CaptureJournal.remove(this, it.id) }
     }
     dialog.setOnKeyListener { _, code, event ->
         if (code != KeyEvent.KEYCODE_BACK) false

@@ -104,6 +104,7 @@
                     guard await onRecordingComplete(file, metadata.duration) else {
                         throw AudioRecordingError.recordingFailed
                     }
+                    audioService.keep(metadata)
                     return .saved
                 } catch {
                     showError(error)

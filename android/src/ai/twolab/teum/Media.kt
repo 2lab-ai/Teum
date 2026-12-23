@@ -86,6 +86,8 @@ class Media(private val a: MainActivity) {
             return File(dir, leaf(attachment.fileName)).also { require(it.canonicalFile.parentFile == dir.canonicalFile) }
         }
         fun delete(context: Context, attachment: Attachment) {
+            // The user threw it away, so it must not come back after a crash either.
+            if (attachment.kind == "audio") CaptureJournal.remove(context, attachment.id)
             runCatching {
                 if (file(context, attachment).delete() && attachment.kind == "audio") context.markCapture(attachment, null)
             }

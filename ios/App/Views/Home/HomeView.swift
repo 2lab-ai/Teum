@@ -183,8 +183,9 @@ struct HomeView: View {
             .font(.body.weight(.medium))
             .frame(minHeight: 54)
             .padding(.vertical, 3)
-            .overlay(alignment: .top) { Divider() }
-            .overlay(alignment: .bottom) { Divider() }
+            // A Divider takes its direction from the row and drew one vertical line through the middle.
+            .overlay(alignment: .top) { Rectangle().fill(Color("borderColor")).frame(height: 0.5) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Color("borderColor")).frame(height: 0.5) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -5,9 +5,13 @@ import android.app.DatePickerDialog
 import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.text.LineBreakConfig
+import android.os.Build
 import android.content.res.ColorStateList
 import android.text.*
+import android.util.TypedValue
 import android.view.*
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
@@ -30,6 +34,9 @@ internal fun MainActivity.shape(color: Int, radius: Int = 16, border: Int? = nul
         setColor(color)
         if (border != null) setStroke(1, border)
     }
+
+/** A 40dp mark inside a 48dp target. */
+internal fun MainActivity.pill(color: Int, radius: Int) = InsetDrawable(shape(color, radius), 0, dp(4), 0, dp(4))
 
 internal fun <T : View> T.pad(x: Int, y: Int = x) = apply {
     val dx = context.dp(x)
@@ -72,9 +79,25 @@ internal fun MainActivity.label(value: String, size: Int = 15, color: Int = ink,
         setTextColor(color)
         includeFontPadding = false
         setLineSpacing(dp(2).toFloat(), 1f)
+        // Break Korean between words, not in the middle of one.
+        if (Build.VERSION.SDK_INT >= 33) {
+            textLocale = locale
+            lineBreakWordStyle = LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE
+        }
         if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         if (size >= 20) letterSpacing = if (size >= 32) -0.05f else -0.025f
     }
+
+/** One size for the labels of a row whose places cannot grow: the user's, or the largest that fits [widthDp]. */
+internal fun MainActivity.rowSize(names: List<String>, size: Int, widthDp: Int): Float {
+    val sample = label("", size, ink, true)
+    val wide = names.maxOf { sample.paint.measureText(it) }
+    return sample.textSize * minOf(1f, dp(widthDp) / wide)
+}
+internal fun TextView.oneLine(pixels: Float) = apply {
+    maxLines = 1
+    setTextSize(TypedValue.COMPLEX_UNIT_PX, pixels)
+}
 
 internal fun MainActivity.button(title: String, primary: Boolean = false, action: () -> Unit) =
     label(title, 15, if (primary) paper else ink, true).apply {
@@ -152,7 +175,7 @@ internal fun MainActivity.item(parent: LinearLayout, title: String, value: Strin
 }
 
 internal fun MainActivity.actionIcon(name: String, title: String, action: () -> Unit) =
-    icon(name, ink).apply { contentDescription = title }.pad(11).tap(action)
+    icon(name, ink).apply { contentDescription = title }.pad(12).tap(action)
 
 internal fun MainActivity.icon(name: String, tint: Int): View = object : View(this) {
     val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -104,6 +104,7 @@ struct CompactPostGroupComponent: View {
                 Text(dayNumber)
                     .font(.system(.title, design: .rounded, weight: .semibold))
                     .monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.5)
                     .foregroundColor(isFutureNote ? .secondary : .primary)
 
                 // Holiday indicator
@@ -180,20 +181,21 @@ private struct CompactNoteRowView: View {
                     }, label: {
                         HStack(spacing: 4) {
                             Image(systemName: "clock")
-                                .font(.system(size: 12))
+                                .font(.caption)
                             // Show time range if multiple posts, otherwise single time
                             if group.posts.count > 1,
                                let oldestTime = group.posts.last?.date,
                                let newestTime = group.posts.first?.date
                             {
                                 Text("\(timeString(from: oldestTime)) - \(timeString(from: newestTime))")
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(.footnote.weight(.medium))
                             } else {
                                 Text(timeString(from: note.date))
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(.footnote.weight(.medium))
                             }
                         }
                         .foregroundColor(.secondary)
+                        .contentShape([.interaction, .accessibility], Rectangle().inset(by: -13))
                     })
                     .buttonStyle(PlainButtonStyle())
 
@@ -207,7 +209,7 @@ private struct CompactNoteRowView: View {
                 // Text content
                 LinkDetectingText(
                     text: note.text,
-                    font: .system(size: 16),
+                    font: .callout,
                     color: .primary
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -251,6 +253,7 @@ private struct CompactNoteRowView: View {
                         .font(.system(size: 14))
                         .foregroundColor(.secondary)
                         .frame(width: 24, height: 24)
+                        .contentShape([.interaction, .accessibility], Rectangle().inset(by: -10))
                 })
                 .opacity(isHovered || UIDevice.current.userInterfaceIdiom == .phone ? 1 : 0.3)
                 .animation(.easeInOut(duration: 0.15), value: isHovered)

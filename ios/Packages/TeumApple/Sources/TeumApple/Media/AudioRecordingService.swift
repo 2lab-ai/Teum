@@ -277,6 +277,7 @@
                 startRecordingTimer()
             } catch {
                 try? FileManager.default.removeItem(at: url)
+                RecordingJournal.remove(for: url)
                 await finishCapture()
                 throw error
             }
@@ -298,11 +299,8 @@
             await Task.detached(priority: .userInitiated) { recorder.stop() }.value
             // A recorder may fail after start (for example when the disk fills up).
             // A nonempty file with decodable samples is required before reporting success.
-            let duration = await Task.detached(priority: .userInitiated) { () -> TimeInterval? in
-                guard let audio = try? AVAudioFile(forReading: url), audio.length > 0,
-                      audio.processingFormat.sampleRate > 0 else { return nil }
-                return Double(audio.length) / audio.processingFormat.sampleRate
-            }.value
+            // The journal has the sound when the m4a itself could not be closed.
+            let duration = await Task.detached(priority: .userInitiated) { try? RecordingJournal.restore(url) }.value
             if let duration {
                 recordingTime = duration
                 await saveRecordingMetadataAsync(fileURL: url, duration: recordingTime)
@@ -353,6 +351,31 @@
         @MainActor
         public var actualRecordingDuration: TimeInterval {
             recorderLock.withLock { audioRecorder?.writer.snapshot.elapsed ?? 0 }
+        }
+
+        // MARK: - Recordings cut off by a crash
+
+        /// The takes that were still running when the app was killed or the phone shut down, and how many of them
+        /// could not be rebuilt yet. Call `keep` for each one that is in a note.
+        @MainActor
+        public func interruptedRecordings() async -> (takes: [AudioRecordingMetadata], failed: Int) {
+            // Listed before the first suspension, so a take that starts meanwhile is never among them.
+            let journals = RecordingJournal.interrupted(in: recordingsDirectory)
+            guard !journals.isEmpty else { return ([], 0) }
+            let folder = recordingsDirectory
+            return await Task.detached(priority: .userInitiated) {
+                let (takes, failed) = RecordingJournal.rebuild(journals, into: folder)
+                return (takes.map { take in
+                    let size = (try? FileManager.default.attributesOfItem(atPath: take.url.path))?[.size] as? Int64
+                    return AudioRecordingMetadata(id: UUID(), fileName: take.url.lastPathComponent, duration: take.duration,
+                                                  fileSize: size ?? 0, createdAt: take.date, fileURL: take.url)
+                }, failed)
+            }.value
+        }
+
+        /// A saved note owns this take now, so the copy for a crash can go.
+        public func keep(_ recording: AudioRecordingMetadata) {
+            RecordingJournal.remove(for: audioFileURL(for: recording))
         }
 
         // MARK: - File Management

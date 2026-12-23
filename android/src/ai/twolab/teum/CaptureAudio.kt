@@ -11,6 +11,7 @@ import kotlin.concurrent.thread
 /** One owner for the microphone. The activity may detach while this worker keeps writing. */
 internal class CaptureAudio(
     private val file: File,
+    private val journal: File,
     private val feed: (ByteArray, Int) -> Unit,
     private val progress: (Float, Long, CaptureIssue?) -> Unit,
     private val finished: (seconds: Double, issue: CaptureIssue?, interrupted: Boolean) -> Unit
@@ -34,7 +35,7 @@ internal class CaptureAudio(
                 try {
                     check(mic.state == AudioRecord.STATE_INITIALIZED)
                     AacWriter().use { writer ->
-                        writer.start(file)
+                        writer.start(file, journal)
                         try {
                             record(mic, writer, meter)
                         } catch (_: Exception) {
@@ -109,17 +110,19 @@ private class AacWriter : java.io.Closeable {
     private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
     private val info = MediaCodec.BufferInfo()
     private var muxer: MediaMuxer? = null
+    private var journal: CaptureJournal? = null
     private var track = -1
     private var wroteSamples = false
     private var primingOffset = 0L
 
-    fun start(file: File) {
+    fun start(file: File, copy: File) {
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, CAPTURE_RATE, 1)
         format.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
         format.setInteger(MediaFormat.KEY_BIT_RATE, 48_000)
         codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         codec.start()
         muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        journal = CaptureJournal(copy)
     }
 
     private fun input(): Int {
@@ -166,7 +169,10 @@ private class AacWriter : java.io.Closeable {
                             // Some AAC codecs report a negative priming timestamp. MP4 requires nonnegative PTS.
                             if (!wroteSamples && info.presentationTimeUs < 0) primingOffset = -info.presentationTimeUs
                             info.presentationTimeUs += primingOffset
-                            target.writeSampleData(track, checkNotNull(codec.getOutputBuffer(index)), info)
+                            val frame = checkNotNull(codec.getOutputBuffer(index))
+                            target.writeSampleData(track, frame, info)
+                            frame.limit(info.offset + info.size).position(info.offset)
+                            journal?.write(frame, info.size)
                             wroteSamples = true
                         }
                     } finally { codec.releaseOutputBuffer(index, false) }
@@ -187,5 +193,6 @@ private class AacWriter : java.io.Closeable {
     override fun close() {
         runCatching { codec.release() }
         runCatching { muxer?.release() }
+        journal?.close()
     }
 }

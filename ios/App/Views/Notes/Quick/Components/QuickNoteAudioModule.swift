@@ -97,6 +97,7 @@ import SwiftUI
                 return .failed
             }
 
+            audioService.keep(metadata)
             dayNoteManager.objectWillChange.send()
             _ = dayNoteManager.loadNotes()
             SavedVoiceTranscription.enqueue(fileURL, note: newNote, recording: audioRecording, manager: dayNoteManager)
@@ -134,6 +135,42 @@ import SwiftUI
                 state.pendingDiscard = nil
             }
             SavedVoiceTranscription.enqueue(pending.fileURL, note: note, recording: recording, manager: dayNoteManager)
+        }
+    }
+
+    /// Puts the takes that a crash or an empty battery cut off into notes, at the time they were made.
+    @MainActor
+    enum InterruptedRecordings {
+        enum Result: Equatable { case nothing, saved, failed }
+
+        static func save(from audio: AudioRecordingService, to manager: DayNoteManager) async -> Result {
+            var (takes, failed) = await audio.interruptedRecordings()
+            var saved = 0
+            for take in takes {
+                // The app can also die between the recording's row, the note and the removal of the copy.
+                let row = manager.loadAudioRecordings().first { $0.fileName == take.fileName }
+                if let row, manager.loadAllNotes(includeDeleted: true).contains(where: { $0.audioRecordingIds?.contains(row.id) == true }) {
+                    audio.keep(take)
+                    continue
+                }
+                let recording = row ?? AudioRecording(id: take.id, noteId: UUID(), fileName: take.fileName, duration: take.duration,
+                                                      fileSize: take.fileSize, createdAt: take.createdAt)
+                let note = DayNote(id: recording.noteId, date: take.createdAt, text: "", audioRecordingIds: [recording.id],
+                                   transcriptionStatus: .pending)
+                if row == nil { manager.saveAudioRecordingDirectly(recording) }
+                guard manager.loadAudioRecordings().contains(where: { $0.id == recording.id }), manager.saveNote(note) else {
+                    failed += 1
+                    continue
+                }
+                audio.keep(take)
+                saved += 1
+                SavedVoiceTranscription.enqueue(audio.audioFileURL(for: take), note: note, recording: recording, manager: manager)
+            }
+            if saved > 0 {
+                manager.objectWillChange.send()
+                _ = manager.loadNotes()
+            }
+            return failed > 0 ? .failed : saved > 0 ? .saved : .nothing
         }
     }
 

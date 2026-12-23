@@ -20,9 +20,14 @@ internal fun MainActivity.yearMap(parent: LinearLayout, first: LocalDate, writte
     events: Set<LocalDate>, selectedDay: LocalDate? = null, jump: (LocalDate) -> Unit) {
     val today = LocalDate.now()
     val dates = List(first.lengthOfYear()) { first.plusDays(it.toLong()) }
-    val cols = if (resources.configuration.screenWidthDp < 360) 23 else 25
+    val widthDp = resources.configuration.screenWidthDp - sideInset * 2
+    fun heightFor(cols: Int) = widthDp * ((dates.size + cols - 1) / cols) / cols
+    // On a short phone use smaller dots, so the numbers under the year stay above the buttons.
+    val room = (resources.configuration.screenHeightDp - 475).coerceIn(130, 290)
+    val cols = listOf(if (widthDp < 316) 23 else 25, 27, 29, 31).let { all ->
+        all.firstOrNull { heightFor(it) <= room } ?: all.last() }
     val rows = (dates.size + cols - 1) / cols
-    val heightDp = (resources.configuration.screenWidthDp - sideInset * 2) * rows / cols
+    val heightDp = heightFor(cols)
     val recordedInk = ink
     val past = elapsed
     val empty = rule
@@ -88,15 +93,17 @@ internal fun MainActivity.yearMap(parent: LinearLayout, first: LocalDate, writte
             else pickDate(selectedDay ?: today, jump)
             return true
         }
-    }, h = heightDp.coerceIn(159, 290))
+    }, h = heightDp.coerceIn(130, 290))
     val legend = parent.add(row(), top = 8)
+    val names = listOf(t("기록", "Logged"), t("오늘", "Today"), "D-Day")
+    val size = rowSize(names, 12, (widthDp - 38 - 3 * 14) / 3)
     fun key(text: String, fill: Int, border: Int?, radius: Int, start: Int) {
         legend.add(View(this).apply { background = shape(fill, radius, border) }, 9, 9, left = start)
-        legend.add(label(text, 12, muted), WRAP, left = 5)
+        legend.add(label(text, 12, muted).oneLine(size), WRAP, left = 5)
     }
-    key(t("기록", "Logged"), recordedInk, null, 5, 2)
-    key(t("오늘", "Today"), paper, recordedInk, 5, 18)
-    key("D-Day", paper, recordedInk, 1, 18)
+    key(names[0], recordedInk, null, 5, 2)
+    key(names[1], paper, recordedInk, 5, 18)
+    key(names[2], paper, recordedInk, 1, 18)
 }
 
 internal fun MainActivity.yearGrid(all: List<Note>) {
@@ -108,12 +115,12 @@ internal fun MainActivity.yearGrid(all: List<Note>) {
     val first = selected.withDayOfYear(1)
     val today = LocalDate.now()
     val title = body.add(row(), top = 8)
-    title.add(actionIcon("back", t("이전 해", "Previous year")) { jump(selected.minusYears(1)) }, 44, 44)
+    title.add(actionIcon("back", t("이전 해", "Previous year")) { jump(selected.minusYears(1)) }, 48, 48)
     title.fill(label(selected.year.toString(), 19, ink, true).apply {
         gravity = android.view.Gravity.CENTER
     }.pad(0, 10).tap { pickDate(selected, ::jump) })
-    title.add(actionIcon("next", t("다음 해", "Next year")) { jump(selected.plusYears(1)) }, 44, 44)
-    title.add(label(t("오늘", "Today"), 14, ink, true).pad(6, 12).tap { jump(today) }, WRAP)
+    title.add(actionIcon("next", t("다음 해", "Next year")) { jump(selected.plusYears(1)) }, 48, 48)
+    title.add(label(t("오늘", "Today"), 14, ink, true).pad(6, 16).tap { jump(today) }, WRAP)
     val notes = all.groupBy { it.day }
     val events = store.ddays().groupBy { it.day }
     val daysWritten = notes.keys.count { it.year == selected.year }

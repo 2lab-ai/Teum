@@ -14,6 +14,7 @@ android:
 	@bash tools/android-build.sh
 
 check: release-contract
+	@cmp desktop/mac/RecordingJournal.swift ios/Packages/TeumApple/Sources/TeumApple/Media/RecordingJournal.swift
 	@cargo fmt --check
 	@cargo clippy --locked --all-targets -- -D warnings
 	@cargo test --locked
@@ -42,6 +43,7 @@ desktop-test:
 	@cargo test --locked --manifest-path desktop/engine/Cargo.toml
 	@node --check desktop/ui/app.js
 	@bash tools/test-desktop-audio.sh
+	@python3 tools/tests/linux_audio_test.py
 	@node tools/tests/island-ui.mjs
 	@if [ "$$(uname -s)" = Darwin ]; then bash tools/tests/island-placement.sh; fi
 
