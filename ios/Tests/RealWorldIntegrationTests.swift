@@ -6,12 +6,14 @@ import XCTest
 
 // Simple mock for tests
 class TestAudioMetadataServiceXCTest: IAudioMetadataService {
+    var recordings: [AudioRecording] = []
+
     var audioRecordingsDirectory: URL? {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
             .first?.appendingPathComponent("AudioRecordings")
     }
 
-    func loadRecordings(ids _: [UUID]) -> [AudioRecording] { [] }
+    func loadRecordings(ids: [UUID]) -> [AudioRecording] { recordings.filter { ids.contains($0.id) } }
     func loadRecording(id _: UUID) -> AudioRecording? { nil }
     func saveRecording(_: AudioRecording) {}
     func deleteRecording(_: UUID) -> Bool { false }
@@ -23,13 +25,15 @@ class TestAudioMetadataServiceXCTest: IAudioMetadataService {
 class RealWorldIntegrationTests: XCTestCase {
     var dayNoteManager: DayNoteManager!
     var noteExporter: NoteExporter!
+    var audioMetadata: TestAudioMetadataServiceXCTest!
     var noteImporter: NoteImporter!
     var tempDir: URL!
 
     override func setUp() {
         super.setUp()
         dayNoteManager = DayNoteManager(userDefaults: UserDefaults(suiteName: "RealWorldIntegrationTests.\(UUID().uuidString)")!)
-        noteExporter = NoteExporter(audioMetadataService: TestAudioMetadataServiceXCTest())
+        audioMetadata = TestAudioMetadataServiceXCTest()
+        noteExporter = NoteExporter(zipArchiver: ZipArchiver(), audioMetadataService: audioMetadata)
         noteImporter = NoteImporter()
         tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("test_\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -55,14 +59,15 @@ class RealWorldIntegrationTests: XCTestCase {
             audioRecordingIds: [audioId]
         )
 
-        // Create a dummy audio file in the shared container
-        let audioRecordingsDir = getAudioRecordingsDirectory()
+        // Create a dummy audio file where the metadata service says recordings are
+        let audioRecordingsDir = try XCTUnwrap(audioMetadata.audioRecordingsDirectory)
         try? FileManager.default.createDirectory(at: audioRecordingsDir, withIntermediateDirectories: true)
 
         let audioFilename = "audio_\(audioId.uuidString).m4a"
         let audioPath = audioRecordingsDir.appendingPathComponent(audioFilename)
         let audioData = Data("Test audio content".utf8)
         try audioData.write(to: audioPath)
+        audioMetadata.recordings = [AudioRecording(id: audioId, noteId: noteId, fileName: audioFilename)]
 
         MonoLogger.app.info("✅ Created test audio file at: \(audioPath.path)")
 
@@ -73,22 +78,11 @@ class RealWorldIntegrationTests: XCTestCase {
 
         MonoLogger.app.info("✅ Created ZIP archive: \(zipPath.path)")
 
-        // Verify ZIP contains audio by checking the data
-        // Since Process is not available on iOS, we'll check the ZIP data directly
-        let zipString = String(data: zipData, encoding: .utf8) ?? ""
-        let audioExists = zipData.contains(Data(audioFilename.utf8))
-
-        // Alternative: Just check that the ZIP data is larger than minimal ZIP
-        let hasContent = zipData.count > 1000 // A ZIP with audio should be larger
-
-        XCTAssertTrue(audioExists, "❌ Audio file NOT found in ZIP archive")
-        XCTAssertTrue(hasContent, "❌ ZIP file seems too small to contain audio")
-
-        if audioExists {
-            MonoLogger.app.info("✅ PASS: Audio file reference found in ZIP")
-        } else {
-            MonoLogger.app.error("❌ FAIL: Audio file missing from ZIP")
-        }
+        let extracted = tempDir.appendingPathComponent("extracted")
+        try ZipArchiver().extractZipArchive(from: zipPath, to: extracted)
+        let files = FileManager.default.enumerator(at: extracted, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+        let audio = try XCTUnwrap(files.first { $0.lastPathComponent == audioFilename }, "the recording is in the ZIP")
+        XCTAssertEqual(try Data(contentsOf: audio), audioData)
 
         // Clean up test audio file
         try? FileManager.default.removeItem(at: audioPath)

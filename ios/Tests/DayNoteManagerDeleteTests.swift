@@ -29,25 +29,12 @@ struct DayNoteManagerDeleteTests {
         manager.deleteNote(id: note.id)
 
         // Note should not appear in active notes
-        let activeNotes = manager.loadNotes()
-        let activeNote = activeNotes.first { $0.id == note.id }
-        #expect(activeNote != nil, "Note should still exist after soft delete")
+        #expect(manager.loadNotes().isEmpty, "Deleted note should leave the active notes")
 
-        // If note exists, it should have empty text (soft deleted state)
-        if let foundNote = activeNote {
-            #expect(foundNote.text.isEmpty, "Soft deleted note should have empty text")
-            #expect(foundNote.charCount == 0, "Soft deleted note should have 0 char count")
-        }
-
-        // Check all notes including deleted ones
-        let allNotes = manager.loadAllNotes(includeDeleted: true)
-        let deletedNote = allNotes.first { $0.id == note.id && $0.deletedAt != nil }
-
-        if deletedNote != nil {
-            // Note: We can't access the original content directly after soft delete
-            // as the public API doesn't expose the deleted notes service
-            #expect(deletedNote?.deletedAt != nil, "Deleted note should have deletedAt timestamp")
-        }
+        // It is in the trash with its content
+        let deletedNote = manager.loadDeletedNotes().first { $0.id == note.id }
+        #expect(deletedNote?.text == "Important content to preserve")
+        #expect(deletedNote?.deletedAt != nil, "Deleted note should have deletedAt timestamp")
     }
 
     @Test("Delete verification logic works correctly")
@@ -73,9 +60,9 @@ struct DayNoteManagerDeleteTests {
         // Check that the delete was properly tracked
         let activeNotes = manager.loadNotes()
 
-        // After deletion, we should have notes but note2 should be soft-deleted
-        let note2After = activeNotes.first { $0.id == note2.id }
-        #expect(note2After?.text.isEmpty ?? false, "Deleted note should have empty text")
+        // After deletion, note2 should be in the trash
+        #expect(!activeNotes.contains { $0.id == note2.id }, "Deleted note should leave the active notes")
+        #expect(manager.loadDeletedNotes().map(\.id) == [note2.id])
 
         // Other notes should be unaffected
         let note1After = activeNotes.first { $0.id == note1.id }
@@ -103,11 +90,9 @@ struct DayNoteManagerDeleteTests {
         // Check active notes
         let activeNotes = manager.loadNotes()
 
-        // Deleted notes should have empty text
-        let deleted1 = activeNotes.first { $0.id == notes[1].id }
-        let deleted2 = activeNotes.first { $0.id == notes[3].id }
-        #expect(deleted1?.text.isEmpty ?? false)
-        #expect(deleted2?.text.isEmpty ?? false)
+        // Deleted notes should be in the trash
+        #expect(activeNotes.count == 3)
+        #expect(Set(manager.loadDeletedNotes().map(\.id)) == [notes[1].id, notes[3].id])
 
         // Non-deleted notes should retain content
         let active1 = activeNotes.first { $0.id == notes[0].id }
@@ -369,23 +354,20 @@ struct DayNoteManagerDeleteTests {
         // Delete the note
         manager.deleteNote(id: note.id)
 
-        // Verify note is soft deleted (empty text in active notes)
-        let activeNotes = manager.loadNotes()
-        let deletedNote = activeNotes.first { $0.id == note.id }
-        #expect(deletedNote?.text.isEmpty ?? true, "Deleted note should have empty text")
+        // Verify note is in the trash, not in the active notes
+        #expect(manager.loadNotes().isEmpty)
+        let deletedNote = manager.loadDeletedNotes().first
 
-        // Verify the note structure is preserved (id and date)
+        // Verify the note is preserved (id, date and text)
         #expect(deletedNote?.id == note.id, "Note ID should be preserved")
         #expect(deletedNote?.date == originalDate, "Note date should be preserved")
+        #expect(deletedNote?.text == originalText, "Note text should be preserved")
 
         // Check that deleted notes can be distinguished from active ones
         let allNotes = manager.loadAllNotes(includeDeleted: true)
         let foundNote = allNotes.first { $0.id == note.id }
         #expect(foundNote != nil, "Note should still exist in all notes")
 
-        // The deletedAt timestamp or empty text indicates it's deleted
-        if let found = foundNote {
-            #expect(found.text.isEmpty || found.deletedAt != nil, "Note should be marked as deleted")
-        }
+        #expect(foundNote?.deletedAt != nil, "Note should be marked as deleted")
     }
 }

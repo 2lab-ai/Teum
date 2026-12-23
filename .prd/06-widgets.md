@@ -14,7 +14,7 @@ Android에도 동일한 7종을 등록한다. 홈 화면 배치와 갱신은 각
 
 하루에 점 하나를 배정해 평년에는 365개, 윤년에는 366개를 그린다. 올해 남은 날은 연말까지 오늘을 제외하고 센다. 같은 날 메모가 여러 건이어도 기록한 날은 한 번만 센다. D-Day는 해당 날짜와 오늘의 차이로 계산한다.
 
-- [iOS 홈](../ios/App/Views/Home/HomeView.swift)은 올해를 24열로 그린다. 오늘까지 기록한 날은 초록색, D-Day는 주황 테두리, 오늘은 중심점으로 표시한다. 가까운 일정을 열거나 새 일정을 추가한다.
+- [iOS 홈](../ios/App/Views/Home/HomeView.swift)은 올해를 24열로 그린다. 기록한 날은 진한 점, D-Day는 둥근 사각 테두리, 오늘은 원 테두리로 표시한다. 색을 쓰지 않는다. 가까운 일정을 열거나 새 일정을 추가한다.
 - [Android 연간 보기](../android/src/ai/twolab/teum/UiYear.kt)는 홈의 **한눈에 보는 올해**에서 연다. 연도를 바꾸고 점을 눌러 날짜를 고를 수 있다. 선택한 해의 기록일을 세므로 미래 날짜에 메모가 있으면 iOS 홈과 다를 수 있다. [홈](../android/src/ai/twolab/teum/UiOverview.kt)에서 연속 녹음과 전체 연속 기록을 따로 확인한다.
 - [데스크톱 패널](../desktop/ui/app.js)에서도 연간 점과 남은 날, 연속 녹음을 확인한다. 앱을 열었을 때의 계산과 홈 화면 위젯의 타임라인 갱신은 시점이 다를 수 있다.
 
@@ -36,7 +36,7 @@ Android에도 동일한 7종을 등록한다. 홈 화면 배치와 갱신은 각
 
 - **시각**은 기기 시간대와 그레고리력을 사용한다. 시간대 칸 번호는 현지 자정부터 시계에 표시된 분을 칸 길이로 나눈 몫이다. 하루는 현지 자정 이상, 다음 날 자정 미만이다. 일광 절약 시간으로 하루가 23시간이어도 15분 칸은 96개다. 주간 진행률은 두 주 시작 시각 사이에서 실제 경과한 초의 비율이다. [TimeGrid+Device](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/TimeGrid+Device.swift) [TimeGrid](../ios/Packages/TeumCore/Sources/TeumCore/Time/TimeGrid.swift) [WeekProgressWidget](../ios/Widget/WeekProgressWidget.swift)
 - **주 시작일**은 기본 일요일이다. 월요일 시작을 켜면 앱이 공유 설정을 저장하고 전체 타임라인 갱신을 요청한다. 1월 1일이 속하는 주가 첫 주다. [SharedSettings](../ios/Packages/TeumApple/Sources/TeumWidgetSupport/SharedSettings.swift) [WidgetSection](../ios/App/Views/Settings/Sections/WidgetSection.swift) [TimeGrid](../ios/Packages/TeumCore/Sources/TeumCore/Time/TimeGrid.swift) [TimeGridTests](../ios/Packages/TeumCore/Tests/TeumCoreTests/TimeGridTests.swift)
-- **메모가 있는 시간**에는 초록 테두리를 그린다. 하루 위젯은 현재 칸 직전까지만 채운다. 한 칸에 메모가 두 건 이상이면 개수를 넣는다. 소형의 한 점은 연속된 15분 칸 네 개를 합산한다. [DayWidget](../ios/Widget/DayWidget.swift)
+- **메모가 있는 시간**에는 진한 점과 테두리를 그린다. 하루 위젯은 현재 칸 직전까지만 채운다. 한 칸에 메모가 두 건 이상이면 개수를 넣는다. 소형의 한 점은 연속된 15분 칸 네 개를 합산한다. [DayWidget](../ios/Widget/DayWidget.swift)
 - **주간 기록의 강도**는 날짜별로 각 메모 앞뒤 공백을 뺀 글자 수를 합산한다. 0자, 1–50자, 51–150자, 151자 이상을 구분한다. 음성만 있는 메모도 개수에는 들어간다. 중형 막대 높이는 네 건부터 같지만 숫자는 실제 개수다. [WeekWidget](../ios/Widget/WeekWidget.swift) [NoteIntensity](../ios/Packages/TeumCore/Sources/TeumCore/Domain/NoteIntensity.swift) [DayNote](../ios/Packages/TeumCore/Sources/TeumCore/Domain/DayNote.swift)
 
 ## 앱과 위젯이 함께 읽는 데이터
@@ -70,7 +70,7 @@ Android에도 동일한 7종을 등록한다. 홈 화면 배치와 갱신은 각
 
 1. D-Day 탭에서 추가를 누르고 제목·날짜·색상을 정한다. 저장 시 새 UUID를 부여하고, 수정 시 같은 UUID를 유지한다. 상세 화면이나 목록에서 삭제할 수 있다. [DDayDetailView](../ios/App/Views/DDay/DDayDetailView.swift) [DDayListView](../ios/App/Views/DDay/DDayListView.swift)
 2. 목록과 위젯은 현지 날짜끼리 비교한다. 사흘 전부터 목표일이 이틀 지날 때까지 표기는 `D-3` → `D-2` → `D-1` → `D-Day` → `D+1` → `D+2`다. [DDay](../ios/Packages/TeumCore/Sources/TeumCore/Domain/DDay.swift) [DDayListView](../ios/App/Views/DDay/DDayListView.swift) [DDayWidget](../ios/Widget/DDayWidget.swift)
-3. 연간 위젯은 같은 날 여러 일정이 있으면 저장 배열의 마지막 항목을 사용한다. 일반 모드에서는 그 색을 점 안에 칠하고 강조 모드에서는 생략한다. 초록 테두리는 메모 유무를 나타낸다. [YearWidget](../ios/Widget/YearWidget.swift)
+3. 연간 위젯은 같은 날 여러 일정이 있으면 저장 배열의 마지막 항목을 사용한다. 일반 모드에서는 그 색을 점 안에 칠하고 강조 모드에서는 생략한다. 진한 점과 테두리는 메모 유무를 나타낸다. [YearWidget](../ios/Widget/YearWidget.swift)
 4. 저장 데이터를 해석할 수 없으면 앱은 편집을 거부하고 오류를 표시한다. 사용자가 폐기를 선택한 후에도 읽기에 실패할 때만 빈 목록을 덮어쓴다. [ContentView](../ios/App/ContentView.swift) [DDayManager](../ios/Packages/TeumApple/Sources/TeumApple/Screens/DDayManager.swift)
 
 ## 인수 시나리오

@@ -1,7 +1,7 @@
 //! First-device setup. Never send saved credentials back to the WebKit snapshot.
 use super::*;
 
-fn token(v: &Value) -> Result<&str> {
+pub(super) fn token(v: &Value) -> Result<&str> {
     let token = require(v, "token")?.trim();
     if !(1..=1024).contains(&token.len())
         || !token
@@ -95,7 +95,76 @@ pub(super) fn credentials(v: &Value) -> Result<Value> {
     Ok(json!({"repo":repo,"token":token,"seed":seed["seed"]}))
 }
 
-pub(super) fn create(git: &Git<'_>) -> Result<u64> {
+// A retry after POST must not call POST again or adopt an arbitrary repository
+// with the same name. Keep one receipt under the journal lock until the first
+// sync succeeds. It has no time limit: a GitHub rate limit alone can take an
+// hour, and the ID, owner and contents are checked again before any write.
+const RECEIPT: &str = ".github-create.json";
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Creation {
+    repo: String,
+    id: u64,
+    owner: u64,
+    branch: String,
+}
+impl Creation {
+    /// A receipt that cannot be trusted counts as none. The next POST then either
+    /// creates a repository or is refused because the name is taken.
+    fn read(home: &Path) -> Option<Self> {
+        use std::os::unix::fs::MetadataExt;
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(home.join(RECEIPT))
+            .ok()?;
+        let meta = file.metadata().ok()?;
+        if !meta.is_file()
+            || meta.nlink() != 1
+            || meta.uid() != unsafe { libc::geteuid() }
+            || meta.mode() & 0o077 != 0
+            || meta.len() > 4096
+        {
+            return None;
+        }
+        serde_json::from_reader(file.take(4097)).ok()
+    }
+
+    pub(super) fn matches(&self, info: &Value) -> bool {
+        info["id"].as_u64() == Some(self.id)
+            && info["owner"]["id"].as_u64() == Some(self.owner)
+            && info["owner"]["login"]
+                .as_str()
+                .is_some_and(|login| valid_repo(&self.repo, login))
+            && info["full_name"]
+                .as_str()
+                .is_some_and(|n| n.eq_ignore_ascii_case(&self.repo))
+            && info["default_branch"] == self.branch
+            && info["private"] == true
+    }
+}
+
+pub(crate) fn finish_creation(home: &Path, db: &Db) {
+    // Called only after a successful journal save, including recovery after
+    // GitHub accepted the commit but its acknowledgement was lost.
+    if let Some(previous) = Creation::read(home) {
+        if db.repo_id == Some(previous.id)
+            && db
+                .repo
+                .as_ref()
+                .is_some_and(|name| name.eq_ignore_ascii_case(&previous.repo))
+        {
+            let _ = fs::remove_file(home.join(RECEIPT));
+        }
+    }
+}
+
+pub(super) fn create(git: &Git<'_>, home: &Path, owner: u64) -> Result<Creation> {
+    if let Some(previous) = Creation::read(home) {
+        if previous.repo.eq_ignore_ascii_case(git.repo) && previous.owner == owner {
+            return Ok(previous);
+        }
+    }
     let (_, name) = git.repo.split_once('/').ok_or(MISSING)?;
     let response = git.api(
         "POST",
@@ -103,12 +172,22 @@ pub(super) fn create(git: &Git<'_>) -> Result<u64> {
         Some(json!({"name":name,"private":true,"auto_init":true})),
         false,
     )?;
-    if response["private"] != true
-        || !require(&response, "full_name")?.eq_ignore_ascii_case(git.repo)
-    {
+    let creation = Creation {
+        repo: git.repo.to_owned(),
+        id: response["id"]
+            .as_u64()
+            .filter(|id| *id != 0)
+            .ok_or(MISSING)?,
+        owner,
+        branch: require(&response, "default_branch")?.into(),
+    };
+    if !creation.matches(&response) {
         return Err(MISSING.into());
     }
-    response["id"].as_u64().ok_or(MISSING.into())
+    save(&home.join(RECEIPT), &serde_json::to_vec(&creation)?).map_err(|_| {
+        "저장소가 생성됐지만 이 기기에 상태를 저장할 수 없어요. 저장 공간과 파일 권한을 확인하세요."
+    })?;
+    Ok(creation)
 }
 
 pub(super) fn marker() -> Result<Value> {

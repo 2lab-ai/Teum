@@ -6,6 +6,8 @@ use std::cell::RefCell;
 use zeroize::Zeroizing;
 
 const TOKEN: &str = "synthetic_teum_fixture";
+const CONTENTS_TOKEN: &str = "synthetic_contents_only";
+const NEW_TOKEN: &str = "synthetic_replacement";
 const WORDS: &str = "합성 음성 전사문";
 const ERROR: &str = "합성 음성 오류";
 const BODY: &str = "제목은 그대로";
@@ -75,6 +77,29 @@ impl Device {
         assert_eq!(fs::read_dir(self.0.join("attachments"))?.count(), 0);
         Ok(())
     }
+
+    fn login(&self) -> Result<Vec<u8>> {
+        DEVICE.set(self.0.clone());
+        Ok(vault::get()?.to_vec())
+    }
+
+    // A refused token must leave a connected device exactly as it was.
+    fn keeps_login(&self, token: &str, expected: &str) -> Result<()> {
+        let journal = self.0.join("journal.json");
+        let before = (self.login()?, fs::read(&journal)?);
+        let writes = REMOTE.with_borrow(|r| r.writes);
+        let reply = error_reply(
+            self.call(&json!({"op":"githubToken","token":token}))
+                .expect_err("Accepted a token for another backup"),
+        );
+        let err = require(&reply, "error")?;
+        assert!(err.contains(expected), "{err}");
+        assert!(!err.contains(token) && !err.contains(TOKEN));
+        assert!(reply.get("code").is_none());
+        assert_eq!((self.login()?, fs::read(&journal)?), before);
+        assert_eq!(REMOTE.with_borrow(|r| r.writes), writes);
+        Ok(())
+    }
 }
 
 impl Drop for Device {
@@ -92,6 +117,16 @@ struct Remote {
     blobs: BTreeMap<String, Vec<u8>>,
     writes: usize,
     deny: bool,
+    create_status: Option<u16>,
+    consistency_failures: usize,
+    ref_failures: usize,
+    post_count: usize,
+    user_id: Option<u64>,
+    login: Option<&'static str>,
+    revoked: bool,
+    denial_header: Option<&'static str>,
+    deny_contents: bool,
+    lose_patch_ack: bool,
 }
 
 impl Remote {
@@ -103,7 +138,12 @@ impl Remote {
         let path = req.url().strip_prefix("https://api.github.com").unwrap();
         assert_eq!(req.header("Accept"), Some("application/vnd.github+json"));
         assert!(!path.contains(TOKEN));
-        if req.header("Authorization") != Some(&format!("Bearer {TOKEN}")) {
+        let contents_only =
+            req.header("Authorization") == Some(&format!("Bearer {CONTENTS_TOKEN}"));
+        let replacement = req.header("Authorization") == Some(&format!("Bearer {NEW_TOKEN}"));
+        let original =
+            !self.revoked && req.header("Authorization") == Some(&format!("Bearer {TOKEN}"));
+        if !contents_only && !replacement && !original {
             return (401, Value::Null);
         }
         if self.deny {
@@ -116,7 +156,12 @@ impl Remote {
         }
         let sha = format!("{:040x}", self.writes);
         match (method, path) {
-            ("GET", "/user") => return (200, json!({"login":"tester"})),
+            ("GET", "/user") => {
+                return (
+                    200,
+                    json!({"login":self.login.unwrap_or("tester"),"id":self.user_id.unwrap_or(17)}),
+                )
+            }
             (
                 "GET",
                 "/user/repos?visibility=private&affiliation=owner&sort=updated&per_page=100&page=1",
@@ -131,13 +176,27 @@ impl Remote {
                 );
             }
             ("POST", "/user/repos") => {
-                assert!(self.info.is_null());
+                self.post_count += 1;
+                if contents_only {
+                    return (403, Value::Null);
+                }
+                if !self.info.is_null() {
+                    // A refused name is an attempt, not a write.
+                    self.writes -= 1;
+                    return (422, json!({"message":"name already exists"}));
+                }
+                if let Some(status) = self.create_status {
+                    return (
+                        status,
+                        json!({"message":"Resource not accessible by integration"}),
+                    );
+                }
                 assert_eq!(body["private"], true);
                 assert_eq!(body["auto_init"], true);
                 let name = body["name"].as_str().unwrap();
                 assert!(name.starts_with("mono-backup-"));
                 self.info = json!({"id":314,"full_name":format!("tester/{name}"),"private":true,
-                    "owner":{"login":"tester"},"permissions":{"push":true},"default_branch":"trunk"});
+                    "owner":{"login":"tester","id":17},"permissions":{"push":true},"default_branch":"trunk"});
                 let initial = "0".repeat(40);
                 // GitHub's auto_init creates a README which later commits must preserve.
                 let readme = "f".repeat(40);
@@ -153,6 +212,10 @@ impl Remote {
             }
             _ => {}
         }
+        if method == "GET" && path.starts_with("/repos/") && self.consistency_failures > 0 {
+            self.consistency_failures -= 1;
+            return (404, json!({"message":"Repository is being initialized"}));
+        }
         let prefix = format!("/repos/{}", self.info["full_name"].as_str().unwrap());
         let suffix = path.strip_prefix(&prefix).expect("Unexpected repository");
         let response = match (method, suffix) {
@@ -161,13 +224,17 @@ impl Remote {
                 let Some(id) = self.files().get(MARKER) else {
                     return (404, Value::Null);
                 };
-                json!({"type":"file","size":self.blobs[id].len()})
+                json!({"type":"file","size":self.blobs[id].len(),"sha":id})
+            }
+            ("GET", "/git/ref/heads/trunk") if self.ref_failures > 0 => {
+                self.ref_failures -= 1;
+                return (409, json!({"message":"Git Repository is empty."}));
             }
             ("GET", "/git/ref/heads/trunk") => json!({"object":{"sha":self.head}}),
             ("GET", "/commits?per_page=1") => json!([{"sha":self.head}]),
             ("GET", s) if s.starts_with("/git/commits/") => {
                 let id = s.strip_prefix("/git/commits/").unwrap();
-                json!({"tree":{"sha":self.commits[id]}})
+                json!({"tree":{"sha":self.commits[id]},"parents":[]})
             }
             ("GET", s) if s.starts_with("/git/trees/") => {
                 let id = s
@@ -185,6 +252,7 @@ impl Remote {
                 let blob = &self.blobs[s.strip_prefix("/git/blobs/").unwrap()];
                 json!({"encoding":"base64","content":STANDARD.encode(blob),"size":blob.len()})
             }
+            ("POST", "/git/blobs") if self.deny_contents => return (403, Value::Null),
             ("POST", "/git/blobs") => {
                 assert_eq!(body["encoding"], "base64");
                 let bytes = STANDARD.decode(body["content"].as_str().unwrap()).unwrap();
@@ -217,6 +285,9 @@ impl Remote {
                 let id = body["sha"].as_str().unwrap();
                 assert!(self.commits.contains_key(id));
                 self.head = id.to_owned();
+                if self.lose_patch_ack {
+                    return (502, Value::Null);
+                }
                 json!({"object":{"sha":id}})
             }
             _ => panic!("Unexpected offline GitHub request"),
@@ -234,7 +305,14 @@ pub(super) fn send(
     body: Option<Value>,
 ) -> std::result::Result<ureq::Response, ureq::Error> {
     let (status, result) = REMOTE.with_borrow_mut(|r| r.respond(req, body));
-    let response = ureq::Response::new(status, "fixture", &result.to_string())?;
+    let response = if let Some(header) = REMOTE
+        .with_borrow(|r| r.denial_header)
+        .filter(|_| status == 403)
+    {
+        format!("HTTP/1.1 403 fixture\r\n{header}\r\n\r\n{result}").parse()?
+    } else {
+        ureq::Response::new(status, "fixture", &result.to_string())?
+    };
     if status >= 400 {
         Err(ureq::Error::Status(status, response))
     } else {
@@ -778,5 +856,308 @@ fn multiple_recordings_do_not_edit_the_first_when_only_the_second_plays() -> Res
         edited.notes[id].row["audioMetadata"],
         db.notes[id].row["audioMetadata"]
     );
+    Ok(())
+}
+
+#[test]
+fn create_permission_and_quota_errors_do_not_expose_secrets_or_start_sync() -> Result<()> {
+    let device = Device::new()?;
+    let request = setup(&device)?;
+    for (status, header, expected) in [
+        (401, None, "만료"),
+        (429, None, "요청 한도"),
+        (403, Some("X-RateLimit-Remaining: 0"), "요청 한도"),
+        (403, Some("Retry-After: 30"), "요청 한도"),
+        (422, None, "이름"),
+        (403, None, "토큰 발급하기"),
+        (404, None, "토큰 발급하기"),
+    ] {
+        REMOTE.with_borrow_mut(|r| {
+            r.create_status = Some(status);
+            r.denial_header = header;
+        });
+        let reply = error_reply(device.call(&request).unwrap_err());
+        assert!(reply.get("code").is_none());
+        let err = require(&reply, "error")?;
+        assert!(err.contains(expected), "status {status}: {err}");
+        if matches!(status, 403 | 404) && header.is_none() {
+            assert_eq!(err, "이 토큰으로는 새 저장소를 만들 수 없어요. 토큰 발급하기로 새 토큰을 만들어 바꿔 주세요.");
+        }
+        assert!(!err.contains(TOKEN) && !err.contains(require(&request, "seed")?));
+        assert!(vault::get().is_err());
+        assert!(!device.0.join("journal.json").exists());
+    }
+    Ok(())
+}
+
+#[test]
+fn create_waits_for_both_repo_and_first_ref_without_repeating_post() -> Result<()> {
+    let device = Device::new()?;
+    let request = setup(&device)?;
+    REMOTE.with_borrow_mut(|r| {
+        r.consistency_failures = 2;
+        r.ref_failures = 2;
+    });
+    let connected = device.call(&request)?;
+    assert_eq!(connected["repo"], request["repo"]);
+    assert_eq!(REMOTE.with_borrow(|r| r.post_count), 1);
+    Ok(())
+}
+
+#[test]
+fn create_retry_waiting_for_repository_uses_contents_token_and_never_reposts() -> Result<()> {
+    let device = Device::new()?;
+    let mut request = setup(&device)?;
+    device.call(&json!({"op":"save","text":BODY}))?;
+    let journal = device.0.join("journal.json");
+    let before = fs::read(&journal)?;
+    REMOTE.with_borrow_mut(|r| r.consistency_failures = 100);
+    let reply = error_reply(device.call(&request).unwrap_err());
+    assert_eq!(reply["code"], "githubCreatePending");
+    assert!(require(&reply, "error")?.contains("준비"));
+    let receipt = device.0.join(".github-create.json");
+    let contents = fs::read_to_string(&receipt)?;
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(fs::metadata(&receipt)?.permissions().mode() & 0o777, 0o600);
+    for secret in [TOKEN, require(&request, "seed")?, BODY] {
+        assert!(!contents.contains(secret));
+        assert!(!reply.to_string().contains(secret));
+    }
+    assert_eq!(fs::read(&journal)?, before);
+    assert!(vault::get().is_err());
+    REMOTE.with_borrow_mut(|r| {
+        assert!(r.consistency_failures > 0);
+        r.consistency_failures = 0;
+    });
+    request["token"] = json!(CONTENTS_TOKEN);
+    let connected = device.call(&request);
+    assert_eq!(
+        REMOTE.with_borrow(|r| r.post_count),
+        1,
+        "retry posted a second repository"
+    );
+    let connected = connected?;
+    assert!(!receipt.exists());
+    assert_eq!(connected["repo"], request["repo"]);
+    assert_eq!(connected["notes"][0]["text"], BODY);
+    assert!(REMOTE.with_borrow(|r| r.files().contains_key(MARKER)));
+    let other = Device::new()?;
+    request["op"] = json!("githubConnect");
+    let restored = other.call(&request)?;
+    assert_eq!(restored["notes"][0]["text"], BODY);
+    assert_eq!(restored["notes"][0]["id"], connected["notes"][0]["id"]);
+    Ok(())
+}
+
+#[test]
+fn create_retry_refuses_changed_identity_privacy_or_unexpected_content() -> Result<()> {
+    let device = Device::new()?;
+    let request = setup(&device)?;
+    REMOTE.with_borrow_mut(|r| r.deny_contents = true);
+    let err = device.call(&request).unwrap_err().to_string();
+    assert!(err.contains("Contents") && err.contains("생성"), "{err}");
+    let original = REMOTE.with_borrow(|r| r.info.clone());
+    REMOTE.with_borrow_mut(|r| r.deny_contents = false);
+    for (key, edited) in [
+        ("id", json!(987)),
+        ("private", json!(false)),
+        ("archived", json!(true)),
+        ("owner", json!({"login":"other","id":17})),
+        ("owner", json!({"login":"tester","id":19})),
+        ("permissions", json!({"push":false})),
+        ("default_branch", json!("different")),
+    ] {
+        REMOTE.with_borrow_mut(|r| r.info[key] = edited);
+        device.rejected(&request)?;
+        REMOTE.with_borrow_mut(|r| r.info = original.clone());
+    }
+    REMOTE.with_borrow_mut(|r| r.user_id = Some(19));
+    device.rejected(&request)?;
+    REMOTE.with_borrow_mut(|r| {
+        r.user_id = None;
+        let tree = &r.commits[&r.head];
+        r.trees
+            .get_mut(tree)
+            .unwrap()
+            .insert("foreign.md".into(), "f".repeat(40));
+    });
+    device.rejected(&request)?;
+    // Only the recreated account asked again, and GitHub refused the taken name.
+    assert_eq!(REMOTE.with_borrow(|r| r.post_count), 2);
+    Ok(())
+}
+
+#[test]
+fn create_retry_after_lost_ack_continues_without_writing_again() -> Result<()> {
+    let device = Device::new()?;
+    let request = setup(&device)?;
+    device.call(&json!({"op":"save","text":BODY}))?;
+    REMOTE.with_borrow_mut(|r| r.lose_patch_ack = true);
+    assert!(device.call(&request).is_err());
+    REMOTE.with_borrow_mut(|r| {
+        r.lose_patch_ack = false;
+        assert!(r.files().contains_key(MARKER));
+    });
+    let writes = REMOTE.with_borrow(|r| r.writes);
+
+    // Other recovery words must not take over the backup that is already there.
+    let mut other = request.clone();
+    other["seed"] = device.call(&json!({"op":"githubPrepare"}))?["seed"].clone();
+    let reply = error_reply(device.call(&other).unwrap_err());
+    assert_eq!(reply["code"], "githubCreateRecover");
+    assert!(require(&reply, "error")?.contains("기존 백업"));
+    assert!(vault::get().is_err());
+
+    let connected = device.call(&request)?;
+    assert_eq!(connected["repo"], request["repo"]);
+    assert_eq!(connected["notes"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        REMOTE.with_borrow(|r| (r.writes, r.post_count)),
+        (writes, 1)
+    );
+    assert!(!device.0.join(".github-create.json").exists());
+    Ok(())
+}
+
+#[test]
+fn creation_receipt_never_blocks_and_never_adopts_a_redirected_file() -> Result<()> {
+    let device = Device::new()?;
+    let request = setup(&device)?;
+    REMOTE.with_borrow_mut(|r| r.deny_contents = true);
+    assert!(device.call(&request).is_err());
+    REMOTE.with_borrow_mut(|r| r.deny_contents = false);
+    let receipt = device.0.join(".github-create.json");
+    let original = fs::read(&receipt)?;
+    let outside = device.0.join("redirected.json");
+    fs::rename(&receipt, &outside)?;
+    std::os::unix::fs::symlink(&outside, &receipt)?;
+    // The name is taken, and nothing else proves that this device created it.
+    device.rejected(&request)?;
+    assert_eq!(fs::read(&outside)?, original);
+    fs::remove_file(&receipt)?;
+    fs::write(&receipt, b"not a receipt")?;
+    device.rejected(&request)?;
+
+    // The user goes back and starts a new backup, which has its own name.
+    let mut fresh = setup(&device)?;
+    fresh["op"] = json!("githubCreate");
+    assert_eq!(device.call(&fresh)?["repo"], fresh["repo"]);
+    assert_eq!(fs::read(&outside)?, original);
+    assert!(!receipt.exists());
+    Ok(())
+}
+
+#[test]
+fn expired_token_is_replaced_and_the_next_sync_uses_it() -> Result<()> {
+    let device = Device::new()?;
+    let other = Device::new()?;
+    let mut request = setup(&device)?;
+    device.call(&json!({"op":"save","text":BODY}))?;
+    let connected = device.call(&request)?;
+    let before: Value = serde_json::from_slice(&device.login()?)?;
+    REMOTE.with_borrow_mut(|r| r.revoked = true);
+    // An idle check and a full sync both have to say that the token expired.
+    for sync in [json!({"op":"sync","probe":true}), json!({"op":"sync"})] {
+        let reply = error_reply(device.call(&sync).unwrap_err());
+        assert_eq!(reply["code"], "githubTokenExpired");
+        assert!(require(&reply, "error")?.contains("만료"));
+    }
+    device.call(&json!({"op":"save","text":"written while expired"}))?;
+
+    let replaced = device.call(&json!({"op":"githubToken","token":NEW_TOKEN}))?;
+    assert_eq!(replaced["repo"], connected["repo"]);
+    assert_eq!(replaced["pending"], false);
+    let after: Value = serde_json::from_slice(&device.login()?)?;
+    assert_eq!(after["token"], NEW_TOKEN);
+    assert_eq!(after["seed"], before["seed"]);
+    assert_eq!(after["repo"], before["repo"]);
+    for text in [
+        replaced.to_string(),
+        fs::read_to_string(device.0.join("journal.json"))?,
+    ] {
+        assert!(!text.contains(NEW_TOKEN) && !text.contains(require(&before, "seed")?));
+    }
+
+    device.call(&json!({"op":"save","text":"written after"}))?;
+    assert_eq!(device.call(&json!({"op":"sync"}))?["pending"], false);
+    request["op"] = json!("githubConnect");
+    request["token"] = json!(NEW_TOKEN);
+    let restored = other.call(&request)?;
+    let mut texts: Vec<_> = restored["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["text"].as_str().unwrap())
+        .collect();
+    texts.sort_unstable();
+    let mut expected = [BODY, "written while expired", "written after"];
+    expected.sort_unstable();
+    assert_eq!(texts, expected);
+    Ok(())
+}
+
+#[test]
+fn refused_replacement_keeps_the_saved_login_and_connection() -> Result<()> {
+    let device = Device::new()?;
+    let request = setup(&device)?;
+    device.rejected(&json!({"op":"githubToken","token":NEW_TOKEN}))?;
+    device.call(&json!({"op":"save","text":BODY}))?;
+    device.call(&request)?;
+    let (info, marker) = REMOTE.with_borrow(|r| {
+        let id = r.files()[MARKER].clone();
+        (r.info.clone(), (id.clone(), r.blobs[&id].clone()))
+    });
+
+    device.keeps_login("expired-fixture", "만료")?;
+    device.keeps_login("bad\nvalue", "GitHub에서 발급한 토큰")?;
+    REMOTE.with_borrow_mut(|r| r.login = Some("someone-else"));
+    device.keeps_login(NEW_TOKEN, "다른 계정")?;
+    REMOTE.with_borrow_mut(|r| r.login = None);
+    for (key, edited, expected) in [
+        ("id", json!(987), "다른 저장소"),
+        ("permissions", json!({"push":false}), "쓸 수 없어요"),
+        // An absent flag is not proof of write access.
+        ("permissions", Value::Null, "쓸 수 없어요"),
+        ("private", json!(false), "검증"),
+        ("archived", json!(true), "검증"),
+    ] {
+        REMOTE.with_borrow_mut(|r| r.info[key] = edited);
+        device.keeps_login(NEW_TOKEN, expected)?;
+        REMOTE.with_borrow_mut(|r| r.info = info.clone());
+    }
+    // The repository matches but its contents belong to other recovery words.
+    REMOTE.with_borrow_mut(|r| r.blobs.insert(marker.0.clone(), vec![7; 200]));
+    device.keeps_login(NEW_TOKEN, "복구 문구와 맞지 않아요")?;
+    REMOTE.with_borrow_mut(|r| r.blobs.insert(marker.0, marker.1));
+
+    // The original token still works and was never replaced.
+    device.call(&json!({"op":"save","text":"still connected"}))?;
+    assert_eq!(device.call(&json!({"op":"sync"}))?["pending"], false);
+    Ok(())
+}
+
+#[test]
+fn failed_sync_after_a_verified_replacement_reports_the_saved_token() -> Result<()> {
+    let device = Device::new()?;
+    let request = setup(&device)?;
+    device.call(&json!({"op":"save","text":BODY}))?;
+    device.call(&request)?;
+    device.call(&json!({"op":"save","text":"pending"}))?;
+    REMOTE.with_borrow_mut(|r| {
+        r.revoked = true;
+        r.deny_contents = true;
+    });
+    let reply = error_reply(
+        device
+            .call(&json!({"op":"githubToken","token":NEW_TOKEN}))
+            .unwrap_err(),
+    );
+    assert_eq!(reply["code"], "githubTokenReplaced");
+    assert!(require(&reply, "error")?.contains("토큰은 바꿨어요"));
+    assert!(!reply.to_string().contains(NEW_TOKEN));
+    let login: Value = serde_json::from_slice(&device.login()?)?;
+    assert_eq!(login["token"], NEW_TOKEN);
+    REMOTE.with_borrow_mut(|r| r.deny_contents = false);
+    assert_eq!(device.call(&json!({"op":"sync"}))?["pending"], false);
     Ok(())
 }

@@ -59,6 +59,53 @@ internal class GitBackups(val login: String) {
     }
 }
 
+internal data class CreatedRepo(val name: String, val id: Long, val owner: Long, val isPrivate: Boolean)
+internal class CreationError(val reason: Reason) : IllegalStateException(reason.name) {
+    enum class Reason { DENIED, NOT_READY, CHANGED, HAS_BACKUP }
+}
+
+/** One new repository per app session. A retry resumes the one already created and never repeats the POST. */
+internal class BackupCreation(private val pause: (Long) -> Unit = Thread::sleep) {
+    private var pending: CreatedRepo? = null
+
+    fun <T> open(owner: String, post: () -> CreatedRepo, state: (String) -> CreatedRepo,
+        load: (String) -> T, marked: (T) -> Boolean): T {
+        val resumed = pending?.takeIf { it.name.substringBefore('/').equals(owner, true) }
+        val repo = resumed ?: try {
+            post().also { pending = it }
+        } catch (error: GitHttpError) {
+            // GitHub answers 404 here when a classic token lacks the repo scope.
+            throw if (error.status == 403 || error.status == 404) CreationError(CreationError.Reason.DENIED) else error
+        }
+        try {
+            return settled {
+                if (!repo.isPrivate || state(repo.name) != repo) throw CreationError(CreationError.Reason.CHANGED)
+                load(repo.name).also { if (marked(it)) throw CreationError(CreationError.Reason.HAS_BACKUP) }
+            }
+        } catch (error: CreationError) {
+            // Only a repository that may still appear is worth resuming. Anything else, including one
+            // that is still missing on the second try, must not block a new backup until a restart.
+            if (error.reason != CreationError.Reason.NOT_READY || resumed != null) pending = null
+            throw error
+        }
+    }
+
+    fun clear() { pending = null }
+
+    // A new repository and its first ref can stay invisible for a moment. Only reads belong here.
+    private fun <T> settled(read: () -> T): T {
+        var wait = 500L
+        while (true) {
+            try { return read() } catch (error: GitHttpError) {
+                if (error.status != 404 && error.status != 409) throw error
+                if (wait > 2000L) throw CreationError(CreationError.Reason.NOT_READY)
+            }
+            pause(wait)
+            wait *= 2
+        }
+    }
+}
+
 // Unindexed nonempty legacy snapshots are readable. Before any remote deletion can reach
 // a known local note, the backup's index must agree with the complete set of note files.
 internal fun verifyBackupIndex(previous: Set<String>, remote: Set<String>, allowEmpty: Boolean,
@@ -140,7 +187,11 @@ internal class GitApi(private val token: String) {
                 }
             }
             if (method == "PATCH" && c.responseCode in listOf(409, 422)) throw ChangedHead()
-            if (c.responseCode !in 200..299) throw GitHttpError(c.responseCode)
+            if (c.responseCode !in 200..299) {
+                val limited = c.responseCode == 403 &&
+                    (c.getHeaderField("X-RateLimit-Remaining") == "0" || c.getHeaderField("Retry-After") != null)
+                throw GitHttpError(if (limited) 429 else c.responseCode)
+            }
             return c.inputStream.use { it.body(c.contentLength) }
         } finally { c.disconnect() }
     }
@@ -186,6 +237,9 @@ internal class GitApi(private val token: String) {
         return account
     }
 }
+
+private fun JSONObject.createdRepo() = CreatedRepo(repoName(getString("full_name")), getLong("id"),
+    getJSONObject("owner").getLong("id"), getBoolean("private"))
 
 private class Revision(val api: GitApi, val repo: String) {
     val base = "repos/${repoName(repo)}"
@@ -453,6 +507,7 @@ private class Restore(private val rev: Revision, private val crypto: Envelope, p
 }
 
 internal object GitBackup {
+    private val creation = BackupCreation()
     private fun prefs(c: Context) = c.getSharedPreferences("teum-sync", Context.MODE_PRIVATE)
 
     @Synchronized fun connect(c: Context, token: String, seed: String, source: String?, expectedOwner: String? = null) {
@@ -463,12 +518,16 @@ internal object GitBackup {
         try {
             val owner = api.get("user").getString("login")
             require(expectedOwner == null || owner.equals(expectedOwner, true))
-            val repo = source?.let { ownedBackupName(owner, it) } ?: api.post("user/repos", obj("name" to "mono-backup-" + uuid().take(6).lowercase(Locale.ROOT),
-                "private" to true, "auto_init" to true)).getString("full_name")
+            val revision = if (source != null) Revision(api, ownedBackupName(owner, source)) else creation.open(owner,
+                post = { api.post("user/repos", obj("name" to "mono-backup-" + uuid().take(6).lowercase(Locale.ROOT),
+                    "private" to true, "auto_init" to true)).createdRepo() },
+                state = { api.get("repos/$it").createdRepo() },
+                load = { Revision(api, it) },
+                marked = { MARKER in it.files })
+            val repo = revision.repo
             require(owner.equals(repo.substringBefore('/'), true)) {
                 "The backup must belong to the authenticated account"
             }
-            val revision = Revision(api, repo)
             try {
                 runSync(c, revision, crypto, automatic = false, restore = false, creating = source == null) { pending ->
                     // No credentials or active sync jobs before the selected tree and every attachment validate.
@@ -486,7 +545,10 @@ internal object GitBackup {
                 if (p.contains("repo")) p.edit().putBoolean("error", true).apply()
                 throw error
             } finally {
-                if (p.contains("repo")) Transfer.schedule(c)
+                if (p.contains("repo")) {
+                    creation.clear()
+                    Transfer.schedule(c)
+                }
             }
         } finally { crypto.clear() }
     }
@@ -675,6 +737,7 @@ internal object GitBackup {
 
     @Synchronized fun disconnect(c: Context) {
         Transfer.cancel(c)
+        creation.clear()
         prefs(c).edit().clear().commit()
         Vault(c).remove("github")
     }

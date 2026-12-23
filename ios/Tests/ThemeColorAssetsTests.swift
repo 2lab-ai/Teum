@@ -115,13 +115,14 @@ struct ThemeColorAssetsTests {
         secondaryLight.getRed(&lr, green: &lg, blue: &lb, alpha: &la)
         secondaryDark.getRed(&dr, green: &dg, blue: &db, alpha: &da)
 
+        // secondaryLabel is translucent: judge it as drawn on white (light) and black (dark).
         // Light mode: grayish dark (0.3 < brightness < 0.6)
-        let lightBrightness = (lr + lg + lb) / 3.0
+        let lightBrightness = (lr + lg + lb) / 3.0 * la + (1 - la)
         #expect(lightBrightness > 0.3 && lightBrightness < 0.6,
                 "Light mode secondary text should be grayish")
 
         // Dark mode: grayish light (0.4 < brightness < 0.7)
-        let darkBrightness = (dr + dg + db) / 3.0
+        let darkBrightness = (dr + dg + db) / 3.0 * da
         #expect(darkBrightness > 0.4 && darkBrightness < 0.7,
                 "Dark mode secondary text should be grayish light")
     }

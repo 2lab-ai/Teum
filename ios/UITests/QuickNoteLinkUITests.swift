@@ -30,6 +30,34 @@ final class QuickNoteLinkUITests: XCTestCase {
         try assertLinkPutsTheCursorInTheNoteInputWithinTwoSeconds(app)
     }
 
+    /// The input once gave up the keyboard on the first refresh after a keystroke, so only one
+    /// syllable could be typed. Type in two parts: the second needs the cursor to have stayed.
+    @MainActor
+    func testTheCursorStaysWhileTypingInTheQuickNoteAndTheEditor() throws {
+        let app = launchedApp()
+        app.tabBars.buttons.element(boundBy: 2).tap()
+        let input = app.textFields["quickNote.input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("오늘")
+        usleep(700_000)
+        XCTAssertTrue(Self.hasCursor(input), "the cursor is still in the quick note after a keystroke")
+        input.typeText(" 하원은 내가")
+        XCTAssertEqual(input.value as? String, "오늘 하원은 내가")
+        app.buttons["quickNote.submit"].tap()
+
+        XCTAssertTrue(app.staticTexts["오늘 하원은 내가"].firstMatch.waitForExistence(timeout: 5), "the note is in the list")
+        app.navigationBars.buttons.element(boundBy: 1).tap()
+        let editor = app.textViews["editor.input"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("병원")
+        usleep(700_000)
+        XCTAssertTrue(Self.hasCursor(editor), "the cursor is still in the editor after a keystroke")
+        editor.typeText(" 예약")
+        XCTAssertEqual(editor.value as? String, "병원 예약")
+    }
+
     @MainActor
     private func launchedApp() -> XCUIApplication {
         let app = XCUIApplication()

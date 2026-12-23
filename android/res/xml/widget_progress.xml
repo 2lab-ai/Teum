@@ -3,6 +3,7 @@
     android:minWidth="130dp" android:minHeight="130dp"
     android:targetCellWidth="2" android:targetCellHeight="2"
     android:initialLayout="@layout/teum_widget"
+    android:previewImage="@drawable/widget_preview_progress"
     android:resizeMode="horizontal|vertical"
     android:configure="ai.twolab.teum.WidgetSetupActivity"
     android:widgetFeatures="reconfigurable"

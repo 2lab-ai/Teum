@@ -22,27 +22,27 @@ public class QuickNoteManager: ObservableObject {
         [
             QuickNoteTemplate(
                 id: "grateful",
-                title: NSLocalizedString("Grateful for...", comment: ""),
+                title: NSLocalizedString("quick_note_grateful", comment: ""),
                 icon: "heart.fill",
-                prompt: NSLocalizedString("Today I'm grateful for ", comment: "")
+                prompt: NSLocalizedString("quick_note_grateful_prompt", comment: "")
             ),
             QuickNoteTemplate(
                 id: "accomplished",
-                title: NSLocalizedString("Accomplished", comment: ""),
+                title: NSLocalizedString("quick_note_accomplished", comment: ""),
                 icon: "checkmark.circle.fill",
-                prompt: NSLocalizedString("Today I accomplished ", comment: "")
+                prompt: NSLocalizedString("quick_note_accomplished_prompt", comment: "")
             ),
             QuickNoteTemplate(
                 id: "learned",
-                title: NSLocalizedString("Learned", comment: ""),
+                title: NSLocalizedString("quick_note_learned", comment: ""),
                 icon: "lightbulb.fill",
-                prompt: NSLocalizedString("Today I learned ", comment: "")
+                prompt: NSLocalizedString("quick_note_learned_prompt", comment: "")
             ),
             QuickNoteTemplate(
                 id: "feeling",
-                title: NSLocalizedString("Feeling", comment: ""),
+                title: NSLocalizedString("quick_note_feeling", comment: ""),
                 icon: "face.smiling.fill",
-                prompt: NSLocalizedString("Right now I'm feeling ", comment: "")
+                prompt: NSLocalizedString("quick_note_feeling_prompt", comment: "")
             ),
         ]
     }

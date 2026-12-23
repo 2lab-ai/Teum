@@ -106,14 +106,14 @@ struct VoiceMemosImporterTests {
         }
     }
 
-    @Test("Progress tracking during import")
-    func progressTracking() {
+    @Test("Progress is complete once an import ends, also when it fails")
+    func progressTracking() async {
         let importer = VoiceMemosImporter.shared
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).m4a")
 
+        await #expect(throws: (any Error).self) { try await importer.importAudioFile(at: missing) }
         #expect(importer.isImporting == false)
-        #expect(importer.importProgress == 0.0)
-
-        // Progress should update during actual import operations
+        #expect(importer.importProgress == 1.0)
     }
 
     @Test("Multiple file import")

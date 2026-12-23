@@ -129,7 +129,7 @@ import SwiftUI
                                                         dataManager.deleteNoteWithUndo(note, manager: dayNoteManager)
                                                     }
                                                 } label: {
-                                                    Label("Delete Group", systemImage: "trash.fill")
+                                                    Label(NSLocalizedString("action_delete_group", comment: ""), systemImage: "trash.fill")
                                                 }
                                                 .tint(.secondary)
                                             }
@@ -148,7 +148,7 @@ import SwiftUI
                                                     },
                                                     onTimeClick: { date in
                                                         let formatter = DateFormatter()
-                                                        formatter.locale = Locale.current
+                                                        formatter.locale = languageManager.appLocale
                                                         formatter.dateStyle = .long
                                                         formatter.timeStyle = .medium
                                                         timeToastMessage = formatter.string(from: date)

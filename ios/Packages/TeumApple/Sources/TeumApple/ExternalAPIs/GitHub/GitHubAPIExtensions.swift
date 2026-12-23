@@ -95,6 +95,10 @@ public extension GitHubAPI {
         let (data, response) = try await client.send(request)
 
         guard response.statusCode == 201 else {
+            let limited = response.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0" ||
+                response.value(forHTTPHeaderField: "Retry-After") != nil
+            // GitHub answers 404 here when a classic token lacks the repo scope.
+            if [403, 404].contains(response.statusCode), !limited { throw GitHubAPIError.repositoryCreationDenied }
             throw GitHubAPIError.httpError(statusCode: response.statusCode)
         }
 
@@ -508,6 +512,7 @@ public extension GitHubAPI {
 
 public enum GitHubAPIError: LocalizedError {
     case httpError(statusCode: Int)
+    case repositoryCreationDenied
     case invalidResponse
     case missingData
     case missingCredentials
@@ -517,20 +522,22 @@ public enum GitHubAPIError: LocalizedError {
         case let .httpError(statusCode):
             switch statusCode {
             case 401:
-                "Invalid GitHub token. Please check your Personal Access Token."
+                LanguageService.shared.localizedString(for: "Invalid GitHub token. Please check your Personal Access Token.")
             case 403:
-                "Check token permissions for this private repository or the GitHub rate limit."
+                LanguageService.shared.localizedString(for: "Check token permissions for this private repository or the GitHub rate limit.")
             case 404:
-                "Resource not found."
+                LanguageService.shared.localizedString(for: "Resource not found.")
             default:
-                "GitHub API error (HTTP \(statusCode))"
+                String(format: LanguageService.shared.localizedString(for: "GitHub API error (HTTP %d)"), statusCode)
             }
+        case .repositoryCreationDenied:
+            LanguageService.shared.localizedString(for: "This token can’t create a repository. Go back to Create a token and use a new one.")
         case .invalidResponse:
-            "Invalid response from GitHub API"
+            LanguageService.shared.localizedString(for: "Invalid response from GitHub API")
         case .missingData:
-            "Missing required data"
+            LanguageService.shared.localizedString(for: "Missing required data")
         case .missingCredentials:
-            "Missing GitHub credentials (token or username)"
+            LanguageService.shared.localizedString(for: "Missing GitHub credentials (token or username)")
         }
     }
 }

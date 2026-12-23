@@ -192,7 +192,7 @@
 /* [Brain Games — Test View] */
 "brain_games.kind.multiplication" = "두 자리 곱셈";
 "brain_games.kind.eight_queens" = "8 퀸";
-"brain_games.kind.color_queens" = "Color Queens";
+"brain_games.kind.color_queens" = "컬러 퀸즈";
 "brain_games.kind.go_tsumego" = "바둑 생사";
 "notes_mode" = "모드";
 
@@ -417,7 +417,6 @@
 "settings_version" = "버전";
 "settings_reset_all" = "모든 설정 초기화";
 "settings_open" = "설정 열기";
-"settings_whisper_transcription" = "Whisper 음성 인식";
 "settings_build_configuration" = "빌드 구성";
 
 /* Widget Setup */
@@ -449,13 +448,13 @@
 
 /* Quick Notes */
 "quick_note_grateful" = "감사한 것...";
-"quick_note_grateful_prompt" = "오늘 나는 감사합니다 ";
+"quick_note_grateful_prompt" = "오늘 감사한 것: ";
 "quick_note_accomplished" = "성취한 것";
-"quick_note_accomplished_prompt" = "오늘 나는 성취했습니다 ";
+"quick_note_accomplished_prompt" = "오늘 이룬 것: ";
 "quick_note_learned" = "배운 것";
-"quick_note_learned_prompt" = "오늘 나는 배웠습니다 ";
+"quick_note_learned_prompt" = "오늘 배운 것: ";
 "quick_note_feeling" = "느낌";
-"quick_note_feeling_prompt" = "지금 나는 느끼고 있습니다 ";
+"quick_note_feeling_prompt" = "지금 내 기분: ";
 "quick_note_tap_write" = "탭하여 작성...";
 
 /* Common Actions - Extended */
@@ -617,21 +616,20 @@
 "last_week" = "지난 주";
 "last_month" = "지난 달";
 "last_year" = "작년";
-"short_less_50" = "짧음 (<50)";
+"short_less_50" = "짧게 (<50)";
 "medium_50_150" = "보통 (50-150)";
-"long_more_150" = "긴 (>150)";
+"long_more_150" = "길게 (>150)";
 "clear_all" = "모두 지우기";
 "select_all" = "모두 선택";
 "apply" = "적용";
 
-/* Media & Whisper */
+/* Media */
 "paste_from_clipboard" = "클립보드에서 붙여넣기";
 "delete" = "삭제";
-"api_key_configured" = "API 키 설정됨";
-"about_whisper" = "Whisper 정보";
-"multiple_languages" = "다국어 지원";
-"technical_terminology" = "기술 용어";
-"accents_and_dialects" = "악센트 및 방언";
+"media_not_available" = "미디어를 열 수 없어요";
+"media_unable_to_load" = "이 미디어를 불러오지 못했어요";
+"sample_image_text" = "사진을 불러오지 못했어요";
+"close" = "닫기";
 
 /* Talk Alarm (R4 W4.9) */
 "talk_alarm.notification_title" = "Talk Alarm";
@@ -758,9 +756,7 @@
 "Personal access token" = "개인 액세스 토큰";
 "Verify and replace token" = "확인 후 토큰 교체";
 "Find my backups" = "내 백업 찾기";
-"Create a token on GitHub" = "GitHub에서 토큰 만들기";
 "GitHub account" = "GitHub 계정";
-"Allow Contents read and write on your private backup. Creating a repository also requires Administration write access. Searching never creates a repository." = "기존 비공개 저장소에 Contents 읽기·쓰기 권한을 허용하세요. 새로 만들려면 Administration 쓰기 권한도 필요합니다. 백업을 찾을 때는 저장소가 생성되지 않습니다.";
 "No accessible backup found. Check access to your private mono-backup-* repositories." = "접근 가능한 백업이 없습니다. 비공개 mono-backup-* 저장소의 접근 권한을 확인하세요.";
 "Backups that could not be verified" = "확인할 수 없는 백업";
 "Search again" = "다시 찾기";
@@ -804,13 +800,98 @@
 "Create a GitHub account" = "GitHub 계정 만들기";
 "1 · GitHub account" = "1 · GitHub 계정";
 "Have an account? Skip this step. Backup is optional." = "계정이 있다면 이 단계를 건너뛰세요. 백업은 선택 사항이에요.";
-"Which permissions do I need?" = "어떤 권한이 필요한가요?";
-"Select your own account. For an existing backup, select its private mono-backup repository and allow Contents read and write." = "소유자는 내 계정을 고르세요. 기존 백업은 비공개 mono-backup 저장소를 선택하고 Contents 읽기·쓰기를 허용하세요.";
-"To create a private backup, GitHub also requires Administration write access and access to the new repository. You can replace the token after setup." = "새 백업을 만들려면 Administration 쓰기 권한과 새 저장소에 접근할 권한도 필요해요. 만든 뒤에는 이 저장소 전용 토큰으로 바꿀 수 있어요.";
 "2 · Create a token" = "2 · 토큰 발급";
-"Choose an expiration date. Tap Generate token, copy it, then return here." = "만료일을 고르고 Generate token을 누르세요. 발급된 토큰을 복사해 여기로 돌아오세요.";
+"Create a token" = "토큰 발급하기";
+"Permissions are already selected. Choose an expiration, tap Generate token at the bottom and copy it." = "권한이 선택된 채로 열려요. 만료일을 고르고 맨 아래 Generate token을 눌러 복사하세요.";
+"Limit the token to one repository" = "저장소 하나만 허용하고 싶다면";
+"The token above can reach all of your private repositories. To only open an existing backup, you can select that one repository and allow Contents read and write." = "위 토큰은 내 모든 비공개 저장소에 접근할 수 있어요. 이미 있는 백업을 열기만 한다면, 그 저장소 하나만 고르고 Contents 읽기·쓰기를 허용한 토큰을 써도 돼요.";
+"Token for one repository" = "저장소 하나용 토큰 발급";
+"This token can’t create a repository. Go back to Create a token and use a new one." = "이 토큰으로는 새 저장소를 만들 수 없어요. 토큰 발급하기로 새 토큰을 만들어 바꿔 주세요.";
 "3 · Paste your token" = "3 · 토큰 붙여넣기";
 "Only GitHub receives this token. Searching does not create a repository." = "토큰은 GitHub 인증에만 사용해요. 검색할 때는 저장소를 만들지 않아요.";
 "voice.settings" = "녹음 중에 실제 마이크 입력과 전사 초안을 볼 수 있어요. 기기 내 음성 인식을 사용할 수 없어도 녹음은 저장돼요.";
 "voice.review" = "녹음 저장됨 · 전사 다시 시도";
 "voice.draft" = "녹음 중 받아쓴 초안";
+
+/* Trash */
+"trash_no_notes" = "삭제한 노트가 없어요";
+"trash_retention" = "삭제한 노트는 30일 동안 여기에 보관해요";
+"trash_count_single" = "삭제한 노트 %d개";
+"trash_count_plural" = "삭제한 노트 %d개";
+"trash_delete_all" = "모두 완전히 삭제";
+"trash_empty_confirm_title" = "휴지통을 비울까요?";
+"trash_empty_confirm_message" = "휴지통에 있는 노트를 모두 완전히 삭제해요. 되돌릴 수 없어요.";
+"trash_empty_confirm_action" = "휴지통 비우기";
+"trash_restore" = "복원";
+"trash_delete_forever" = "완전히 삭제";
+"trash_delete_forever_confirm_title" = "완전히 삭제할까요?";
+"trash_delete_forever_confirm_message" = "이 노트를 완전히 삭제해요. 다시 복원할 수 없어요.";
+"trash_deleted_ago" = "%@ 삭제";
+"trash_deleted_just_now" = "방금 삭제";
+
+/* Search filters and statistics */
+"search_filter_by_date" = "날짜 범위로 찾기";
+"search_start_date" = "시작일";
+"search_end_date" = "종료일";
+"search_filter_by_length" = "글자 수로 찾기";
+"search_min" = "최소";
+"search_max" = "최대";
+"search_average_length" = "평균 길이";
+"search_chars_single" = "%d자";
+"search_chars_plural" = "%d자";
+"search_days_single" = "%d일";
+"search_days_plural" = "%d일";
+"search_most_productive" = "가장 많이 쓴 요일: %@";
+
+/* Note cards */
+"action_copy_audio" = "녹음 복사";
+"action_copy_media" = "사진 복사";
+"action_delete_group" = "그룹 삭제";
+"audio_language_auto" = "자동";
+
+/* Colors */
+"color_none" = "없음";
+"color_gray" = "회색";
+"color_pale_red" = "연한 빨강";
+"color_custom" = "직접 고른 색상";
+
+/* Import */
+"GitHub Backup" = "GitHub 백업";
+"ZIP Archive" = "ZIP 파일";
+"import_status_select" = "가져올 파일을 선택해 주세요";
+"import_status_selected" = "선택한 파일: %@";
+"import_status_reading" = "파일을 읽는 중...";
+"import_status_reading_size" = "%@ 읽는 중...";
+"import_status_validating" = "데이터를 확인하는 중...";
+"import_status_processing" = "노트를 처리하는 중...";
+"import_status_saving" = "노트를 저장하는 중...";
+"import_status_done" = "가져오기 완료: 추가 %d개, 바꾸거나 병합 %d개, 건너뜀 %d개";
+"import_status_failed" = "가져오지 못했어요";
+"import_result_imported" = "가져옴 %d개";
+"import_result_updated" = "업데이트 %d개";
+"import_result_skipped" = "건너뜀 %d개";
+"import_result_failed" = "실패 %d개";
+"import_error" = "가져오기 오류";
+"import_error_too_large" = "파일이 너무 커요. 100MB까지 가져올 수 있어요.";
+"import_error_unreadable" = "파일을 읽지 못했어요. 다시 선택해 주세요.";
+"import_error_unsupported" = "가져올 수 없는 파일이에요. Teum에서 내보낸 파일을 선택해 주세요.";
+"import_error_save" = "가져온 노트를 저장하지 못했어요. 기존 노트는 그대로예요.";
+"Failed to create ZIP archive" = "ZIP 파일을 만들지 못했어요.";
+
+/* Recording errors */
+"Invalid audio file URL" = "녹음 파일을 찾지 못했어요.";
+"Audio conversion failed" = "녹음을 변환하지 못했어요.";
+
+/* GitHub errors */
+"Invalid GitHub token. Please check your Personal Access Token." = "GitHub 토큰이 맞지 않아요. 토큰을 확인해 주세요.";
+"Check token permissions for this private repository or the GitHub rate limit." = "토큰에 이 비공개 저장소 권한이 있는지 확인해 주세요. GitHub 요청 한도를 넘었을 수도 있어요.";
+"Resource not found." = "GitHub에서 저장소나 파일을 찾지 못했어요.";
+"GitHub API error (HTTP %d)" = "GitHub 오류가 발생했어요 (HTTP %d)";
+"Invalid response from GitHub API" = "GitHub 응답을 읽지 못했어요.";
+"Missing required data" = "GitHub 응답에 필요한 정보가 없어요.";
+"Missing GitHub credentials (token or username)" = "GitHub 토큰을 확인해 주세요.";
+"A private Teum repository owned by this account is required." = "이 계정에 있는 비공개 Teum 저장소가 필요해요.";
+"GitHub returned an incomplete backup tree." = "GitHub에서 백업 목록을 다 받지 못했어요.";
+"The backup is damaged, unsupported or cannot be verified." = "백업이 손상됐거나 지원하지 않는 형식이라 확인할 수 없어요.";
+"An attachment could not be verified. Sync will retry." = "첨부 파일을 확인하지 못했어요. 다음 동기화 때 다시 시도해요.";
+"Notes or the connection changed during sync. Please retry." = "동기화하는 동안 노트나 연결이 바뀌었어요. 다시 시도해 주세요.";

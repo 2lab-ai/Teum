@@ -11,6 +11,14 @@
 import Foundation
 import Testing
 
+private extension LanguageManager {
+    /// `setLanguage` applies on the next main-actor turn; returns once it has.
+    func switchLanguage(to code: String) async {
+        setLanguage(code)
+        await Task { @MainActor in }.value
+    }
+}
+
 @Suite("Language Manager Tests")
 @MainActor
 struct LanguageManagerTests {
@@ -25,14 +33,14 @@ struct LanguageManagerTests {
     }
 
     @Test("Setting language updates current language")
-    func testSetLanguage() {
+    func testSetLanguage() async {
         // Given
         let manager = LanguageManager()
         let initialLanguage = manager.currentLanguage
         let newLanguage = initialLanguage == "en" ? "ko" : "en"
 
         // When
-        manager.setLanguage(newLanguage)
+        await manager.switchLanguage(to: newLanguage)
 
         // Then
         #expect(manager.currentLanguage == newLanguage)
@@ -40,13 +48,13 @@ struct LanguageManagerTests {
     }
 
     @Test("Setting same language does not trigger change")
-    func setSameLanguage() {
+    func setSameLanguage() async {
         // Given
         let manager = LanguageManager()
         let currentLanguage = manager.currentLanguage
 
         // When
-        manager.setLanguage(currentLanguage)
+        await manager.switchLanguage(to: currentLanguage)
 
         // Then
         #expect(manager.currentLanguage == currentLanguage)
@@ -69,7 +77,7 @@ struct LanguageManagerTests {
         }
 
         // When
-        manager.setLanguage(newLanguage)
+        await manager.switchLanguage(to: newLanguage)
 
         // Give time for notification to be processed
         try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
@@ -82,10 +90,10 @@ struct LanguageManagerTests {
     }
 
     @Test("Localized string returns correct translation for English")
-    func localizedStringEnglish() {
+    func localizedStringEnglish() async {
         // Given
         let manager = LanguageManager()
-        manager.setLanguage("en")
+        await manager.switchLanguage(to: "en")
 
         // When
         let homeTab = manager.localizedString(for: "tab_home")
@@ -101,10 +109,10 @@ struct LanguageManagerTests {
     }
 
     @Test("Localized string returns correct translation for Korean")
-    func localizedStringKorean() {
+    func localizedStringKorean() async {
         // Given
         let manager = LanguageManager()
-        manager.setLanguage("ko")
+        await manager.switchLanguage(to: "ko")
 
         // When
         let homeTab = manager.localizedString(for: "tab_home")
@@ -116,14 +124,14 @@ struct LanguageManagerTests {
         #expect(homeTab == "홈")
         #expect(notesTab == "노트")
         #expect(settingsTab == "설정")
-        #expect(ddayTab == "디데이")
+        #expect(ddayTab == "D-Day")
     }
 
     @Test("Language preference is persisted")
-    func languagePersistence() {
+    func languagePersistence() async {
         // Given
         let manager1 = LanguageManager()
-        manager1.setLanguage("ko")
+        await manager1.switchLanguage(to: "ko")
 
         // When - Create new instance to test persistence
         let manager2 = LanguageManager()
@@ -132,30 +140,31 @@ struct LanguageManagerTests {
         #expect(manager2.currentLanguage == "ko")
 
         // Cleanup - Reset to English
-        manager2.setLanguage("en")
+        await manager2.switchLanguage(to: "en")
     }
 
-    @Test("Invalid language code falls back to English")
-    func invalidLanguageFallback() {
+    @Test("Invalid language code keeps the current language")
+    func invalidLanguageFallback() async {
         // Given
         let manager = LanguageManager()
+        await manager.switchLanguage(to: "en")
 
         // When
-        manager.setLanguage("invalid")
+        await manager.switchLanguage(to: "invalid")
 
         // Then
         #expect(manager.currentLanguage == "en")
     }
 
     @Test("Bundle updates when language changes")
-    func bundleUpdate() {
+    func bundleUpdate() async {
         // Given
         let manager = LanguageManager()
-        manager.setLanguage("en")
+        await manager.switchLanguage(to: "en")
         let englishBundle = manager.bundle
 
         // When
-        manager.setLanguage("ko")
+        await manager.switchLanguage(to: "ko")
         let koreanBundle = manager.bundle
 
         // Then
@@ -166,10 +175,10 @@ struct LanguageManagerTests {
     }
 
     @Test("Localized string with comment")
-    func localizedStringWithComment() {
+    func localizedStringWithComment() async {
         // Given
         let manager = LanguageManager()
-        manager.setLanguage("en")
+        await manager.switchLanguage(to: "en")
 
         // When
         let result = manager.localizedString(
@@ -188,17 +197,17 @@ struct LanguageManagerTests {
 @MainActor
 struct LanguageManagerSwitchingTests {
     @Test("Tab labels update after language change")
-    func tabLabelUpdate() {
+    func tabLabelUpdate() async {
         // Given
         let manager = LanguageManager()
-        manager.setLanguage("en")
+        await manager.switchLanguage(to: "en")
 
         // When - Get English labels
         let englishHome = manager.localizedString(for: "tab_home")
         let englishNotes = manager.localizedString(for: "tab_notes")
 
         // Switch to Korean
-        manager.setLanguage("ko")
+        await manager.switchLanguage(to: "ko")
         let koreanHome = manager.localizedString(for: "tab_home")
         let koreanNotes = manager.localizedString(for: "tab_notes")
 
@@ -210,7 +219,7 @@ struct LanguageManagerSwitchingTests {
     }
 
     @Test("Multiple rapid language switches")
-    func rapidLanguageSwitching() {
+    func rapidLanguageSwitching() async {
         // Given
         let manager = LanguageManager()
 
@@ -219,7 +228,7 @@ struct LanguageManagerSwitchingTests {
             manager.setLanguage("en")
             manager.setLanguage("ko")
         }
-        manager.setLanguage("en")
+        await manager.switchLanguage(to: "en")
 
         // Then
         #expect(manager.currentLanguage == "en")
@@ -325,14 +334,13 @@ struct LanguageManagerAdvancedTests {
     }
 
     @Test("Refresh ID toggles on language change")
-    func refreshIDToggle() async throws {
+    func refreshIDToggle() async {
         // Given
         let manager = LanguageManager()
         let initialRefreshID = manager.refreshID
 
         // When
-        manager.setLanguage(manager.currentLanguage == "en" ? "ko" : "en")
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await manager.switchLanguage(to: manager.currentLanguage == "en" ? "ko" : "en")
 
         // Then - RefreshID should change
         #expect(manager.refreshID != initialRefreshID)

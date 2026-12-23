@@ -128,19 +128,12 @@ final class DataConversionTests: XCTestCase {
     func testDataConversionPerformance_comparedToDataUsingEncoding() {
         let testString = String(repeating: "Test String ", count: 1000)
 
-        // Measure new method
-        let newMethodTime = measure {
+        // One test can measure only one block.
+        measure {
             _ = Data(testString.utf8)
         }
 
-        // Measure old method
-        let oldMethodTime = measure {
-            _ = testString.data(using: .utf8)
-        }
-
-        // Both should be similar in performance
-        print("New method (Data.init): \(newMethodTime)")
-        print("Old method (data(using:)): \(oldMethodTime)")
+        XCTAssertEqual(Data(testString.utf8), testString.data(using: .utf8))
     }
 
     // MARK: - Keychain Simulation Tests

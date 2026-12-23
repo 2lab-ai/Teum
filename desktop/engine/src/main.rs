@@ -414,9 +414,8 @@ impl Db {
                 self.ddays.remove(require(v, "dayId")?);
             }
             "state" | "search" => (),
-            "connect" | "githubConnect" | "githubCreate" | "sync" | "disconnect" => {
-                sync::run(self, v, home, stage)?
-            }
+            "connect" | "githubConnect" | "githubCreate" | "githubToken" | "sync"
+            | "disconnect" => sync::run(self, v, home, stage)?,
             _ => return Err("Unknown operation".into()),
         }
         Ok(())
@@ -547,7 +546,7 @@ fn handle(v: &Value) -> Result<Value> {
     });
     if matches!(
         require(v, "op")?,
-        "save" | "purge" | "connect" | "githubConnect" | "githubCreate" | "sync"
+        "save" | "purge" | "connect" | "githubConnect" | "githubCreate" | "githubToken" | "sync"
     ) {
         // Only collect files previously owned by a journal entry. A recorder can
         // still be writing to another file in this directory.
@@ -571,6 +570,12 @@ fn handle(v: &Value) -> Result<Value> {
     db.audio_durations.retain(|name, _| used.contains(name));
     if old != db.notes.len() || !matches!(require(v, "op")?, "state" | "search") {
         save(&path, &serde_json::to_vec(&db)?)?;
+        if matches!(
+            v["op"].as_str(),
+            Some("githubCreate" | "githubConnect" | "connect")
+        ) {
+            sync::finish_creation(&home, &db);
+        }
     }
     stage.finish();
     for name in garbage {
@@ -582,6 +587,22 @@ fn handle(v: &Value) -> Result<Value> {
     }
     db.view(v["query"].as_str().unwrap_or(""))
 }
+fn error_reply(error: Box<dyn std::error::Error>) -> Value {
+    let mut reply = json!({"error":error.to_string()});
+    if let Some(setup) = error.downcast_ref::<sync::CreateError>() {
+        reply["code"] = json!(match setup {
+            sync::CreateError::Pending(_) => "githubCreatePending",
+            sync::CreateError::Recover => "githubCreateRecover",
+        });
+    } else if let Some(token) = error.downcast_ref::<sync::TokenError>() {
+        reply["code"] = json!(match token {
+            sync::TokenError::Expired => "githubTokenExpired",
+            sync::TokenError::Replaced(_) => "githubTokenReplaced",
+        });
+    }
+    reply
+}
+
 fn main() {
     unsafe {
         libc::umask(0o077);
@@ -589,7 +610,7 @@ fn main() {
     let res = serde_json::from_reader(std::io::stdin().lock().take(20_000_000))
         .map_err(|_| "Invalid request".into())
         .and_then(|v| handle(&v));
-    println!("{}", res.unwrap_or_else(|e| json!({"error":e.to_string()})));
+    println!("{}", res.unwrap_or_else(error_reply));
 }
 
 #[cfg(test)]

@@ -1,9 +1,16 @@
 @testable import Mono
 import SwiftUI
+import TeumApple
 import Testing
 
 @MainActor
 struct CalendarPhase1OptimizationTests {
+    /// Year data exists only once the notes and D-Days are loaded.
+    private func load(_ cache: CalendarPerformanceCache) async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        await cache.preloadAllData(ddayManager: DDayManager(), dayNoteManager: DayNoteManager(userDefaults: defaults))
+    }
+
     @Test("Phase 1: Pre-calculated selection index optimization")
     func preCalculatedSelectionIndex() async throws {
         // Create test data
@@ -13,6 +20,7 @@ struct CalendarPhase1OptimizationTests {
 
         // Wait for cache to preload
         try await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+        try await load(cache)
 
         // Get year data
         let yearData = cache.yearViewData(for: year)
@@ -45,8 +53,8 @@ struct CalendarPhase1OptimizationTests {
         }
     }
 
-    @Test("Phase 1: Debounced selection updates")
-    func debouncedSelection() async throws {
+    @Test("Phase 1: Selection updates without debounce")
+    func directSelection() async throws {
         // Create a binding for selected date
         @State var selectedDate = Date()
         let binding = Binding(
@@ -57,13 +65,13 @@ struct CalendarPhase1OptimizationTests {
         // Create the scroll view
         let scrollView = YearScrollView(selectedDate: binding)
 
-        // Test that the view has debouncing properties
+        // A tapped day is selected at once: no timer and no pending date
         let mirror = Mirror(reflecting: scrollView)
         let hasSelectionTimer = mirror.children.contains { $0.label == "_selectionTimer" }
         let hasPendingDate = mirror.children.contains { $0.label == "_pendingSelectedDate" }
 
-        #expect(hasSelectionTimer, "Should have selection timer for debouncing")
-        #expect(hasPendingDate, "Should have pending date for debouncing")
+        #expect(!hasSelectionTimer, "Should not wait for a selection timer")
+        #expect(!hasPendingDate, "Should not hold a pending date")
     }
 
     @Test("Phase 1: Reduced view layers")
@@ -97,6 +105,7 @@ struct CalendarPhase1OptimizationTests {
 
         // Wait for cache to preload
         try await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
+        try await load(cache)
 
         // First access might trigger calculation
         _ = cache.yearViewData(for: 2024)

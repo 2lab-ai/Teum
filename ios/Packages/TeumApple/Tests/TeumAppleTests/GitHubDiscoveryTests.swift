@@ -49,7 +49,42 @@ private final class DiscoveryClient: HTTPClient {
     }
 }
 
+private struct CreationClient: HTTPClient {
+    let status: Int
+    var headers = [String: String]()
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.path, "/user/repos")
+        return (Data("{}".utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!)
+    }
+}
+
 final class GitHubDiscoveryTests: XCTestCase {
+    func testCreationDeniedPointsToANewTokenButRateLimitDoesNot() async throws {
+        func failure(_ client: CreationClient) async -> GitHubAPIError? {
+            do {
+                _ = try await GitHubAPI(token: nil, client: client)
+                    .createRepository(name: "mono-backup-test", isPrivate: true, token: "test-credential")
+                return nil
+            } catch { return error as? GitHubAPIError }
+        }
+        for status in [403, 404] {
+            guard case .repositoryCreationDenied? = await failure(CreationClient(status: status)) else {
+                XCTFail("HTTP \(status) must point to a new token")
+                continue
+            }
+        }
+        XCTAssertTrue(GitHubAPIError.repositoryCreationDenied.localizedDescription.contains("Create a token"))
+        for client in [CreationClient(status: 403, headers: ["X-RateLimit-Remaining": "0"]),
+                       CreationClient(status: 403, headers: ["Retry-After": "30"]), CreationClient(status: 422)] {
+            guard case .httpError(client.status)? = await failure(client) else {
+                XCTFail("HTTP \(client.status) is not a missing permission")
+                continue
+            }
+        }
+    }
+
     func testPagedDiscoveryIsReadOnlyAndIsolatesDamagedBackups() async throws {
         let client = DiscoveryClient()
         let detector = GitHubBackupDetector(client: client)

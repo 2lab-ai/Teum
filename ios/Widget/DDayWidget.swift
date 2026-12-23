@@ -174,22 +174,28 @@ struct DDayWidgetContentView: View {
     var body: some View {
         ZStack {
             VStack(spacing: 8) {
-                ZStack(alignment: .leading) {
-                    Text(dayTitle)
-                        .font(.headline)
-                        .foregroundColor(.primary)
-                        .frame(maxWidth: .infinity, alignment: .center) // 텍스트를 중앙 정렬로 고정
+                ZStack(alignment: .topLeading) {
+                    // The first that fits: full size, a little smaller, then two lines.
+                    ViewThatFits(in: .horizontal) {
+                        Text(dayTitle).font(.headline).lineLimit(1)
+                        Text(dayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(dayTitle).font(.footnote.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85)
+                    }
+                    .foregroundColor(.primary)
+                    .frame(maxWidth: .infinity, alignment: .center) // 텍스트를 중앙 정렬로 고정
                     if let color {
                         Circle()
                             .frame(width: 14, height: 14)
                             .foregroundColor(color)
-                            .offset(x: -16, y: -16) // Circle을 왼쪽으로 20포인트 오프셋
+                            .offset(x: -8, y: -13) // Circle을 제목 첫 줄 왼쪽 위로
                     }
                 }
 
                 // 2) 남은/지난 일수 크게 표시
                 Text(dayText)
                     .font(.system(size: 24, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .foregroundColor(.primary)
 
                 // 3) 해당 날짜를 아래쪽에 회색으로
@@ -197,7 +203,8 @@ struct DDayWidgetContentView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
-            .padding()
+            .padding(.horizontal, 8)
+            .padding(.vertical)
             .multilineTextAlignment(.center)
         }
         // D-Day가 있을 때만 탭하면 그 D-Day를 연다

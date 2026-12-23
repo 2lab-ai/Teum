@@ -2,13 +2,13 @@
 
 **오늘 하루를 점 하나와 목소리로 남깁니다.** 연간 화면에서 올해의 365개 또는 366개 점, 남은 날, 기록한 날과 다음 D-Day를 확인하세요. 글을 쓴 날과 녹음을 이어 간 날을 따로 셉니다. 계정 없이 기기에 먼저 저장하며, 원하면 본인의 비공개 GitHub 저장소로 다른 기기와 동기화합니다.
 
-[Teum 1.0.x 안정 릴리즈](https://github.com/2lab-ai/Teum/releases/tag/v1.0.0) · [최신 테스트 빌드](https://github.com/2lab-ai/Teum/releases) · [설치 안내](#테스트-앱-다운로드) · [제품 사양](.prd/01-spec.md) · [기기 연결과 동기화](.prd/03-backup-contract.md) · [검증 방법](.prd/04-verification.md) · [모바일](.prd/08-mobile.md) · [아일랜드](.prd/09-islands.md)
+[Teum 1.0.x 안정 릴리즈](https://github.com/2lab-ai/Teum/releases/latest) · [최신 테스트 빌드](https://github.com/2lab-ai/Teum/releases) · [설치 안내](#github-배포판-다운로드) · [제품 사양](.prd/01-spec.md) · [기기 연결과 동기화](.prd/03-backup-contract.md) · [검증 방법](.prd/04-verification.md) · [모바일](.prd/08-mobile.md) · [아일랜드](.prd/09-islands.md)
 
 ## Teum 1.0.x 안정 릴리즈
 
-정식 소스 릴리즈는 `v1.0.0`이며 앱 표시 버전은 `1.0.1 (17)`입니다. GitHub의 안정 릴리즈에는 이 커밋에서 검증한 네 플랫폼 패키지와 `SHA256SUMS.txt`가 포함됩니다. `build-N` 릴리즈는 테스트 채널이며 안정 릴리즈를 대체하지 않습니다.
+소스의 앱 버전은 `1.0.2 (18)`입니다. 설치할 버전은 [최신 안정 릴리즈](https://github.com/2lab-ai/Teum/releases/latest)에서 확인하세요. GitHub의 안정 릴리즈에는 이 커밋에서 검증한 네 플랫폼 패키지와 `SHA256SUMS.txt`가 포함됩니다. `build-N` 릴리즈는 테스트 채널이며 안정 릴리즈를 대체하지 않습니다.
 
-iOS 패키지는 서명 전 빌드이고 Android APK는 테스트 서명, macOS는 공증 전 Apple Silicon 빌드입니다. App Store와 Google Play 판매판은 각 스토어의 배포 인증서와 심사를 거쳐 별도로 게시됩니다.
+iOS 패키지는 서명 전 빌드이고 macOS는 공증 전 Apple Silicon 빌드입니다. Android 안정판은 고정된 배포 키로 서명합니다. `build-N`의 APK는 빌드마다 다른 키를 쓰는 시험용입니다. App Store와 Google Play 판매판은 각 스토어의 배포 인증서와 심사를 거쳐 별도로 게시됩니다.
 
 ## 앱 실행 영상
 
@@ -44,7 +44,15 @@ iOS 패키지는 서명 전 빌드이고 Android APK는 테스트 서명, macOS�
 
 ## GitHub 백업을 처음 연결하기
 
-설정에서 **GitHub**를 열면 [계정 만들기](https://github.com/signup)와 [개인 액세스 토큰 발급](https://github.com/settings/personal-access-tokens/new?name=Teum%20Backup&contents=write)으로 이동할 수 있습니다. 계정이 있으면 가입 단계를 건너뜁니다. 기존 백업에는 본인 소유의 비공개 저장소를 선택하고 Contents 읽기·쓰기를 허용합니다. 새 저장소를 만드는 경우에만 Administration 쓰기와 새 저장소에 접근할 권한이 추가로 필요합니다. GitHub에서 만료일을 정하고 Generate token을 누른 뒤 토큰을 복사해 Teum의 보안 입력란에 붙여 넣습니다.
+[GitHub 계정 만들기](https://github.com/signup)는 계정이 없을 때만 필요합니다. 설정에서 **GitHub 백업**을 열고 다음 순서로 진행하세요.
+
+1. **토큰 발급하기**를 누릅니다. [GitHub의 발급 화면](https://github.com/settings/tokens/new?scopes=repo&description=Teum%20Backup)이 필요한 권한을 선택한 채로 열립니다.
+2. 만료일을 고르고 맨 아래 **Generate token**을 누른 뒤 만들어진 토큰을 복사합니다.
+3. Teum의 토큰 입력란에 붙여 넣습니다. 토큰과 복구 문구는 오류 보고나 채팅에 붙여 넣지 마세요.
+
+이 토큰은 내 모든 비공개 저장소에 접근할 수 있습니다. 이미 있는 백업을 열기만 한다면 [저장소 하나만 허용하는 토큰](https://github.com/settings/personal-access-tokens/new?contents=write&name=Teum%20Sync)을 쓸 수도 있습니다. 백업 저장소 하나를 고르고 **Contents** 읽기·쓰기를 허용하세요. 이 토큰으로는 새 백업을 만들 수 없습니다.
+
+토큰이 만료되면 새로 발급한 뒤 **토큰 교체**에서 바꿉니다. 복구 문구를 다시 넣지 않아도 동기화가 이어집니다. 다른 계정이나 다른 저장소의 토큰은 거절하고 저장된 토큰을 유지합니다.
 
 **내 백업 찾기**를 누르면 인증한 계정의 백업을 찾습니다. 검색 중에는 새 저장소를 만들지 않습니다. 처음 연결할 때는 새 비공개 백업을 선택하고 복구 문구 20단어를 별도로 보관한 뒤 생성합니다. 연결한 휴대폰에서 파일과 코드로 다른 기기를 추가할 수도 있습니다.
 
@@ -84,13 +92,20 @@ MacBook 덮개를 닫으면 내장 마이크가 차단됩니다. 덮개를 열�
 
 ## GitHub 배포판 다운로드
 
+Apple Silicon Mac 및 x86-64 Linux의 Homebrew에서 설치할 수 있습니다.
+
+```sh
+brew install 2lab-ai/tap/teum
+teum
+```
+
 [최신 빌드 다운로드](https://github.com/2lab-ai/Teum/releases/latest) · [전체 릴리스](https://github.com/2lab-ai/Teum/releases) · [빌드 상태](https://github.com/2lab-ai/Teum/actions/workflows/release.yml)
 
 공개 저장소의 `main`에 푸시할 때마다 해당 커밋에 `build-번호` 태그를 붙이고 네 플랫폼을 빌드합니다. 네 빌드가 모두 통과하고 업로드한 파일의 SHA-256 값까지 일치하면 릴리스를 공개합니다. [검증 방법](.prd/04-verification.md#github-빌드와-화면-녹화)에 따라 내려받은 파일도 확인할 수 있습니다.
 
 | 기기 | 다운로드 | 설치 전 확인 |
 |---|---|---|
-| Android | [Teum-debug.apk](https://github.com/2lab-ai/Teum/releases/latest/download/Teum-debug.apk) | 개발 서명은 빌드마다 달라질 수 있습니다. 기존 앱과 서명이 다르면 기록을 보존하기 위해 별도 시험 기기를 사용하세요. 라이선스는 같은 릴리스의 Android ZIP에 포함됩니다. |
+| Android | [Teum-android.apk](https://github.com/2lab-ai/Teum/releases/latest/download/Teum-android.apk) | 1.0.2부터 안정판은 모두 같은 키로 서명하므로 앱을 지우지 않고 업데이트합니다. 1.0.1 이하에서 올 때 한 번은 다시 설치해야 합니다. 먼저 설정에서 메모를 파일로 내보내거나 GitHub 백업이 끝났는지 확인하세요. 라이선스는 같은 릴리스의 `Teum-android.zip`에 있습니다. |
 | iPhone · iPad | [Teum-ios-unsigned.zip](https://github.com/2lab-ai/Teum/releases/latest/download/Teum-ios-unsigned.zip) | 서명 전 앱과 위젯입니다. 실기기에 설치하려면 소스를 받아 Xcode에서 서명 팀과 App Group을 지정하세요. |
 | macOS | [Teum-macos-arm64.zip](https://github.com/2lab-ai/Teum/releases/latest/download/Teum-macos-arm64.zip) | Apple Silicon용입니다. 로컬 서명만 적용했으며 공증되지 않았습니다. |
 | Linux | [Teum-linux-x86_64.tar.gz](https://github.com/2lab-ai/Teum/releases/latest/download/Teum-linux-x86_64.tar.gz) | x86-64용입니다. 압축을 푼 폴더에서 [실행 환경](desktop/linux/README.md)을 확인하세요. |

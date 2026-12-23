@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 const MARKER: &str = ".2lab-backup.json";
 const MISSING: &str = "백업을 검증할 수 없습니다. 기기의 기록을 유지합니다.";
+const EXPIRED: &str = "토큰이 올바르지 않거나 만료됐어요. 새 토큰으로 다시 시도하세요.";
 struct Git<'a> {
     agent: ureq::Agent,
     token: &'a str,
@@ -13,7 +14,45 @@ struct Git<'a> {
 }
 #[path = "onboarding.rs"]
 mod onboarding;
-pub(super) use onboarding::{discover, prepare};
+pub(super) use onboarding::{discover, finish_creation, prepare};
+
+#[derive(Debug)]
+pub(super) enum CreateError {
+    Pending(String),
+    Recover,
+}
+impl std::fmt::Display for CreateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Pending(reason) => write!(
+                f,
+                "저장소는 생성됐지만 첫 동기화를 마치지 못했어요. {reason}"
+            ),
+            Self::Recover => f.write_str(
+                "저장소에 백업이 있어요. 기존 백업을 다시 검색하고 보관한 복구 문구로 연결하세요.",
+            ),
+        }
+    }
+}
+impl std::error::Error for CreateError {}
+
+/// States of a connected device's saved token. Setup keeps its plain messages.
+#[derive(Debug)]
+pub(super) enum TokenError {
+    Expired,
+    Replaced(String),
+}
+impl std::fmt::Display for TokenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Expired => f.write_str(EXPIRED),
+            Self::Replaced(reason) => {
+                write!(f, "토큰은 바꿨어요. 아직 동기화하지 못했어요. {reason}")
+            }
+        }
+    }
+}
+impl std::error::Error for TokenError {}
 
 impl<'a> Git<'a> {
     fn new(token: &'a str, repo: &'a str) -> Self {
@@ -58,22 +97,31 @@ impl<'a> Git<'a> {
         let res = response.or_else(|error| -> Result<ureq::Response> {
             match error {
                 ureq::Error::Status(404, response) if allow_missing => Ok(response),
-                ureq::Error::Status(401, _) => {
-                    Err("토큰이 올바르지 않거나 만료됐어요. 새 토큰으로 다시 시도하세요.".into())
+                ureq::Error::Status(409, response) if allow_missing && method == "GET" && !path.ends_with(MARKER) => Ok(response),
+                ureq::Error::Status(401, _) => Err(EXPIRED.into()),
+                ureq::Error::Status(403, response) if response.header("X-RateLimit-Remaining") == Some("0") || response.header("Retry-After").is_some() => {
+                    Err("GitHub API 요청 한도에 도달했어요. 잠시 뒤 다시 시도하세요.".into())
                 }
-                ureq::Error::Status(403 | 429, _) => {
-                    Err("GitHub의 저장소 권한과 요청 한도를 확인하세요.".into())
+                // GitHub hides this endpoint with a 404 from classic tokens without the repo scope.
+                ureq::Error::Status(403 | 404, _) if method == "POST" && path == "/user/repos" => {
+                    Err("이 토큰으로는 새 저장소를 만들 수 없어요. 토큰 발급하기로 새 토큰을 만들어 바꿔 주세요.".into())
+                }
+                ureq::Error::Status(403, _) => {
+                    Err("해당 비공개 저장소에 토큰으로 접근할 수 있는지, Contents 읽기·쓰기가 허용됐는지 확인하세요.".into())
+                }
+                ureq::Error::Status(429, _) => {
+                    Err("GitHub API 요청 한도에 도달했어요. 잠시 뒤 다시 시도하세요.".into())
                 }
                 ureq::Error::Status(404, _) => {
                     Err("비공개 저장소를 찾지 못했어요. 토큰의 접근 범위를 확인하세요.".into())
                 }
                 ureq::Error::Status(422, _) if path == "/user/repos" => {
-                    Err("저장소를 만들지 못했어요. 기존 백업을 다시 검색하세요.".into())
+                    Err("저장소 이름이 이미 사용 중이거나 생성이 제한됐어요. 기존 백업을 다시 검색한 뒤 이름과 계정 제한을 확인하세요.".into())
                 }
                 _ => Err("GitHub에 연결하지 못했어요. 네트워크와 권한을 확인하세요.".into()),
             }
         })?;
-        if allow_missing && res.status() == 404 {
+        if allow_missing && matches!(res.status(), 404 | 409) {
             return Ok(Value::Null);
         }
         if !(200..300).contains(&res.status()) {
@@ -105,7 +153,10 @@ impl<'a> Git<'a> {
         let response = offline_sync::send(&req, None);
         #[cfg(not(test))]
         let response = req.call();
-        let res = response.map_err(|_| "GitHub 변경 확인에 실패했습니다.")?;
+        let res = response.map_err(|error| match error {
+            ureq::Error::Status(401, _) => EXPIRED,
+            _ => "GitHub 변경 확인에 실패했습니다.",
+        })?;
         if res.status() == 304 {
             return Ok(previous.is_some());
         }
@@ -122,6 +173,21 @@ impl<'a> Git<'a> {
     }
     fn get(&self, path: &str) -> Result<Value> {
         self.request("GET", path, None)
+    }
+    /// GitHub's POST /user/repos can return before the repository's first
+    /// GET/ref is visible. Retry only those GETs, never a write.
+    fn get_eventually(&self, path: &str) -> Result<Value> {
+        const ATTEMPTS: usize = 7;
+        for attempt in 0..ATTEMPTS {
+            let value = self.api("GET", &format!("/repos/{}{}", self.repo, path), None, true)?;
+            if !value.is_null() {
+                return Ok(value);
+            }
+            if attempt + 1 < ATTEMPTS {
+                std::thread::sleep(std::time::Duration::from_millis(100 * (attempt as u64 + 1)));
+            }
+        }
+        Err("저장소가 아직 준비되지 않았거나 접근할 수 없어요. 토큰의 저장소 범위와 Contents 읽기·쓰기를 확인하고 잠시 뒤 다시 시도하세요.".into())
     }
     fn post(&self, path: &str, data: Value) -> Result<Value> {
         self.request("POST", path, Some(data))
@@ -438,6 +504,79 @@ fn publish_note(
         "hasAudioContent":n.audio.is_some(),"hasMediaContent":n.media_count()>0});
     git.put(diff, path, crypt(key, serde_json::to_vec(&v)?, true)?)
 }
+fn verify_account(git: &Git<'_>) -> Result<Value> {
+    let user = git.api("GET", "/user", None, false)?;
+    if !require(&user, "login")?.eq_ignore_ascii_case(git.repo.split('/').next().ok_or(MISSING)?) {
+        return Err(
+            "연결할 백업과 다른 계정의 토큰이에요. 백업을 만든 계정에서 발급하세요.".into(),
+        );
+    }
+    Ok(user)
+}
+
+fn verify_repository<'a>(repo: &str, info: &'a Value) -> Result<&'a str> {
+    let branch = require(info, "default_branch")?;
+    if info["private"] != true
+        || info["archived"] == true
+        || info["disabled"] == true
+        || info["permissions"]["push"] == false
+        || !require(info, "full_name")?.eq_ignore_ascii_case(repo)
+        || !branch
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))
+    {
+        return Err(MISSING.into());
+    }
+    Ok(branch)
+}
+
+fn backup_key(login: &Value) -> Result<Zeroizing<Vec<u8>>> {
+    let keydata = teum::dispatch(json!({"op":"backup.derive","seed":login["seed"]}))?;
+    Ok(Zeroizing::new(STANDARD.decode(require(&keydata, "key")?)?))
+}
+
+fn open_marker(key: &[u8], sealed: Vec<u8>) -> Result<()> {
+    let bytes = crypt(key, sealed, false)
+        .map_err(|_| "복구 문구로 백업을 열지 못했어요. 단어와 순서를 확인하세요.")?;
+    let marker: Value = serde_json::from_slice(&bytes)?;
+    if marker["encryption"]["algorithm"] != "AES-256-GCM"
+        || marker["encryption"]["keyDerivation"] != "BIP39"
+        || marker["version"] != "3.0"
+    {
+        return Err(MISSING.into());
+    }
+    Ok(())
+}
+
+/// Read-only until the new token has opened this device's own backup. The saved
+/// token has usually expired, so nothing here is sent to GitHub with it.
+fn replace_token(db: &Db, v: &Value) -> Result<()> {
+    let repo = db.repo.as_deref().ok_or("먼저 GitHub 백업을 연결하세요.")?;
+    let token = onboarding::token(v)?;
+    let mut login: Value = serde_json::from_slice(&vault::get()?)?;
+    if login["repo"] != repo {
+        return Err(MISSING.into());
+    }
+    let git = Git::new(token, repo);
+    verify_account(&git)?;
+    let info = git.get("")?;
+    if db.repo_id.is_some_and(|id| info["id"].as_u64() != Some(id)) {
+        return Err("지금 연결된 백업과 다른 저장소예요. 토큰을 바꾸지 않았어요.".into());
+    }
+    if info["permissions"]["push"] != true {
+        return Err(
+            "이 토큰으로는 백업에 쓸 수 없어요. 토큰 발급하기로 새 토큰을 만들어 주세요.".into(),
+        );
+    }
+    verify_repository(repo, &info)?;
+    let marker = git.get(&format!("/contents/{MARKER}"))?;
+    let sealed = git.blob(require(&marker, "sha")?)?;
+    open_marker(&backup_key(&login)?, sealed)
+        .map_err(|_| "백업이 이 기기의 복구 문구와 맞지 않아요. 토큰을 바꾸지 않았어요.")?;
+    login["token"] = json!(token);
+    vault::set(&Zeroizing::new(serde_json::to_vec(&login)?))
+}
+
 pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -> Result<()> {
     let op = require(v, "op")?;
     if op == "disconnect" {
@@ -453,6 +592,12 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
         db.repo_id = None;
         db.marker = None;
         return Ok(());
+    }
+    if op == "githubToken" {
+        replace_token(db, v)?;
+        // The new login is saved from here on, so a failed sync is not a refused token.
+        return run(db, &json!({"op":"sync"}), home, downloads)
+            .map_err(|error| TokenError::Replaced(error.to_string()).into());
     }
     let creating = op == "githubCreate";
     let new_link = matches!(op, "connect" | "githubConnect" | "githubCreate");
@@ -475,12 +620,19 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
         return Err(MISSING.into());
     }
     let git = Git::new(token, repo);
-    if new_link {
-        let user = git.api("GET", "/user", None, false)?;
-        if !require(&user, "login")?.eq_ignore_ascii_case(repo.split('/').next().ok_or(MISSING)?) {
-            return Err(MISSING.into());
+    let owner = if new_link {
+        verify_account(&git)?["id"].as_u64().filter(|id| *id > 0)
+    } else {
+        None
+    };
+    // Only a connected device can offer to replace its saved token.
+    let expired = |error: Box<dyn std::error::Error>| {
+        if !new_link && error.to_string() == EXPIRED {
+            TokenError::Expired.into()
+        } else {
+            error
         }
-    }
+    };
     let now = Utc::now().timestamp();
     if !new_link
         && !db.dirty
@@ -489,37 +641,57 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
         && db
             .verified_at
             .is_some_and(|time| (0..300).contains(&now.saturating_sub(time)))
-        && git.unchanged(db)?
+        && git.unchanged(db).map_err(expired)?
     {
         return Ok(());
     }
-    // Only the repository created by this call may start without a marker.
-    let created_id = if creating {
+    // A missing marker is allowed only for this account's verified creation.
+    let creation = if creating {
         for note in db.notes.values().filter(|n| n.deleted.is_none()) {
             needs_audio_upload(note, home)?;
         }
-        Some(onboarding::create(&git)?)
+        Some(onboarding::create(&git, home, owner.ok_or(MISSING)?)?)
     } else {
         None
     };
-    let info = git.get("")?;
+    sync_repository(db, &git, &login, home, downloads, creation.as_ref(), now).map_err(|error| {
+        if creating && !error.is::<CreateError>() {
+            CreateError::Pending(error.to_string()).into()
+        } else {
+            expired(error)
+        }
+    })
+}
+
+fn sync_repository(
+    db: &mut Db,
+    git: &Git<'_>,
+    login: &Value,
+    home: &Path,
+    downloads: &mut Downloads<'_>,
+    creation: Option<&onboarding::Creation>,
+    now: i64,
+) -> Result<()> {
+    let repo = git.repo;
+    let new_link = db.repo.is_none();
+    let creating = creation.is_some();
+    let info = if creating {
+        git.get_eventually("")?
+    } else {
+        git.get("")?
+    };
     let identity = info["id"].as_u64().ok_or(MISSING)?;
-    if created_id.or(db.repo_id).is_some_and(|id| id != identity) {
-        return Err(MISSING.into());
-    }
-    let branch = require(&info, "default_branch")?;
-    if info["private"] != true
-        || info["archived"] == true
-        || info["disabled"] == true
-        || info["permissions"]["push"] == false
-        || !require(&info, "full_name")?.eq_ignore_ascii_case(repo)
-        || !branch
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))
+    if creation.is_some_and(|receipt| !receipt.matches(&info))
+        || db.repo_id.is_some_and(|id| id != identity)
     {
         return Err(MISSING.into());
     }
-    let reference = git.get(&format!("/git/ref/heads/{branch}"))?;
+    let branch = verify_repository(repo, &info)?;
+    let reference = if creating {
+        git.get_eventually(&format!("/git/ref/heads/{branch}"))?
+    } else {
+        git.get(&format!("/git/ref/heads/{branch}"))?
+    };
     let head = require(&reference["object"], "sha")?;
     db.verified_at = Some(now);
     if db.media_ready && db.head.as_deref() == Some(head) && !db.dirty && !new_link {
@@ -548,27 +720,32 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
             return Err(MISSING.into());
         }
     }
-    let keydata = teum::dispatch(json!({"op":"backup.derive","seed":login["seed"]}))?;
-    let key = Zeroizing::new(STANDARD.decode(require(&keydata, "key")?)?);
+    // A previous PATCH may have landed even if the connection failed. Then continue
+    // as an ordinary connection. Never initialize over unrelated user data.
+    let initializing = creating && !files.contains_key(MARKER);
+    if initializing
+        && (files.len() != 1
+            || !files.contains_key("README.md")
+            || !commit["parents"].as_array().is_some_and(Vec::is_empty))
+    {
+        return Err(MISSING.into());
+    }
+    let key = backup_key(login)?;
     let mut diff = vec![];
-    let marker_sha = if creating {
-        if files.keys().any(|k| k != "README.md") {
-            return Err(MISSING.into());
-        }
+    let marker_sha = if initializing {
         let data = serde_json::to_vec(&onboarding::marker()?)?;
         git.put(&mut diff, MARKER, crypt(&key, data, true)?)?;
         require(&diff[0], "sha")?.to_owned()
     } else {
         let sha = files.get(MARKER).ok_or(MISSING)?;
-        let bytes = crypt(&key, git.blob(sha)?, false)
-            .map_err(|_| "복구 문구로 백업을 열지 못했어요. 단어와 순서를 확인하세요.")?;
-        let marker: Value = serde_json::from_slice(&bytes)?;
-        if marker["encryption"]["algorithm"] != "AES-256-GCM"
-            || marker["encryption"]["keyDerivation"] != "BIP39"
-            || marker["version"] != "3.0"
-        {
-            return Err(MISSING.into());
-        }
+        let sealed = git.blob(sha)?;
+        open_marker(&key, sealed).map_err(|error| {
+            if creating {
+                CreateError::Recover.into()
+            } else {
+                error
+            }
+        })?;
         sha.clone()
     };
     if db.marker.as_deref() != Some(&marker_sha) {
@@ -585,7 +762,7 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
         .filter(|(path, _)| path.starts_with("notes/") && path.ends_with(".enc"))
     {
         let mut n = remote_note(
-            &git,
+            git,
             &files,
             &key,
             downloads,
@@ -593,7 +770,7 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
             path,
             sha,
         )?;
-        manifest.download(&git, &files, &key, downloads, &mut n)?;
+        manifest.download(git, &files, &key, downloads, &mut n)?;
         let id = require(&n.row, "id")?.to_string();
         if paths.insert(id.clone(), path.clone()).is_some() {
             return Err(MISSING.into());
@@ -607,7 +784,7 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
         Some(sha) => Some(serde_json::from_slice(&git.blob(sha)?)?),
         None => None,
     };
-    if !creating {
+    if !initializing {
         verify_index(&db.base, &paths, index.as_ref())?;
     }
     let (writes, deletes) = reconcile(db, remote)?;
@@ -622,7 +799,7 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
             local(n.date)?.format("%Y/%m"),
             id.to_lowercase()
         ));
-        publish_note(&git, &key, &mut diff, n, home, &path, &db.audio_durations)?;
+        publish_note(git, &key, &mut diff, n, home, &path, &db.audio_durations)?;
         n.audio_local = false;
     }
     for id in deletes {
@@ -666,7 +843,7 @@ pub fn run(db: &mut Db, v: &Value, home: &Path, downloads: &mut Downloads<'_>) -
         }
     }
     if new_link {
-        vault::set(&Zeroizing::new(serde_json::to_vec(&login)?))?;
+        vault::set(&Zeroizing::new(serde_json::to_vec(login)?))?;
     }
     db.repo_id = Some(identity);
     db.marker = Some(marker_sha);

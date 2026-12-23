@@ -66,9 +66,6 @@ struct LocalizationTests {
             "dday_create_button",
             "dday_color_section",
             "dday_color_option",
-            "dday_live_countdown",
-            "dday_live_error_title",
-            "dday_unknown_error",
 
             // Notes Calendar
             "calendar_today",
@@ -79,10 +76,6 @@ struct LocalizationTests {
             "tutorial_customize_description",
             "tutorial_sync_title",
             "tutorial_sync_description",
-
-            // Memory
-            "memory_last_year",
-            "memory_two_years_ago",
         ]
 
         // Test English localization
@@ -102,5 +95,18 @@ struct LocalizationTests {
             // If the key is not found, NSLocalizedString returns the key itself
             #expect(localizedString != key, "Missing Korean localization for key: \(key)")
         }
+    }
+
+    @Test("Every English key has a Korean translation")
+    func koreanCoversEnglish() throws {
+        let missing = try Set(keys("en")).subtracting(keys("ko"))
+        #expect(missing.isEmpty, "\(missing.sorted())")
+    }
+
+    private func keys(_ language: String) throws -> [String] {
+        let url = try #require(Bundle.main.url(
+            forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: language
+        ))
+        return try Array(#require(NSDictionary(contentsOf: url) as? [String: String]).keys)
     }
 }

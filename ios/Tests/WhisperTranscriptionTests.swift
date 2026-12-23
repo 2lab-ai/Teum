@@ -312,22 +312,20 @@ struct WhisperSpeechIntegrationTests {
     }
 }
 
-// MARK: - Configuration UI Tests
+// MARK: - Configuration Tests
 
 @MainActor
-struct WhisperSettingsViewTests {
-    @Test("Settings view shows API key status")
-    func settingsViewAPIKeyStatus() {
+struct WhisperSettingsTests {
+    @Test("The service reports whether an API key is set")
+    func apiKeyStatus() {
         let whisperService = WhisperTranscriptionService.shared
 
         // Test with no API key
         whisperService.setAPIKey("")
-        let viewNoKey = WhisperSettingsView()
         #expect(!whisperService.hasAPIKey())
 
         // Test with API key
         whisperService.setAPIKey("test-key")
-        let viewWithKey = WhisperSettingsView()
         #expect(whisperService.hasAPIKey())
 
         // Clean up

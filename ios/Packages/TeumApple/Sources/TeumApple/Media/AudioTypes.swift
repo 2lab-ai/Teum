@@ -20,10 +20,10 @@ public enum AudioRecordingError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .permissionDenied: NSLocalizedString("Microphone access denied", comment: "")
-        case .recordingFailed: NSLocalizedString("Recording failed", comment: "")
-        case .invalidURL: NSLocalizedString("Invalid audio file URL", comment: "")
-        case .playbackFailed: NSLocalizedString("Playback failed", comment: "")
-        case .conversionFailed: NSLocalizedString("Audio conversion failed", comment: "")
+        case .recordingFailed: LanguageService.shared.localizedString(for: "Recording failed")
+        case .invalidURL: LanguageService.shared.localizedString(for: "Invalid audio file URL")
+        case .playbackFailed: LanguageService.shared.localizedString(for: "Playback failed")
+        case .conversionFailed: LanguageService.shared.localizedString(for: "Audio conversion failed")
         }
     }
 }

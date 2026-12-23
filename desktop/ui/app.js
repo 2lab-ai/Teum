@@ -181,6 +181,7 @@ function renderConnection() {
   $('syncNow').classList.toggle('failed', !!syncError);
   for (const button of all('#connected button, #syncNow')) button.disabled = syncing;
   if (linked && (setupToken || !$('setupPacket').hidden || $('accessToken').value)) resetSetup();
+  if (!linked && !$('tokenForm').hidden) showTokenForm(false);
 }
 function apply(snapshot) {
   if (!Array.isArray(snapshot.notes) || !snapshot.stats) throw new Error('메모를 불러오지 못했어요.');
@@ -199,6 +200,7 @@ async function refresh(onOpen = false) {
 async function synchronize(op = 'sync', args = {}) {
   if (syncing || (op === 'sync' && !state?.repo)) return;
   clearTimeout(syncTimer);
+  const before = syncError;
   syncing = true;
   syncError = null;
   renderConnection();
@@ -206,9 +208,12 @@ async function synchronize(op = 'sync', args = {}) {
     const result = await native(op, args);
     lastSynced = result.repo ? new Date() : null;
     apply(result);
-    if (op !== 'sync') notify(result.repo ? '기기를 연결했어요.' : '연결을 해제했어요.');
+    if (op !== 'sync') notify(op === 'githubToken' ? '토큰을 교체했어요.' :
+      result.repo ? '기기를 연결했어요.' : '연결을 해제했어요.');
   } catch (error) {
-    syncError = error.message;
+    // A refused replacement leaves the saved connection and its status as they were.
+    syncError = op === 'githubToken' && error.code !== 'githubTokenReplaced' ? before : error.message;
+    if (error.code === 'githubTokenExpired' && $('tokenForm').hidden) showTokenForm(true);
     throw error;
   } finally {
     syncing = false;
@@ -232,22 +237,70 @@ function concealWords() {
   $('showWords').textContent = '복구 문구 20단어 보기';
 }
 window.addEventListener('blur', concealWords);
-function setupMessage(text = '', retry = null) {
+let setupErrorCode = '';
+function setupMessage(text = '', retry = null, code = '') {
+  setupErrorCode = code;
   $('setupMessage').textContent = text;
   $('setupMessage').hidden = !text;
   setupRetryHandler = retry;
-  $('setupErrorActions').hidden = !retry;
+  $('setupErrorActions').hidden = !retry && !code;
+  $('setupRetry').hidden = !retry;
+  $('setupChangeToken').textContent = code === 'githubCreateRecover' ? '기존 백업 찾기' : '토큰 바꾸기';
   if (text && tab === 'settings') $('setupMessage').scrollIntoView({block:'nearest'});
 }
- $('setupRetry').onclick = () => {
+$('setupRetry').onclick = () => {
   const retry = setupRetryHandler;
   if (retry) run(retry());
 };
-$('setupChangeToken').onclick = () => resetSetup();
+$('setupChangeToken').onclick = () => {
+  if (setupErrorCode !== 'githubCreatePending' || !newWords || !selectedBackup) return resetSetup();
+  setupToken = '';
+  concealWords();
+  $('pendingTokenForm').querySelector('.repoTitle').textContent = selectedBackup;
+  showSetup('pendingTokenForm');
+  $('pendingToken').focus();
+};
+$('pendingTokenForm').onsubmit = event => {
+  event.preventDefault();
+  const token = $('pendingToken').value.trim();
+  if (!token || !account || !selectedBackup || !newWords || !$('keptWords').checked) return;
+  setupToken = token;
+  $('pendingToken').value = '';
+  showSetup('setupCreate');
+  $('setupCreate').requestSubmit();
+};
+function tokenMessage(text = '') {
+  $('tokenMessage').textContent = text;
+  $('tokenMessage').hidden = !text;
+}
+function showTokenForm(visible) {
+  $('tokenForm').hidden = !visible;
+  $('replaceToken').setAttribute('aria-expanded', String(visible));
+  $('newToken').value = '';
+  tokenMessage();
+}
+$('replaceToken').onclick = () => {
+  showTokenForm($('tokenForm').hidden);
+  $('tokenForm').scrollIntoView({block:'nearest'});
+};
+// Issuing a token leaves this window, so keep the form open and drop only its value.
+window.addEventListener('blur', () => { $('newToken').value = $('pendingToken').value = ''; });
+$('tokenForm').onsubmit = event => {
+  event.preventDefault();
+  const token = $('newToken').value.trim();
+  if (!token || syncing) return;
+  tokenMessage('새 토큰을 확인하는 중…');
+  run(synchronize('githubToken', {token}).then(() => showTokenForm(false), error => {
+    if (error.code === 'githubTokenReplaced') showTokenForm(false);
+    if ($('tokenForm').hidden) throw error;
+    tokenMessage(error.message);
+    $('tokenMessage').scrollIntoView({block:'nearest'});
+  }));
+};
 function showSetup(name) {
   setupMessage();
   for (const step of all('#pair > div, #pair > form')) step.hidden = step.id !== name;
-  if (name !== 'setupCreate') {
+  if (name !== 'setupCreate' && name !== 'pendingTokenForm') {
     newWords = '';
     concealWords();
     $('keptWords').checked = false;
@@ -267,7 +320,8 @@ function resetSetup() {
   $('backupList').replaceChildren();
   $('accounts').textContent = $('unavailable').textContent = '';
   for (const title of all('#pair .repoTitle')) title.textContent = '';
-  $('permissions').open = false;
+  $('tokenScope').open = false;
+  showTokenForm(false);
   showSetup('setupStart');
 }
 async function setupJob(message, work, retry = null) {
@@ -284,7 +338,18 @@ async function setupJob(message, work, retry = null) {
   try {
     await work(current);
   } catch (error) {
-    if (current()) setupMessage(error.message + (retry ? ' GitHub 권한을 확인한 뒤 다시 시도하세요.' : ''), retry);
+    if (current()) {
+      const recover = error.code === 'githubCreateRecover';
+      if (recover) {
+        $('keptWords').checked = false;
+        $('keptWords').disabled = true;
+        $('setupCreate').querySelector('[type=submit]').disabled = true;
+        $('showWords').disabled = true;
+        concealWords();
+        newWords = '';
+      }
+      setupMessage(error.message, recover ? null : retry, error.code);
+    }
   } finally {
     if (current()) {
       busy(false);
@@ -329,6 +394,7 @@ $('createBackup').onclick = () => run(setupJob('복구 문구 준비 중…', as
   const next = await native('githubPrepare');
   if (!current()) return;
   newWords = next.seed;
+  $('showWords').disabled = false;
   selectedBackup = account.login + '/' + next.name;
   $('setupCreate').querySelector('.repoTitle').textContent = selectedBackup;
   showSetup('setupCreate');
@@ -1243,6 +1309,7 @@ async function action(name) {
       break;
     case 'githubAccount': await native('external', {action:'signup'}); break;
     case 'githubToken': await native('external', {action:'token'}); break;
+    case 'githubTokenExisting': await native('external', {action:'tokenExisting'}); break;
     case 'hide': present(false); await native('window', {action: 'hide'}); break;
     case 'quit':
       if ((!$('quick').value && !quickDraft.items.length && !quickDraft.busy) || await confirmAction('Teum을 종료할까요?', '입력 중인 메모는 저장되지 않아요.', '종료')) {

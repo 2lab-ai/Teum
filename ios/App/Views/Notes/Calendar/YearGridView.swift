@@ -41,7 +41,7 @@ import SwiftUI
             let dotSize: CGFloat = 10
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("\(String(year)) Year")
+                    Text(String(format: NSLocalizedString("widget.year.title", comment: ""), year))
                         .font(.system(size: 20, weight: .bold))
                     Spacer()
                     if let data = yearData {

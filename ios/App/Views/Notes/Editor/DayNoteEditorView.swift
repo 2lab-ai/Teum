@@ -97,6 +97,7 @@ struct DayNoteEditorView: View {
                     text: $text, focused: $isTextFieldFocused, multiline: true,
                     onImages: { append(.clipboard($0)) }
                 )
+                .focused($isTextFieldFocused)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 80, maxHeight: .infinity)
                 .onChange(of: text) { _, _ in

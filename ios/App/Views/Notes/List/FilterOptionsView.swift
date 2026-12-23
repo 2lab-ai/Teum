@@ -4,6 +4,7 @@ import SwiftUI
 #if !EXTENSION
     struct FilterOptionsView: View {
         @ObservedObject var searchManager: NoteSearchManager
+        @EnvironmentObject private var languageManager: LanguageManager
         @Environment(\.dismiss) private var dismiss
 
         @State private var selectedStartDate = Date()
@@ -13,26 +14,19 @@ import SwiftUI
         @State private var minCharacters = ""
         @State private var maxCharacters = ""
 
-        private let weekdays = [
-            (1, "Sunday"),
-            (2, "Monday"),
-            (3, "Tuesday"),
-            (4, "Wednesday"),
-            (5, "Thursday"),
-            (6, "Friday"),
-            (7, "Saturday"),
-        ]
+        /// 1 = Sunday, 7 = Saturday.
+        private var weekdays: [(Int, String)] { Array(zip(1 ... 7, languageManager.weekdaySymbols)) }
 
         var body: some View {
             NavigationView {
                 Form {
                     // Date Range Section
                     Section {
-                        Toggle("Filter by Date Range", isOn: $useDateRange)
+                        Toggle(NSLocalizedString("search_filter_by_date", comment: ""), isOn: $useDateRange)
 
                         if useDateRange {
-                            DatePicker("Start Date", selection: $selectedStartDate, displayedComponents: .date)
-                            DatePicker("End Date", selection: $selectedEndDate, displayedComponents: .date)
+                            DatePicker(NSLocalizedString("search_start_date", comment: ""), selection: $selectedStartDate, displayedComponents: .date)
+                            DatePicker(NSLocalizedString("search_end_date", comment: ""), selection: $selectedEndDate, displayedComponents: .date)
 
                             HStack {
                                 Button(NSLocalizedString("last_week", comment: "")) {
@@ -63,18 +57,18 @@ import SwiftUI
 
                     // Character Count Section
                     Section {
-                        Toggle("Filter by Character Count", isOn: $useCharacterRange)
+                        Toggle(NSLocalizedString("search_filter_by_length", comment: ""), isOn: $useCharacterRange)
 
                         if useCharacterRange {
                             HStack {
-                                Text("Min:")
+                                Text(NSLocalizedString("search_min", comment: ""))
                                 TextField("0", text: $minCharacters)
                                     .keyboardType(.numberPad)
                                     .textFieldStyle(.roundedBorder)
                             }
 
                             HStack {
-                                Text("Max:")
+                                Text(NSLocalizedString("search_max", comment: ""))
                                 TextField("1000", text: $maxCharacters)
                                     .keyboardType(.numberPad)
                                     .textFieldStyle(.roundedBorder)
@@ -140,7 +134,7 @@ import SwiftUI
                         Text(NSLocalizedString("search_weekdays", comment: ""))
                     }
                 }
-                .navigationTitle("notes_filter_options")
+                .navigationTitle(NSLocalizedString("notes_filter_options", comment: ""))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {

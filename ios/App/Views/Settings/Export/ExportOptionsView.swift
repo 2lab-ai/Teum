@@ -40,7 +40,7 @@ struct ExportOptionsView: View {
                     Picker(NSLocalizedString("import_format", comment: ""), selection: $selectedFormat) {
                         ForEach(NoteExporter.ExportFormat.allCases, id: \.self) { format in
                             HStack {
-                                Text(format.rawValue)
+                                Text(NSLocalizedString(format.rawValue, comment: ""))
                                 Spacer()
                                 formatIcon(for: format)
                             }

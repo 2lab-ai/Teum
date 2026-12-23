@@ -21,7 +21,7 @@ Status: in-progress
 [빌드 환경](../README.md)을 준비한 뒤 저장소 루트에서 다음 명령을 차례로 실행한다. 실제 계정이나 개인 메모를 넣을 필요가 없다.
 
 ```sh
-python3 tools/release-contract.py --tag v1.0.0
+python3 tools/release-contract.py --tag v1.0.2
 make check
 make swift-test
 make desktop-test
@@ -43,7 +43,7 @@ make verify-packages
 
 ## GitHub 빌드와 화면 녹화
 
-[네 플랫폼 빌드](../.github/workflows/release.yml)는 후보 브랜치에서 수동으로 실행할 수 있다. `stable_tag`에 `v1.0.0`을 입력하면 앱 버전이 맞는지 확인한다. 수동 검사는 태그와 릴리스를 만들지 않는다.
+[네 플랫폼 빌드](../.github/workflows/release.yml)는 후보 브랜치에서 수동으로 실행할 수 있다. `stable_tag`에 `v1.0.2`을 입력하면 앱 버전이 맞는지 확인한다. 수동 검사는 태그와 릴리스를 만들지 않는다.
 
 공개 저장소의 `main`에 푸시하면 프리릴리스 `build-N`에 네 플랫폼의 개발 패키지와 체크섬을 올린다. 같은 실행을 다시 시도할 때는 기존 초안을 이어 쓴다. 이미 공개한 파일은 내려받아 GitHub의 해시와 체크섬 목록을 대조하고 변경하지 않는다. 개발 패키지는 Latest로 지정하지 않는다. 다음 여섯 파일 검사는 프리릴리스에만 해당한다.
 
@@ -84,3 +84,12 @@ macOS의 `make desktop-test`에서 기본 위치와 노치, 창 간격, 공간�
 - Android는 `tools/test-bridge.sh`의 CaptureProbe 및 TransferProbe에서 PCM, 인식 결과 교체와 저장 보호, 기기 내 백업 검사를 수행한다. API 33 이상의 Android에서 인식 모델이 없으면 설정 동작과 재시도를 확인한다. 모델이 있을 때의 정지 전 실제 문장 표시는 별도 검사한다.
 - iOS 시뮬레이터 데모만 `--teum-voice-fixture`와 Documents/TeumVoiceFixture.wav (44.1kHz, 모노) 시험 입력을 받는다. `--teum-setup-preview`로 빈 계정 안내 화면을 연다. 기기용 바이너리에는 시험 음성 경로가 없어야 한다.
 - 데스크톱의 오프라인 GitHub 통합 테스트는 `cargo test --locked --manifest-path desktop/engine/Cargo.toml offline_sync`로 실행한다. 실제 네트워크와 인증 저장소를 대체한 상태에서 요청부터 저널 저장과 다른 기기의 복원까지 검사한다.
+
+
+## 1.0.2 신규 백업 생성
+
+1. `make verify-packages`는 네 패키지에 `scopes=repo` 링크와 Contents 쓰기만 요청하는 저장소 하나용 링크가 있는지 검사한다. 그 밖의 권한이 하나라도 있으면 실패한다. [검사 코드](../tools/tests/github_token_packages.py)는 Administration 링크가 든 이전 패키지를 거절한다.
+2. [WebKit 검사](../tools/tests/github-setup-webkit.mjs)는 토큰 발급 링크, 최초 생성, 요청 제한, 부분 성공과 토큰 변경, 기존 백업 전환, 연결된 상태의 토큰 교체를 네 가지 폭에서 검사한다. 이 검사의 네이티브 응답은 시험용이다.
+3. [엔진 검사](../desktop/engine/src/offline_sync.rs)는 생성 후 일시적인 조회 실패와 재시도를 다룬다. 생성 응답에서 본인 소유의 비공개 저장소와 고유 번호를 확인한 뒤에는 같은 설정에서 첫 업로드를 다시 시도해도 생성 요청은 한 번만 보낸다. 생성 이력에는 토큰과 문구를 넣지 않는다. 시간 제한 없이 이어 가되 고유 번호와 내용을 다시 확인한다. 응답만 잃고 첫 업로드가 이미 끝났다면 같은 문구로 이어서 연결하고 다시 쓰지 않는다. 토큰 교체는 다른 계정, 다른 저장소, 읽기 전용, 만료된 토큰에서 저장된 로그인이 바이트 단위로 그대로인지 확인한다.
+4. Android의 [TransferProbe](../android/tests/TransferProbe.kt)는 첫 ref가 늦게 보이는 경우와 실패 뒤 재시도에서 생성 요청이 한 번인지, 이미 백업이 있는 저장소를 거절하는지 검사한다.
+5. [격리된 Mac 시험 결과](github-setup/loop.done.md)와 실제 GitHub 전송을 구분한다. 실제 전송 검사에는 승인된 전용 비공개 저장소와 합성 기록만 쓴다.
