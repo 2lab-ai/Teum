@@ -43,7 +43,7 @@ internal fun MainActivity.monthGrid(all: List<Note>) {
     title.fill(label(first.format(DateTimeFormatter.ofPattern(t("yyyy년 M월", "MMM yyyy"), locale)),
         17, ink, true).apply { gravity = Gravity.CENTER }.pad(0, 10).tap { pickDate(selected, ::jump) })
     title.add(actionIcon("next", t("다음 달", "Next month")) { jump(selected.plusMonths(1)) }, 48, 48)
-    title.add(label(t("오늘", "Today"), 14, ink, true).pad(6, 12).tap { jump(today) }, WRAP)
+    title.add(label(t("오늘", "Today"), 14, ink, true).pad(6, 16).tap { jump(today) }, WRAP)
     val names = body.add(row())
     weekdays().forEach { day ->
         names.fill(label(day.getDisplayName(TextStyle.SHORT, locale), 12, muted).apply {

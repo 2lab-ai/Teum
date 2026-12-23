@@ -96,8 +96,10 @@ final class FirstRunUITests: XCTestCase {
             let element = issue.element
             // Plain labels inside a card are not targets. The card is.
             if issue.auditType == .hitRegion, element?.elementType == .staticText { return true }
-            // The system keyboard and a one-line field that scrolls sideways are not ours to fix.
-            if element?.label.isEmpty ?? true, element?.identifier != "quickNote.submit" { return true }
+            // The system keyboard is not ours, and a one-line field shows long text by scrolling sideways.
+            let keyboard = app.keyboards.firstMatch
+            if keyboard.exists, let element, element.frame.minY >= keyboard.frame.minY - 60 { return true }
+            if issue.auditType == .textClipped, element?.identifier == "quickNote.input" { return true }
             self.findings.append("\(name) | \(issue.compactDescription) | \(element?.elementType.rawValue ?? 0) "
                 + "\(element?.identifier ?? "") '\(element?.label ?? "")' \(element?.frame ?? .zero)")
             return true

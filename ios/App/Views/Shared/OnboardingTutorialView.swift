@@ -28,6 +28,7 @@ struct OnboardingTutorialView: View {
     @AppStorage("hasCompletedTutorial") private var hasCompletedTutorial = false
     @State private var currentPage = 0
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     let isReviewing: Bool
 
@@ -158,9 +159,12 @@ struct OnboardingTutorialView: View {
                                     HStack {
                                         Text(currentPage < pages.count - 1 ? NSLocalizedString("action_next", comment: "") : NSLocalizedString("action_get_started", comment: ""))
                                             .lineLimit(1).minimumScaleFactor(0.6)
-                                        Image(systemName: currentPage < pages.count - 1
-                                            ? "chevron.right"
-                                            : "arrow.right.circle.fill")
+                                        // Beside Previous on a small phone, large text needs the arrow's room.
+                                        if !typeSize.isAccessibilitySize {
+                                            Image(systemName: currentPage < pages.count - 1
+                                                ? "chevron.right"
+                                                : "arrow.right.circle.fill")
+                                        }
                                     }
                                     .frame(maxWidth: .infinity)
                                     .padding()

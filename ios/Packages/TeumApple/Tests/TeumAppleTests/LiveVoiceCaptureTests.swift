@@ -37,9 +37,10 @@ struct LiveVoiceCaptureTests {
         let folder = root.appendingPathComponent("AudioRecordings")
         let cut = folder.appendingPathComponent(url.lastPathComponent)
         #expect((try? AVAudioFile(forReading: cut)) == nil, "the m4a alone is lost")
-        #expect(RecordingJournal.interrupted(in: folder, except: cut).isEmpty, "a running take is left alone")
+        #expect(RecordingJournal.interrupted(in: url.deletingLastPathComponent()).isEmpty, "a running take is left alone")
         for _ in 0..<2 {
-            let found = RecordingJournal.interrupted(in: folder)
+            let (found, failed) = RecordingJournal.rebuild(RecordingJournal.interrupted(in: folder), into: folder)
+            #expect(failed == 0)
             #expect(found.map(\.url.lastPathComponent) == [url.lastPathComponent])
             #expect((7.5 ... 8.3).contains(try #require(found.first).duration))
         }

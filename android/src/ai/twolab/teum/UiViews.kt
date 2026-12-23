@@ -11,6 +11,7 @@ import android.graphics.text.LineBreakConfig
 import android.os.Build
 import android.content.res.ColorStateList
 import android.text.*
+import android.util.TypedValue
 import android.view.*
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
@@ -86,6 +87,17 @@ internal fun MainActivity.label(value: String, size: Int = 15, color: Int = ink,
         if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         if (size >= 20) letterSpacing = if (size >= 32) -0.05f else -0.025f
     }
+
+/** One size for the labels of a row whose places cannot grow: the user's, or the largest that fits [widthDp]. */
+internal fun MainActivity.rowSize(names: List<String>, size: Int, widthDp: Int): Float {
+    val sample = label("", size, ink, true)
+    val wide = names.maxOf { sample.paint.measureText(it) }
+    return sample.textSize * minOf(1f, dp(widthDp) / wide)
+}
+internal fun TextView.oneLine(pixels: Float) = apply {
+    maxLines = 1
+    setTextSize(TypedValue.COMPLEX_UNIT_PX, pixels)
+}
 
 internal fun MainActivity.button(title: String, primary: Boolean = false, action: () -> Unit) =
     label(title, 15, if (primary) paper else ink, true).apply {

@@ -266,6 +266,7 @@ class MainActivity : Activity() {
             separator(tabs)
             val nav = tabs.add(row().pad(8, 5))
             val icons = listOf("home", "day", "notes", "settings")
+            val size = rowSize(titles, 12, (resources.configuration.screenWidthDp - 16) / 4 - 10)
             titles.forEachIndexed { i, title ->
                 val tone = if (tab == i) ink else muted
                 val cell = col().apply {
@@ -276,7 +277,7 @@ class MainActivity : Activity() {
                 cell.add(View(this).apply { background = shape(if (tab == i) ink else paper, 2) }, 18, 2)
                 cell.add(View(this), 1, 5)
                 cell.add(icon(icons[i], tone), 23, 23)
-                cell.add(label(title, 12, tone, tab == i), WRAP, top = 4)
+                cell.add(label(title, 12, tone, tab == i).oneLine(size), WRAP, top = 4)
                 nav.fill(cell.tap { open(i) })
             }
         }

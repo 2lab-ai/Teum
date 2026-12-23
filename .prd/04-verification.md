@@ -21,7 +21,7 @@ Status: in-progress
 [빌드 환경](../README.md)을 준비한 뒤 저장소 루트에서 다음 명령을 차례로 실행한다. 실제 계정이나 개인 메모를 넣을 필요가 없다.
 
 ```sh
-python3 tools/release-contract.py --tag v1.0.2
+python3 tools/release-contract.py --tag v1.0.3
 make check
 make swift-test
 make desktop-test
@@ -43,7 +43,7 @@ make verify-packages
 
 ## GitHub 빌드와 화면 녹화
 
-[네 플랫폼 빌드](../.github/workflows/release.yml)는 후보 브랜치에서 수동으로 실행할 수 있다. `stable_tag`에 `v1.0.2`을 입력하면 앱 버전이 맞는지 확인한다. 수동 검사는 태그와 릴리스를 만들지 않는다.
+[네 플랫폼 빌드](../.github/workflows/release.yml)는 후보 브랜치에서 수동으로 실행할 수 있다. `stable_tag`에 `v1.0.3`을 입력하면 앱 버전이 맞는지 확인한다. 수동 검사는 태그와 릴리스를 만들지 않는다.
 
 공개 저장소의 `main`에 푸시하면 프리릴리스 `build-N`에 네 플랫폼의 개발 패키지와 체크섬을 올린다. 같은 실행을 다시 시도할 때는 기존 초안을 이어 쓴다. 이미 공개한 파일은 내려받아 GitHub의 해시와 체크섬 목록을 대조하고 변경하지 않는다. 개발 패키지는 Latest로 지정하지 않는다. 다음 여섯 파일 검사는 프리릴리스에만 해당한다.
 

@@ -38,7 +38,7 @@ def restore(path, folder):
         samples = data[start + 8:] if start > 0 else b""
         samples = samples[:len(samples) // 2 * 2]
         duration = len(samples) / 2 / RATE
-        if duration < 0.3 or not NAME.fullmatch(path.name):
+        if not samples or not NAME.fullmatch(path.name):
             path.unlink(missing_ok=True)
             return None
         # The take began this long before its last write.
@@ -50,9 +50,9 @@ def restore(path, folder):
             fixed.writeframes(samples)
         part.replace(folder / path.name)
         return {"name": path.name, "duration": duration, "date": date}
-    except (OSError, wave.Error):
+    except (OSError, wave.Error) as error:
         part.unlink(missing_ok=True)
-        return None
+        raise OSError("take not restored") from error
 
 
 class Audio:
@@ -97,8 +97,21 @@ class Audio:
         self._clear(discard=True)
         self._complete(failure("녹음을 취소했어요."))
 
+    def _cut_off(self):
+        """The take ended by itself. Whatever it recorded stays, now or at the next start."""
+        path = self.path
+        self._clear()
+        try:
+            self.broken = restore(path, self.folder)
+        except OSError:
+            self.broken = None
+
     def _timeout(self):
         self.timer = None
+        if self.mode == "saving":
+            self._cut_off()
+            self._complete(self._publish_broken())
+            return False
         self._clear(discard=True)
         self._complete(failure("녹음 장치가 응답하지 않아요."))
         return False
@@ -110,9 +123,8 @@ class Audio:
         if self.mode in ("recording", "saving") and (message.type == gst.MessageType.ERROR or
                                                      message.type == gst.MessageType.EOS and self.mode == "recording"):
             # An unplugged microphone ends the take. What it recorded stays.
-            path, stopping = self.path, self.mode == "saving"
-            self._clear()
-            self.broken = restore(path, self.folder)
+            stopping = self.mode == "saving"
+            self._cut_off()
             if stopping:
                 self._complete(self._publish_broken())
         elif message.type == gst.MessageType.ERROR:
@@ -143,8 +155,7 @@ class Audio:
                 self.unsaved = saved
                 self._complete({"ok": True, "name": path.name, "duration": duration})
             except (OSError, EOFError, wave.Error, ZeroDivisionError):
-                path.unlink(missing_ok=True)
-                self._complete(failure("녹음 파일을 저장하지 못했어요."))
+                self._complete(failure("녹음 파일을 저장하지 못했어요. Teum을 다시 켜면 되살려 볼게요."))
 
     def _publish_broken(self):
         take, self.broken = self.broken, None
@@ -160,7 +171,13 @@ class Audio:
             if self.busy:
                 return complete({"ok": True, "recordings": []})
             files = sorted(self.capture.glob("*.wav"), key=lambda path: path.stat().st_mtime)
-            return complete({"ok": True, "recordings": [take for path in files if (take := restore(path, self.folder))]})
+            takes, failed = [], 0
+            for path in files:
+                try:
+                    takes.append(restore(path, self.folder))
+                except OSError:
+                    failed += 1
+            return complete({"ok": True, "recordings": [take for take in takes if take], "failed": failed})
         if action == "commit":
             if isinstance(name, str) and NAME.fullmatch(name):
                 (self.capture / name).unlink(missing_ok=True)
@@ -193,8 +210,8 @@ class Audio:
             self.mode, self.pending = "saving", complete
             self.timer = GLib.timeout_add_seconds(8, self._timeout)
             if not self.pipeline.send_event(self.gst.Event.new_eos()):
-                self._clear(discard=True)
-                self._complete(failure("녹음을 저장할 수 없어요."))
+                self._cut_off()
+                self._complete(self._publish_broken())
             return
         if self.busy:
             return complete(failure("이미 녹음 중이에요."))

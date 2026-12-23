@@ -45,7 +45,8 @@ internal fun MainActivity.homePage() {
         ?: days.maxByOrNull { it.day }
 
     yearMap(body, today.withDayOfYear(1), recorded, days.map { it.day }.toSet()) { showDay(it, true) }
-    val metrics = body.add(row().tap { showDay(today, true) }, top = 21)
+    // One caption may need two lines. The numbers still start on one line.
+    val metrics = body.add(row().apply { gravity = Gravity.TOP }.tap { showDay(today, true) }, top = 21)
     fun metric(count: Int, caption: String) {
         val stat = col()
         stat.add(label(count.toString(), 31, ink, true))

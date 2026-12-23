@@ -5,6 +5,7 @@ import android.media.*
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 
 /** Self-framed AAC (ADTS). Cut off at any byte, everything before the last frame still plays. */
 internal object Adts {
@@ -69,31 +70,48 @@ internal class CaptureJournal(file: File) : java.io.Closeable {
         /** Not among the attachments: backup and playback only ever see finished files. */
         private fun folder(c: Context) = File(c.noBackupFilesDir, "capture").apply { mkdirs() }
         fun file(c: Context, id: String) = File(folder(c), "$id.aac")
-        fun remove(c: Context, id: String) { file(c, id).delete() }
+
+        /** The takes this process is still recording or saving. */
+        private val live = ConcurrentHashMap.newKeySet<String>()
+        fun begin(id: String) { live.add(id) }
+
+        /** The take ended without a note. The next start of the app finds its journal. */
+        fun leave(id: String) { live.remove(id) }
+
+        /** A note owns the sound now, or the user threw it away. */
+        fun remove(c: Context, id: String) {
+            live.remove(id)
+            file(c, id).delete()
+        }
 
         class Take(val audio: Attachment, val duration: Double)
+        /** [take] is null when the sound could not be rebuilt now. Its journal stays for the next start. */
+        class Rebuilt(val take: Take?)
 
         /** Journals of cut-off takes, oldest first. Ask before a new take starts writing its own. */
         fun pending(c: Context): List<File> = folder(c).listFiles().orEmpty()
-            .filter { it.extension == "aac" }.sortedBy { it.lastModified() }
+            .filter { it.extension == "aac" && it.nameWithoutExtension !in live }.sortedBy { it.lastModified() }
 
-        /** Makes each take playable. Its journal stays until [remove], so a second crash loses nothing. */
-        fun rebuild(c: Context, journals: List<File>): List<Take> = journals.mapNotNull { journal ->
+        /**
+         * Makes each take playable. Its journal stays until [remove], so a second crash loses nothing.
+         */
+        fun rebuild(c: Context, journals: List<File>): List<Rebuilt> = journals.mapNotNull { journal ->
                 val id = journal.nameWithoutExtension
-                val data = runCatching { journal.readBytes() }.getOrNull() ?: return@mapNotNull null
-                val frames = Adts.frames(data)
-                val seconds = frames.size * Adts.SAMPLES / CAPTURE_RATE.toDouble()
-                val audio = Attachment(id, "audio", "recording_$id.m4a", mime = "audio/mp4",
-                    createdAt = journal.lastModified() - (seconds * 1000).toLong())
+                val audio = Attachment(id, "audio", "recording_$id.m4a", mime = "audio/mp4", createdAt = journal.lastModified())
                 val target = Media.file(c, audio)
-                if (seconds < .3) {
-                    journal.delete()
-                    if ((encodedDuration(target) ?: 0L) <= 0) target.delete()
-                    return@mapNotNull null
-                }
+                fun take(seconds: Double) =
+                    Take(audio.copy(createdAt = audio.createdAt - (seconds * 1000).toLong()), seconds)
                 // The app can also die between the last frame and the note. Then the MP4 is already complete.
-                if ((encodedDuration(target) ?: 0L) <= 0 && runCatching { mux(data, frames, target) }.isFailure) return@mapNotNull null
-                Take(audio, seconds)
+                encodedDuration(target)?.takeIf { it > 0 }?.let { return@mapNotNull Rebuilt(take(it / 1000.0)) }
+                // Cut off before the first sound.
+                if (journal.length() == 0L) { target.delete(); journal.delete(); return@mapNotNull null }
+                Rebuilt(runCatching {
+                    val data = journal.readBytes()
+                    val frames = Adts.frames(data)
+                    check(frames.isNotEmpty())
+                    mux(data, frames, target)
+                    take(frames.size * Adts.SAMPLES / CAPTURE_RATE.toDouble())
+                }.getOrNull())
             }
 
         private fun mux(data: ByteArray, frames: List<IntRange>, target: File) {

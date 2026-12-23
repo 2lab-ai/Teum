@@ -897,3 +897,5 @@
 "Notes or the connection changed during sync. Please retry." = "동기화하는 동안 노트나 연결이 바뀌었어요. 다시 시도해 주세요.";
 "voice.recovered.title" = "녹음을 되살렸어요";
 "voice.recovered.message" = "앱이 꺼지기 전까지 녹음한 소리를 노트에 저장했어요.";
+"voice.recovery_failed.title" = "되살리지 못한 녹음이 있어요";
+"voice.recovery_failed.message" = "녹음은 지우지 않았어요. 저장 공간을 확인하고 Teum을 다시 켜 주세요.";

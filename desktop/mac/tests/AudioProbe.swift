@@ -124,15 +124,36 @@ struct AudioProbe {
         precondition((try? AVAudioFile(forReading: takes.appendingPathComponent(name))) == nil, "The killed m4a must be unreadable")
         for _ in 0..<2 { // A second crash before the note is saved changes nothing.
             let found = await ask("recover")["recordings"] as! [[String: Any]]
-            precondition(found.count == 1 && found[0]["name"] as? String == name, "\(found)")
-            let seconds = found[0]["duration"] as! Double
+            precondition(found.count == 2 && Set(found.map { $0["name"] as! String }) == [name, short], "\(found)")
+            let seconds = found.first { $0["name"] as? String == name }!["duration"] as! Double
             precondition(seconds > 7.5 && seconds < 8.3, "\(seconds)")
         }
+        _ = await ask("commit", short)
         let file = try AVAudioFile(forReading: takes.appendingPathComponent(name))
         let sound = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
         try file.read(into: sound)
         precondition(CapturePacket(sound)!.samples.contains { abs($0) > 0.1 })
-        precondition(!files.fileExists(atPath: takes.appendingPathComponent(short).path), "Nothing worth keeping was recorded")
+        // A take that cannot be read now is kept, and the user is told. An empty one is not worth a word.
+        let broken = journals.appendingPathComponent(UUID().uuidString + ".aac")
+        let blank = journals.appendingPathComponent(UUID().uuidString + ".aac")
+        try Data(repeating: 7, count: 5_000).write(to: broken)
+        try Data().write(to: blank)
+        let mixed = await ask("recover")
+        precondition(mixed["failed"] as? Int == 1 && (mixed["recordings"] as! [[String: Any]]).count == 1)
+        precondition(files.fileExists(atPath: broken.path) && !files.fileExists(atPath: blank.path))
+        // A take that is running in another copy of the app holds its lock.
+        precondition(RecordingJournal.interrupted(in: live).isEmpty, "A running take was taken for a lost one")
+        let other = journals.appendingPathComponent(UUID().uuidString + ".aac")
+        try files.copyItem(at: journals.appendingPathComponent((name as NSString).deletingPathExtension + ".aac"), to: other)
+        let lock = open(other.path, O_RDONLY)
+        precondition(flock(lock, LOCK_EX | LOCK_NB) == 0)
+        let locked = await ask("recover")["recordings"] as! [[String: Any]]
+        precondition(locked.count == 1)
+        close(lock)
+        let free = await ask("recover")["recordings"] as! [[String: Any]]
+        precondition(free.count == 2)
+        try files.removeItem(at: other)
+        try files.removeItem(at: broken)
         _ = await ask("commit", name)
         let left = await ask("recover")["recordings"] as! [[String: Any]]
         precondition(left.isEmpty && files.fileExists(atPath: takes.appendingPathComponent(name).path))

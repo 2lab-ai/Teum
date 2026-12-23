@@ -71,30 +71,36 @@ class VoiceService : Service() {
 
         /** Puts the takes that a crash or an empty battery cut off into notes, at the time they were made. */
         fun recover(a: MainActivity) {
-            if (active != null || launching || recovering) return
+            // An open editor or an unsent draft may own a take whose note is not saved yet.
+            if (active != null || launching || recovering || a.editorBack != null || a.photos.any { it.kind == "audio" }) return
             val app = a.applicationContext
             val journals = CaptureJournal.pending(app)
             if (journals.isEmpty()) return
             recovering = true
             thread(name = "teum-recovery") {
                 val store = Store(app)
-                val takes = runCatching { CaptureJournal.rebuild(app, journals) }.getOrDefault(emptyList())
-                val saved = takes.filter { take ->
+                val takes = runCatching { CaptureJournal.rebuild(app, journals) }.getOrDefault(journals.map { CaptureJournal.Companion.Rebuilt(null) })
+                val results = takes.map { rebuilt ->
+                    val take = rebuilt.take ?: return@map false
                     val known = store.notes().any { note -> note.attachments.any { it.fileName == take.audio.fileName } }
                     val kept = known || store.save(Note(date = take.audio.createdAt, transcriptionStatus = "failed",
                         attachments = listOf(take.audio.copy(duration = take.duration))))
-                    if (kept) CaptureJournal.remove(app, take.audio.id)
-                    kept && !known
-                }
+                    if (kept) CaptureJournal.file(app, take.audio.id).delete()
+                    if (known) null else kept
+                }.filterNotNull()
                 Handler(Looper.getMainLooper()).post {
                     recovering = false
                     val shown = foreground.get() ?: return@post
-                    if (saved.isEmpty() || shown.isDestroyed) return@post
-                    if (shown.editorBack == null) shown.render(true)
-                    shown.alert().setTitle(shown.local("녹음을 되살렸어요", "Recording recovered"))
+                    if (results.isEmpty() || shown.isDestroyed) return@post
+                    if (true in results && shown.editorBack == null) shown.render(true)
+                    val dialog = shown.alert().setPositiveButton(android.R.string.ok, null)
+                    if (false in results) dialog.setTitle(shown.local("되살리지 못한 녹음이 있어요", "A recording could not be recovered yet"))
+                        .setMessage(shown.local("녹음은 지우지 않았어요. 저장 공간을 확인하고 Teum을 다시 켜 주세요.",
+                            "Nothing was deleted. Check the free storage and open Teum again."))
+                    else dialog.setTitle(shown.local("녹음을 되살렸어요", "Recording recovered"))
                         .setMessage(shown.local("앱이 꺼지기 전까지 녹음한 소리를 노트에 저장했어요. 노트에서 전사할 수 있어요.",
                             "The sound recorded before the app was cut off is saved in a note. You can transcribe it there."))
-                        .setPositiveButton(android.R.string.ok, null).show()
+                    dialog.show()
                 }
             }
         }
@@ -130,6 +136,7 @@ class VoiceService : Service() {
         var save = true
         var quiet: CaptureIssue? = null
         var elapsed = 0L
+        init { CaptureJournal.begin(audio.id) }
         val speech = CaptureSpeech(applicationContext) { if (session === this) preview() }
         val worker: CaptureAudio = CaptureAudio(Media.file(this@VoiceService, audio),
             CaptureJournal.file(this@VoiceService, audio.id), speech::offer,
@@ -278,20 +285,22 @@ class VoiceService : Service() {
             val activity = foreground.get()
             if (attach != null && activity != null && !activity.isDestroyed && activity.editorBack != null) {
                 attach(audio)
-            } else saveNote(audio, issue)
+                // The editor's note is saved later. Then the next look for cut-off takes removes the journal.
+                CaptureJournal.leave(audio.id)
+            } else if (saveNote(audio, issue)) CaptureJournal.remove(this, audio.id)
+            else CaptureJournal.leave(audio.id)
         }
-        CaptureJournal.remove(this, audio.id)
         idle()
     }
 
-    private fun saveNote(audio: Attachment, issue: CaptureIssue?) {
+    private fun saveNote(audio: Attachment, issue: CaptureIssue?): Boolean {
         val store = Store(this)
         val canTranscribe = !destroyed && issue != CaptureIssue.SILENT && OfflineSpeech.available(this)
         val note = Note(date = audio.createdAt, attachments = listOf(audio),
             transcriptionStatus = if (canTranscribe) "pending" else "failed")
         if (!store.save(note)) {
             foreground.get()?.let { it.photos += audio; it.render() }
-            return
+            return false
         }
         if (canTranscribe) {
             jobs++
@@ -313,6 +322,7 @@ class VoiceService : Service() {
             ioToast(issueText(issue ?: CaptureIssue.UNAVAILABLE) + local(" · 녹음 저장됨", " · Audio saved"))
         }
         foreground.get()?.takeIf { it.editorBack == null }?.render(true)
+        return true
     }
 
     private fun idle() {

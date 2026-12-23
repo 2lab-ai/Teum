@@ -79,7 +79,7 @@ final class CaptureWriter {
         file = nil // Close and flush AAC, including on macOS 13 where close() is unavailable.
         journal?.close()
         // A full disk can spoil the last write of the m4a. The journal still has the sound.
-        guard frames > 0, RecordingJournal.restore(url) != nil else {
+        guard frames > 0, (try? RecordingJournal.restore(url)) != nil else {
             throw CocoaError(.fileWriteUnknown)
         }
     }

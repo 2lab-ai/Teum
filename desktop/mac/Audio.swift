@@ -163,11 +163,11 @@ final class Audio {
             complete(ok)
         case "recover":
             // After a crash, a forced quit or a power cut: the takes that never reached a note.
-            let active = [capture?.url, unsaved].compactMap { $0 }
-            guard active.isEmpty else { return complete(["ok": true, "recordings": []]) }
+            let journals = RecordingJournal.interrupted(in: folder)
+            guard !journals.isEmpty else { return complete(["ok": true, "recordings": [], "failed": 0]) }
             Task {
-                let takes = await Task.detached { [folder] in RecordingJournal.interrupted(in: folder) }.value
-                complete(["ok": true, "recordings": takes.map {
+                let (takes, failed) = await Task.detached { [folder] in RecordingJournal.rebuild(journals, into: folder) }.value
+                complete(["ok": true, "failed": failed, "recordings": takes.map {
                     ["name": $0.url.lastPathComponent, "duration": $0.duration,
                      "date": Int64($0.date.timeIntervalSince1970 * 1000)] as [String: Any]
                 }])

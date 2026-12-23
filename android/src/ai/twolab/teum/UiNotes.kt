@@ -56,9 +56,11 @@ internal fun MainActivity.notePage() {
         render()
     })
     val modes = body.add(row().apply { background = pill(panel, 24) }.pad(4, 0), top = 12)
-    listOf(t("목록", "List"), t("달력", "Calendar"), t("연간", "Year")).forEachIndexed { i, title ->
+    val names = listOf(t("목록", "List"), t("달력", "Calendar"), t("연간", "Year"))
+    val size = rowSize(names, 14, (resources.configuration.screenWidthDp - 2 * sideInset - 8) / 3 - 12)
+    names.forEachIndexed { i, title ->
         val active = if (!calendar) i == 0 else if (yearly) i == 2 else i == 1
-        modes.fill(label(title, 14, if (active) paper else muted, active).apply {
+        modes.fill(label(title, 14, if (active) paper else muted, active).oneLine(size).apply {
             gravity = Gravity.CENTER
             minHeight = dp(48)
             isSelected = active
@@ -342,7 +344,10 @@ internal fun MainActivity.editNote(note: Note? = null, pending: Note? = null) {
         editorBack = null
         originalEdit = null
         currentEdit = null
-        created.filter { file -> !saved || files.none { it.id == file.id } }.forEach { Media.delete(this, it) }
+        val (kept, dropped) = created.partition { file -> saved && files.any { it.id == file.id } }
+        dropped.forEach { Media.delete(this, it) }
+        // The saved note owns these takes now, so their copies for a crash can go.
+        kept.filter { it.kind == "audio" }.forEach { CaptureJournal.remove(this, it.id) }
     }
     dialog.setOnKeyListener { _, code, event ->
         if (code != KeyEvent.KEYCODE_BACK) false

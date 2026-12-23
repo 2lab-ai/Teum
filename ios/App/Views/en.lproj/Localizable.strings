@@ -892,3 +892,5 @@
 "Notes or the connection changed during sync. Please retry." = "Notes or the connection changed during sync. Please retry.";
 "voice.recovered.title" = "Recording recovered";
 "voice.recovered.message" = "The sound recorded before the app was cut off is saved in a note.";
+"voice.recovery_failed.title" = "A recording could not be recovered yet";
+"voice.recovery_failed.message" = "Nothing was deleted. Check the free storage and open Teum again.";
