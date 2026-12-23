@@ -8,15 +8,16 @@
 
 ## 하루에 이렇게 씁니다
 
-| 아침 · iPhone | 점심 · Android |
-|---|---|
-| <img src="https://raw.githubusercontent.com/2lab-ai/Teum/757dd07b92678f63050658e3e13bd05fb6db1f83/readme/v1.0.2/ko/iphone.gif" width="380" alt="iPhone에서 오늘 하원은 내가, 5시 40분까지라고 적어 저장하는 과정"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/757dd07b92678f63050658e3e13bd05fb6db1f83/readme/v1.0.2/ko/android.gif" width="380" alt="Android에서 견적서 금요일까지 보내기라고 적고 이미지로 만드는 과정"> |
-| **떠오르면 한 줄.** 오늘 하원은 내가. 5시 40분까지 | **적은 메모는 이미지로.** 견적서 금요일까지 보내기 |
-
-| 저녁 · Mac | 자기 전 · Linux |
-|---|---|
-| <img src="https://raw.githubusercontent.com/2lab-ai/Teum/757dd07b92678f63050658e3e13bd05fb6db1f83/readme/v1.0.2/ko/mac.gif" width="380" alt="Mac 화면 위쪽 패널에서 말하는 동안 글자가 나타나는 과정"> | <img src="https://raw.githubusercontent.com/2lab-ai/Teum/757dd07b92678f63050658e3e13bd05fb6db1f83/readme/v1.0.2/ko/linux.gif" width="380" alt="Linux에서 치과 예약을 D-Day로 추가하는 과정"> |
-| **말하면 바로 글로.** 내일 아침은 토스트. 우유하고 계란도 사와야지 | **잊으면 안 되는 날은 D-Day로.** 치과 예약 D-3 |
+<table>
+<tr>
+<td width="50%" valign="top"><b>아침 · iPhone</b><br><br><img src="https://raw.githubusercontent.com/2lab-ai/Teum/757dd07b92678f63050658e3e13bd05fb6db1f83/readme/v1.0.2/ko/iphone.gif" width="100%" alt="iPhone에서 오늘 하원은 내가, 5시 40분까지라고 적어 저장하는 과정"><br><br><b>떠오르면 한 줄.</b> 오늘 하원은 내가. 5시 40분까지</td>
+<td width="50%" valign="top"><b>점심 · Android</b><br><br><img src="https://raw.githubusercontent.com/2lab-ai/Teum/757dd07b92678f63050658e3e13bd05fb6db1f83/readme/v1.0.2/ko/android.gif" width="100%" alt="Android에서 견적서 금요일까지 보내기라고 적고 이미지로 만드는 과정"><br><br><b>적은 메모는 이미지로.</b> 견적서 금요일까지 보내기</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>저녁 · Mac</b><br><br><img src="https://raw.githubusercontent.com/2lab-ai/Teum/757dd07b92678f63050658e3e13bd05fb6db1f83/readme/v1.0.2/ko/mac.gif" width="100%" alt="Mac 화면 위쪽 패널에서 말하는 동안 글자가 나타나는 과정"><br><br><b>말하면 바로 글로.</b> 내일 아침은 토스트. 우유하고 계란도 사와야지</td>
+<td width="50%" valign="top"><b>자기 전 · Linux</b><br><br><img src="https://raw.githubusercontent.com/2lab-ai/Teum/757dd07b92678f63050658e3e13bd05fb6db1f83/readme/v1.0.2/ko/linux.gif" width="100%" alt="Linux에서 치과 예약을 D-Day로 추가하는 과정"><br><br><b>잊으면 안 되는 날은 D-Day로.</b> 치과 예약 D-3</td>
+</tr>
+</table>
 
 앱 화면은 모두 1.0.2를 실제로 실행해 녹화했습니다. 메모와 사진, 목소리는 시연용이고 기기마다 따로 기록했습니다. 휴대폰과 노트북, 방은 영상을 위해 만든 3D 모델과 생성 이미지입니다. [만든 방법과 출처](https://github.com/2lab-ai/Teum/blob/757dd07b92678f63050658e3e13bd05fb6db1f83/readme/v1.0.2/MANIFEST.md)
 
