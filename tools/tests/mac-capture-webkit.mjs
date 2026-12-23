@@ -119,7 +119,7 @@ async function exercise(width, height, notchWidth, colorScheme, platform) {
                 result = {name:'USB 마이크'};
                 break;
               case 'settings': fixture.openedPane = message.name; break;
-              case 'recover': result = {recordings:fixture.lost || []}; break;
+              case 'recover': result = {recordings:fixture.lost || [], failed:fixture.failed || 0}; break;
               case 'commit': (fixture.commits ||= []).push(message.name); break;
               case 'play': case 'stopPlayback': break;
               default: fixture.errors.push('Unsupported record action');
@@ -333,6 +333,14 @@ async function exercise(width, height, notchWidth, colorScheme, platform) {
         [{name:lost,duration:61.5,date:began}, {name:session,duration:5,date:began}]);
       await page.reload();
       await page.waitForFunction(() => !!window.resolveTranscript);
+      // Teum starts folded, and the message is inside the panel. It has to open and wait to be read.
+      await page.waitForTimeout(4500);
+      assert.equal(await page.locator('#toast').isVisible(),true);
+      assert.match(await page.locator('#toast').textContent(),/녹음 1개를 되살렸어요/);
+      await shot('recovered',['#toast']);
+      await click('#collapse');
+      await click('#expand');
+      assert.equal(await page.locator('#toast').isVisible(),false);
       await complete({text:'꺼지기 전에 한 말'});
       // It is an hour old, so it is not the latest note.
       for (let i = 0; i < 50 && !notes().find(n => n.audio === lost)?.text; i++) await page.waitForTimeout(100);
@@ -343,6 +351,25 @@ async function exercise(width, height, notchWidth, colorScheme, platform) {
       assert.ok(Math.abs(new Date(back.date) - began) < 1000, back.date);
       assert.deepEqual((await current()).commits,[lost,session]);
       assert.deepEqual((await current()).errors,[]);
+      // A copy that could not be rebuilt is kept on disk. Say so, in the same place.
+      await page.addInitScript(() => { Object.assign(window.testAudio, {lost:[], failed:1}); });
+      await page.reload();
+      await page.waitForTimeout(4500);
+      assert.equal(await page.locator('#toast').isVisible(),true);
+      assert.match(await page.locator('#toast').textContent(),/녹음 1개를 아직 되살리지 못했어요/);
+      await shot('not-recovered',['#toast']);
+      // Transcription can fail while the message is still unread. Keep both.
+      const second = randomUUID().toUpperCase() + '.wav';
+      await writeFile(join(home,'attachments',second), data);
+      await page.addInitScript(lost => { Object.assign(window.testAudio, {lost, failed:0}); }, [{name:second,duration:5,date:began}]);
+      await page.reload();
+      await page.waitForFunction(() => !!window.resolveTranscript);
+      await complete({ok:false, error:'음성 인식을 사용할 수 없어요.'});
+      await until('toast','음성 인식을 사용할 수 없어요.');
+      await page.waitForTimeout(4500);
+      assert.equal(await page.locator('#toast').isVisible(),true);
+      assert.match(await page.locator('#toast').textContent(),/녹음 1개를 되살렸어요/);
+      await shot('recovered-not-transcribed',['#toast']);
     }
     assert.deepEqual(errors,[]);
   } finally {

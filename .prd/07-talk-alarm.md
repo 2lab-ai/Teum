@@ -1,6 +1,6 @@
 # 07 · Talk Alarm으로 하루를 말로 남기기
 
-Status: in-progress
+Status: shipped
 
 [제품](01-spec.md) · [구조](02-architecture.md) · [백업](03-backup-contract.md) · [검증](04-verification.md) · [메모](05-notes.md) · [위젯](06-widgets.md) · **알람** · [모바일](08-mobile.md) · [아일랜드](09-islands.md)
 

@@ -1,6 +1,6 @@
 # Teum 1.0 릴리즈 감사
 
-Status: in-progress
+Status: done
 
 2026-12-21에 저장소 원격과 릴리즈 절차를 다시 확인했다. GitHub에 공개된 `build-12`와 스토어 정식 제출을 같은 상태로 세지 않는다.
 

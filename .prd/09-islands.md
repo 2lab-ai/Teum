@@ -1,6 +1,6 @@
 # 09 · 녹음 중인 iPhone과 화면 상단의 데스크톱 앱
 
-Status: in-progress
+Status: shipped
 
 [제품](01-spec.md) · [구조](02-architecture.md) · [동기화](03-backup-contract.md) · [검증](04-verification.md) · [모바일](08-mobile.md) · **아일랜드**
 

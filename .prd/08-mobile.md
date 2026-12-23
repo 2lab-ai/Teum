@@ -1,6 +1,6 @@
 # 08 · iOS와 Android에서 같은 기록을 다루는 방법
 
-Status: in-progress
+Status: shipped
 
 [제품](01-spec.md) · [구조](02-architecture.md) · [백업](03-backup-contract.md) · [검증](04-verification.md) · [메모](05-notes.md) · [위젯](06-widgets.md) · [알람](07-talk-alarm.md) · **모바일** · [아일랜드](09-islands.md)
 
