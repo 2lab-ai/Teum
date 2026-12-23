@@ -21,9 +21,9 @@ LOOK = """(() => {
       window.testStarted = true;
       document.querySelector('#compact .voice').click();
     }
-    const toast = document.getElementById('toast');
-    return JSON.stringify({recording, notes: state.notes, toast: toast.hidden ? '' : toast.textContent,
-      open: document.getElementById('expand').getAttribute('aria-expanded') === 'true'});
+    const toast = document.getElementById('toast'), seen = toast.getBoundingClientRect();
+    return JSON.stringify({recording, notes: state.notes, open: !document.getElementById('panel').hidden,
+      toast: seen.width && seen.top >= 0 && seen.bottom <= innerHeight ? toast.textContent : ''});
   } catch (error) { return JSON.stringify({error: String(error)}); }
 })()"""
 

@@ -368,17 +368,17 @@ async function exercise(width, height, notchWidth, colorScheme, platform) {
       // Teum opened by itself, so it folds like after a glance, without a click.
       await page.evaluate(() => document.getElementById('island').dispatchEvent(new MouseEvent('mouseleave')));
       await folded();
-      // Transcription can fail while the message is still unread. Keep both.
+      // One take came back, another did not, and transcription fails while that is still unread. Say all of it.
       const second = randomUUID().toUpperCase() + '.wav';
       await writeFile(join(home,'attachments',second), data);
-      await page.addInitScript(lost => { Object.assign(window.testAudio, {lost, failed:0}); }, [{name:second,duration:5,date:began}]);
+      await page.addInitScript(lost => { Object.assign(window.testAudio, {lost, failed:1}); }, [{name:second,duration:5,date:began}]);
       await page.reload();
       await page.waitForFunction(() => !!window.resolveTranscript);
       await complete({ok:false, error:'음성 인식을 사용할 수 없어요.'});
       await until('toast','음성 인식을 사용할 수 없어요.');
       await page.waitForTimeout(4500);
       assert.equal(await page.locator('#toast').isVisible(),true);
-      assert.match(await page.locator('#toast').textContent(),/녹음 1개를 되살렸어요.*음성 인식을 사용할 수 없어요/);
+      assert.match(await page.locator('#toast').textContent(),/녹음 1개를 되살렸어요.*녹음 1개를 아직 되살리지 못했어요.*음성 인식을 사용할 수 없어요/);
       await shot('recovered-not-transcribed',['#toast']);
     }
     assert.deepEqual(errors,[]);

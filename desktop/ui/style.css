@@ -343,7 +343,7 @@ dd { text-align: right; font-family: var(--mono); }
   border-radius: 14px; border: 1px solid var(--line); color: var(--fg); background: var(--bg);
   box-shadow: 0 8px 22px #0009; font-size: 13px; overflow-wrap: anywhere;
 }
-#toast { pointer-events: none; position: absolute; bottom: 63px; left: 50%; transform: translateX(-50%); padding: 7px 14px; max-width: 86%; width: max-content; }
+#toast { word-break: keep-all; pointer-events: none; position: absolute; bottom: 63px; left: 50%; transform: translateX(-50%); padding: 7px 14px; max-width: 86%; width: max-content; }
 dialog { padding: 18px; max-height: 87vh; max-width: min(510px, calc(100% - 64px)); width: 100%; overflow: auto; }
 dialog::backdrop { background-color: transparent; }
 body:has(dialog[open]) #panel > * { opacity: .36; }

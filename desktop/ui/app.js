@@ -1180,10 +1180,13 @@ async function recoverRecordings() {
     }
     await record('commit', name);
   }
-  // Teum starts folded, and messages are inside the panel.
-  if (failed || added.length) present(true, false);
-  if (failed) notify('녹음 ' + failed + '개를 아직 되살리지 못했어요. 저장 공간을 확인하고 Teum을 다시 켜세요.', true);
-  else if (added.length) notify('Teum이 꺼지기 전까지의 녹음 ' + added.length + '개를 되살렸어요.', true);
+  const told = [];
+  if (added.length) told.push('Teum이 꺼지기 전까지의 녹음 ' + added.length + '개를 되살렸어요.');
+  if (failed) told.push('녹음 ' + failed + '개를 아직 되살리지 못했어요. 저장 공간을 확인하고 Teum을 다시 켜세요.');
+  if (told.length) {
+    present(true, false); // Teum starts folded, and messages are inside the panel.
+    notify(told.join(' '), true);
+  }
   for (const name of added) run(transcribe(state.notes.find(note => note.audio === name)));
 }
 async function startRecording() {
