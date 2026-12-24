@@ -380,6 +380,10 @@ async function exercise(width, height, notchWidth, colorScheme, platform) {
       assert.equal(await page.locator('#toast').isVisible(),true);
       assert.match(await page.locator('#toast').textContent(),/녹음 1개를 되살렸어요.*녹음 1개를 아직 되살리지 못했어요.*음성 인식을 사용할 수 없어요/);
       await shot('recovered-not-transcribed',['#toast']);
+      // Recording goes on from the folded bar. The unread message stays, with only the latest news behind it.
+      await page.evaluate(() => { for (let i = 1; i < 6; i++) notify('다음 소식 ' + i + '.'); });
+      assert.match(await page.locator('#toast').textContent(),/녹음 1개를 되살렸어요.*녹음 1개를 아직 되살리지 못했어요.* 다음 소식 5\.$/);
+      assert.doesNotMatch(await page.locator('#toast').textContent(),/다음 소식 4|음성 인식을/);
     }
     assert.deepEqual(errors,[]);
   } finally {

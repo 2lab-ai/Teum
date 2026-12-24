@@ -191,7 +191,8 @@ final class Teum: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNav
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
         refreshPlacement()
-        if !hiddenByUser && !layout.menuOnly { panel.orderFrontRegardless() }
+        // The page can already have opened the panel to say something.
+        if !hiddenByUser && (!layout.menuOnly || isBusy) { panel.orderFrontRegardless() }
         if !hiddenByUser { watchPlacement() }
         #if TEUM_DEMO
         DesktopCapture.start(view)
