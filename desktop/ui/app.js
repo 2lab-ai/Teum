@@ -43,15 +43,15 @@ window.teumReply = (id, result) => {
     job.reject(error);
   } else job.resolve(result);
 };
-let toastTimer;
+let toastTimer, unread = '';
 function notify(message, stay = false) {
   const box = $('toast');
   clearTimeout(toastTimer);
-  if (!stay && !box.hidden && box.dataset.stay === 'true') {
-    message = box.textContent + ' ' + message;
+  if (stay) unread = message;
+  else if (unread) {
+    message = unread + ' ' + message;
     stay = true;
   }
-  box.dataset.stay = stay;
   box.textContent = message;
   box.hidden = false;
   if (!stay) toastTimer = setTimeout(() => { box.hidden = true; }, 3600);
@@ -59,7 +59,9 @@ function notify(message, stay = false) {
 // Nobody is waiting for a message that Teum starts by itself. It stays until the person uses the open panel.
 // The click that opens the panel comes before anyone could read it.
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => {
-  if (opened && $('toast').dataset.stay === 'true') $('toast').hidden = true;
+  if (!opened || !unread) return;
+  unread = '';
+  $('toast').hidden = true;
 }, true);
 function report(error) {
   if ($('editor').open) {

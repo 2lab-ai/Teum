@@ -4,7 +4,7 @@ Status: in-progress
 
 [계약](ssot.md) · [원인 보고서](../research/2026-12-20-platform-gap-reflection.md) · [확인한 결과](loop.done.md)
 
-## R10 · 기기와 계정이 필요한 검사
+## R11 · 기기와 계정이 필요한 검사
 
 작업자가 혼자 닫을 수 없는 항목만 남겼다. [정식판 기준](../13-stable-release.md)을 따른다.
 
