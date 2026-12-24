@@ -24,12 +24,12 @@ def shell(*args):
     return adb("shell", *args).decode().strip()
 
 
-def find(nodes, label):
+def find(nodes, *labels):
     """Match visible app controls by their native label, never a fixed device position."""
     for node in nodes.iter("node"):
         if node.get("package") != PACKAGE:
             continue
-        if label not in (node.get("text"), node.get("content-desc")):
+        if not {node.get("text"), node.get("content-desc")} & set(labels):
             continue
         x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.attrib["bounds"]))
         if x2 > x1 and y2 > y1:
@@ -37,7 +37,7 @@ def find(nodes, label):
     return None
 
 
-def wait_for(label, timeout=20):
+def wait_for(*labels, timeout=20):
     xml = "/data/local/tmp/teum-demo.xml"
     deadline = time.monotonic() + timeout
     reason = "no hierarchy"
@@ -54,11 +54,11 @@ def wait_for(label, timeout=20):
         except (subprocess.SubprocessError, ET.ParseError) as exc:
             reason = str(exc)
             continue
-        if point := find(tree, label):
+        if point := find(tree, *labels):
             return tree, point
         packages = sorted({node.get("package", "") for node in tree.iter("node")})
         reason = f"visible packages {packages}"
-    raise RuntimeError(f"Teum did not show {label!r} within {timeout}s ({reason})")
+    raise RuntimeError(f"Teum did not show {' or '.join(labels)!r} within {timeout}s ({reason})")
 
 
 def launch():
@@ -78,7 +78,9 @@ def launch():
             result = shell("am", "start", "-W", "-S", "-n", PACKAGE + "/.MainActivity",
                            "--es", "route", "home")
             print(f"Teum launch {attempt}: {result}", flush=True)
-            wait_for("빠른 메모", timeout=30)
+            tree, _ = wait_for("빠른 메모", "Quick note", timeout=30)
+            if find(tree, "Quick note"):
+                use_korean()
             return
         except (subprocess.SubprocessError, RuntimeError) as exc:
             print(f"Teum startup attempt {attempt} failed: {exc}", flush=True)
@@ -93,6 +95,14 @@ def launch():
             if attempt == 3:
                 raise
             time.sleep(2 * attempt)
+
+
+def use_korean():
+    """A new install follows the phone's language, and this script presses the Korean controls.
+    Use Teum's own setting. A Korean locale would also switch the keyboard and turn typed English into Hangul."""
+    for label in ("Settings", "Language", "한국어", "홈"):
+        tap(label)
+    wait_for("빠른 메모")
 
 
 def tap(label):
