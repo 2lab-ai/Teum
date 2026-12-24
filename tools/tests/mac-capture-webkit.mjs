@@ -384,6 +384,13 @@ async function exercise(width, height, notchWidth, colorScheme, platform) {
       await page.evaluate(() => { for (let i = 1; i < 6; i++) notify('다음 소식 ' + i + '.'); });
       assert.match(await page.locator('#toast').textContent(),/녹음 1개를 되살렸어요.*녹음 1개를 아직 되살리지 못했어요.* 다음 소식 5\.$/);
       assert.doesNotMatch(await page.locator('#toast').textContent(),/다음 소식 4|음성 인식을/);
+      // Once it was read, messages are ordinary again: alone, and gone after a few seconds.
+      await click('#panel nav [data-tab="home"]');
+      assert.equal(await page.locator('#toast').isVisible(),false);
+      await page.evaluate(() => notify('평소 소식.'));
+      assert.equal(await page.locator('#toast').textContent(),'평소 소식.');
+      await page.waitForTimeout(4500);
+      assert.equal(await page.locator('#toast').isVisible(),false);
     }
     assert.deepEqual(errors,[]);
   } finally {
